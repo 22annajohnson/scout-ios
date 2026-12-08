@@ -13,7 +13,7 @@ let package = Package(
     targets: [
         .target(name: "ScoutDomain", path: "Core/Domain"),
         .target(name: "ScoutData", dependencies: ["ScoutDomain"], path: "Core/Data"),
-        .target(name: "ScoutDesignSystem", path: "Core/DesignSystem", exclude: ["README.md"]),
+        .target(name: "ScoutDesignSystem", path: "Core/DesignSystem", exclude: ["README.md"], resources: [.process("Resources")]),
         .target(name: "ScoutFeatures", dependencies: ["ScoutDomain", "ScoutDesignSystem"], path: "Features")
     ]
 )
