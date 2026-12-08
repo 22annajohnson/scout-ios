@@ -39,8 +39,10 @@ public struct ScoutInputField: View {
             .padding(.horizontal, 16).frame(minHeight: 56)
             .background(ScoutTheme.glass, in: RoundedRectangle(cornerRadius: ScoutTheme.fieldRadius))
             .overlay(RoundedRectangle(cornerRadius: ScoutTheme.fieldRadius).strokeBorder(ScoutTheme.border))
-            Text(helper).font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if !helper.isEmpty {
+                Text(helper).font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }

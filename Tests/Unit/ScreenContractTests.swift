@@ -1,0 +1,67 @@
+import Foundation
+import ScoutDomain
+import ScoutFeatures
+import XCTest
+
+final class ScreenContractTests: XCTestCase {
+    private func fixture(_ name: String = "auth-login") throws -> Data {
+        let url = try XCTUnwrap(Bundle.main.url(forResource: name, withExtension: "json"))
+        return try Data(contentsOf: url)
+    }
+    func testCanonicalBackendFixtureDecodes() throws {
+        let document = try ScreenDocument.decode(fixture())
+        XCTAssertEqual(document.root.id, "auth.login")
+        XCTAssertEqual(document.root.children.count, 4)
+        XCTAssertEqual(document.root.children[2].children.count, 2)
+    }
+    func testSharedNegativeFixturesFailClosed() throws {
+        for name in ["unknown-component", "unknown-action", "duplicate-id", "credential-value", "unsafe-navigation"] {
+            let data = try fixture(name)
+            XCTAssertThrowsError(try ScreenDocument.decode(data), name)
+        }
+    }
+    func testOversizedNonJSONAndFutureVersionRejected() throws {
+        XCTAssertThrowsError(try ScreenDocument.decode(Data(repeating: 32, count: 65_537)))
+        XCTAssertThrowsError(try ScreenDocument.decode(Data("<html>upstream failure</html>".utf8)))
+        var raw = try XCTUnwrap(JSONSerialization.jsonObject(with: fixture()) as? [String: Any])
+        raw["version"] = 2
+        XCTAssertThrowsError(try ScreenDocument.decode(JSONSerialization.data(withJSONObject: raw)))
+    }
+    func testCallbackOnlyAcceptsExactPKCERoute() {
+        XCTAssertTrue(AuthCallback.accepts(URL(string: "scout://auth/callback?code=abc")!))
+        for url in ["https://auth/callback?code=a", "scout://evil/callback?code=a", "scout://auth/other?code=a",
+                    "scout://auth/callback#access_token=secret", "scout://auth/callback?code=a&code=b",
+                    "scout://auth/callback?error=expired", "scout://auth/callback?code="] {
+            XCTAssertFalse(AuthCallback.accepts(URL(string: url)!), url)
+        }
+    }
+    @MainActor func testNativeCredentialsAreClearedOnExit() {
+        let form = NativeFormState()
+        form.email = "player@example.com"; form.password = "test-only"; form.passwordConfirmation = "test-only"
+        form.clearPasswords()
+        XCTAssertEqual(form.email, "player@example.com")
+        XCTAssertEqual(form.password, ""); XCTAssertEqual(form.passwordConfirmation, "")
+        form.clear(); XCTAssertEqual(form.email, "")
+    }
+    @MainActor func testResetRejectsLateResponse() async throws {
+        let provider = SuspendedProvider(document: try ScreenDocument.decode(fixture()))
+        let model = ScreenHostModel(provider: provider)
+        let request = Task { await model.load() }
+        await provider.waitUntilStarted()
+        model.reset()
+        await provider.finish()
+        await request.value
+        XCTAssertEqual(model.state, .idle)
+    }
+}
+
+private actor SuspendedProvider: ScreenProviding {
+    let document: ScreenDocument
+    private var continuation: CheckedContinuation<ScreenDocument, Error>?
+    init(document: ScreenDocument) { self.document = document }
+    func loginScreen() async throws -> ScreenDocument {
+        try await withCheckedThrowingContinuation { continuation = $0 }
+    }
+    func waitUntilStarted() async { while continuation == nil { await Task.yield() } }
+    func finish() { continuation?.resume(returning: document); continuation = nil }
+}

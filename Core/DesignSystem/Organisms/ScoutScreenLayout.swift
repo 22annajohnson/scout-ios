@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Shared keyboard-aware screen shell. Content grows and scrolls at larger text sizes.
+/// Shared fixed screen shell; system keyboard avoidance adjusts the available space.
 public struct ScoutScreenLayout<Content: View, Actions: View>: View {
     let content: Content
     let actions: Actions
@@ -9,18 +9,15 @@ public struct ScoutScreenLayout<Content: View, Actions: View>: View {
     }
     public var body: some View {
         GeometryReader { geometry in
-            ScrollView {
-                VStack(alignment: .leading, spacing: ScoutTheme.stackGap) {
-                    content
-                    Spacer(minLength: 24)
-                    actions
-                }
-                .padding(ScoutTheme.pageInset)
-                .frame(maxWidth: 560)
-                .frame(minHeight: geometry.size.height, alignment: .top)
-                .frame(maxWidth: .infinity)
+            VStack(alignment: .leading, spacing: ScoutTheme.stackGap) {
+                content
+                Spacer(minLength: 24)
+                actions
             }
-            .scrollDismissesKeyboard(.interactively)
+            .padding(ScoutTheme.pageInset)
+            .frame(maxWidth: 560)
+            .frame(height: geometry.size.height, alignment: .top)
+            .frame(maxWidth: .infinity)
         }
         .background(ScoutAtmosphere())
         .foregroundStyle(ScoutTheme.primary).tint(ScoutTheme.cyan)

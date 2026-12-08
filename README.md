@@ -8,12 +8,14 @@ Use the [PR template](.github/pull_request_template.md) and
 
 ## App foundation
 
-Open `Scout.xcodeproj` in Xcode 16 or later, select the Scout scheme and an iOS
+Open `Scout.xcodeproj` in Xcode 16.3 or later, select the Scout scheme and an iOS
 simulator, then Run. The minimum deployment target is iOS 17. Device signing
 requires your own development team; no team or credentials are committed.
 
-The initial screen is a launch scaffold, not a functioning player discovery or
-authentication flow. It reads bundled app metadata and makes no network requests.
+The initial screen consumes the Spring Boot login composition. Native Supabase Auth
+owns credentials and Keychain sessions. Sign-in displays a verified session only
+after the BFF user ID matches the SDK user. Onboarding and other auth flows follow
+in separate PRs; their destinations currently show an unavailable message.
 
 ## Boundaries
 
@@ -26,17 +28,15 @@ authentication flow. It reads bundled app metadata and makes no network requests
 - `Resources/`: app-owned assets.
 - `Tests/`: dependency-injection unit tests and a simulator launch smoke test.
 
-The local Swift package enforces these dependency directions. There are no remote
-package dependencies to resolve yet. Shared Xcode project/scheme files are source
+The local Swift package enforces these dependency directions. Supabase Auth is pinned to 2.55.8; the shared lockfile records transitive dependencies. Shared Xcode project/scheme files are source
 configuration; build output and user workspace state are not.
 
-The Java/Spring modular-monolith backend currently has no API contracts. No
-proposed endpoint, authentication integration, or component schema is implemented
-by this bootstrap. Those integrations must follow published backend contracts.
+Canonical schemas and fixture provenance are recorded in `Configuration/contract-source.json`.
+See [native integration evidence](docs/native-session-checkpoint.md).
 
 ## Build and test
 
-Xcode 16+ supports the project; CI selects Xcode 26.1 on `macos-15`. Install an iOS
+Xcode 16.3+ supports the project; CI selects Xcode 26.1 on `macos-15`. Install an iOS
 simulator runtime in Xcode before testing. Run these commands from the repo root:
 
 ```sh
@@ -59,8 +59,8 @@ The Makefile intentionally refuses to delete existing result bundles.
 The `iOS` workflow runs dependency resolution, a simulator build, unit tests, and
 the launch smoke test on pull requests to `develop` and pushes to `develop`. It
 keeps result bundles for seven days, including failures, and uses read-only repo
-permissions. No signing secrets or backend credentials are needed. Add and commit
-Xcode's shared `Package.resolved` when remote package dependencies are introduced.
+permissions. Simulator builds use ad hoc signing so Keychain works; no Apple team, profile or
+signing secrets are needed. The live integration test is opt-in and skips in CI.
 
 Runner toolchain reference:
 [GitHub macOS 15 image](https://github.com/actions/runner-images/blob/main/images/macos/macos-15-Readme.md).

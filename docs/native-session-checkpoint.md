@@ -1,0 +1,52 @@
+# Native session checkpoint — Stephan
+
+Scope: shared checklist S0/F2, user request 2026-12-08. No Jira or merges.
+
+## Preserved baseline
+
+Original `/Users/anna/scout-ios` staged starter project and untracked documents remain untouched.
+Implementation checkout: `/private/tmp/scout-stephan-native-auth`, based on develop `3f63b24`.
+Foundation [PR #9](https://github.com/22annajohnson/scout-ios/pull/9); this integration is stacked on it.
+
+## Configuration
+
+The composition root selects the user-supplied Scout development Supabase project and publishable key.
+No private/service-role key is used. Simulator Debug defaults to `http://127.0.0.1:8080`;
+`SCOUT_BFF_URL` can select another reviewed development endpoint. Device/release hosting is not configured.
+Callback is exactly `scout://auth/callback`; user confirmed it is already allowed by Supabase.
+The native parser accepts only that route with one PKCE code. Actual email callback delivery remains unverified.
+
+Backend `/v1/session` exists on Damon's `codex/damon-auth-contract`, commit
+`cd0bd0b52f66d9af1dc4a05c3850750acc06e545`, inherited from the unmerged bootstrap.
+The durable service runs from `/Users/anna/scout-backend`. No database work was needed.
+
+## Verified evidence
+
+- Clean develop: `make build` and `make test` passed.
+- Canonical positive and five negative fixtures mirrored byte-for-byte; checksums in
+  `Configuration/contract-source.json`. Unsupported actions/components/versions, duplicate IDs,
+  credential values, oversized/non-JSON responses fail closed before rendering.
+- `make test RESULT_BUNDLE=build/SignedSession.xcresult` passed: 11 unit tests plus native UI smoke.
+- Live iPhone Air / iOS 26.1 `LiveSessionIntegrationTests` passed against the actual development project:
+  native SDK password sign-in, access-token request to Spring Boot, exact SDK/BFF user-ID equality,
+  restoration with the same identity, sign-out, then no restored session.
+- No credentials/tokens recorded in test assertions, logs or source. Temporary credential file removed.
+- Initial unsigned simulator test exposed Keychain OSStatus -34018. Canonical Makefile now uses
+  ad hoc signing; the corrected test verifies Keychain access before attempting live auth.
+- Native UI test checks editable email, secure password, visibility toggle and screenshot.
+  Visual inspection caught/fixed color alpha formatting in the foundation.
+
+## User refinements
+
+Login uses a fixed, non-scrollable shell and omits both email and password helper captions.
+The canonical backend fixtures remain unchanged; this is native presentation policy.
+Manual UI sign-in success has not yet been reported by the user.
+
+## Remaining scope
+
+Signup/confirmation/resend, recovery/update, full callback outcomes, refresh failure UX, onboarding
+routing/persistence, optional location/photo, comprehensive accessibility and small-screen keyboard
+coverage remain follow-ups. The successful session diagnostic does not claim a completed onboarding flow.
+Terms/Privacy URLs and photo/location policy are still unavailable. Minimum age is 18 per user decision.
+Use the [shared checklist](https://github.com/22annajohnson/scout-planning/blob/codex/damon-auth-onboarding-plan/implementation/auth-onboarding-checklist.md)
+for ownership and dependency state.

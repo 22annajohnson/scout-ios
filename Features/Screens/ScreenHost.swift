@@ -1,0 +1,64 @@
+import ScoutDesignSystem
+import ScoutDomain
+import SwiftUI
+
+public struct ScreenHost: View {
+    @State private var model: ScreenHostModel
+    @State private var form = NativeFormState()
+    @State private var authentication: AuthenticationModel
+    @Environment(\.scenePhase) private var scenePhase
+    public init(model: ScreenHostModel, authentication: AuthenticationModel) {
+        self._model = State(initialValue: model)
+        self._authentication = State(initialValue: authentication)
+    }
+    public var body: some View {
+        Group {
+            if let userID = authentication.verifiedUserID {
+                ContentUnavailableView {
+                    Label("Session verified", systemImage: "checkmark.shield")
+                } description: {
+                    Text("Spring Boot verified your Scout account.\nUser ID: \(userID.uuidString.lowercased())")
+                        .accessibilityIdentifier("session.verifiedUserID")
+                } actions: {
+                    Button("Sign out") { form.clear(); Task { await authentication.signOut() } }
+                }
+                .background(ScoutAtmosphere())
+            } else {
+            switch model.state {
+            case .idle, .loading:
+                ProgressView("Loading Scout…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(ScoutAtmosphere()).foregroundStyle(ScoutTheme.primary)
+            case .loaded(let document):
+                NativeComponentFactory(node: document.root, form: form) { action in
+                    switch action {
+                    case .native(.signIn): Task { await authentication.signIn(form: form) }
+                    case .navigate: form.clearPasswords(); authentication.unavailableDestination()
+                    }
+                }
+                .disabled(authentication.isBusy)
+                .overlay { if authentication.isBusy { ProgressView("Verifying session…").padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16)) } }
+            case .failed(let error):
+                ContentUnavailableView {
+                    Label(error == .unsupported ? "Update required" : "Unable to load Scout", systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text(error == .configuration ? "Scout’s service connection has not been configured." : "Please try again. Your information has not been submitted.")
+                } actions: {
+                    Button("Try again") { Task { await model.load() } }
+                }
+                .background(ScoutAtmosphere())
+            }
+        }
+        }
+        .preferredColorScheme(.dark)
+        .task { await model.load(); await authentication.restore() }
+        .onOpenURL { url in form.clear(); Task { await authentication.callback(url) } }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { form.clearPasswords() }
+            if phase == .active && authentication.verifiedUserID != nil { Task { await authentication.restore() } }
+        }
+        .onDisappear { model.reset(); form.clear() }
+        .alert("Scout", isPresented: Binding(get: { authentication.message != nil }, set: { if !$0 { authentication.dismissMessage() } })) {
+            Button("OK") { authentication.dismissMessage() }
+        } message: { Text(authentication.message ?? "") }
+    }
+}

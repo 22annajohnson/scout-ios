@@ -10,9 +10,10 @@ let package = Package(
         .library(name: "ScoutDesignSystem", targets: ["ScoutDesignSystem"]),
         .library(name: "ScoutFeatures", targets: ["ScoutFeatures"])
     ],
+    dependencies: [.package(url: "https://github.com/supabase/supabase-swift.git", exact: "2.55.8")],
     targets: [
         .target(name: "ScoutDomain", path: "Core/Domain"),
-        .target(name: "ScoutData", dependencies: ["ScoutDomain"], path: "Core/Data"),
+        .target(name: "ScoutData", dependencies: ["ScoutDomain", .product(name: "Auth", package: "supabase-swift")], path: "Core/Data"),
         .target(name: "ScoutDesignSystem", path: "Core/DesignSystem", exclude: ["README.md"], resources: [.process("Resources")]),
         .target(name: "ScoutFeatures", dependencies: ["ScoutDomain", "ScoutDesignSystem"], path: "Features")
     ]
