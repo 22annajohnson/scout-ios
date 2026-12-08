@@ -25,3 +25,7 @@ introduce a second wire contract.
 factory. Supplied values replace component defaults. It does not parse JSON or choose server
 policy. Semantic-token validation belongs to the shared wire decoder; native touch-target
 minimums and Dynamic Type remain active. Progress never constructs English labels locally.
+
+Approved branding: `ScoutLogo` renders supplied mint vector artwork at the authentication,
+onboarding or minimum size. It retains original colors and proportions and has a single
+accessible image label. See [branding provenance and placement](../../docs/branding.md).

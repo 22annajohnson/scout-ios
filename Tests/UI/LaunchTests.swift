@@ -6,7 +6,7 @@ final class LaunchTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--presentation-fixture"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["SCOUT"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.images["brand.scout"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.otherElements["Your setup, step two of four"].exists)
         XCTAssertTrue(app.textFields["field.Email address"].exists)
         XCTAssertTrue(app.buttons["Sign in"].exists)
@@ -20,7 +20,7 @@ final class LaunchTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--composition-fixture"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["SCOUT"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.images["brand.scout"].waitForExistence(timeout: 10))
         let email = app.textFields["field.Email address"]
         let password = app.secureTextFields["field.Password"]
         XCTAssertTrue(email.exists); XCTAssertTrue(password.exists)
@@ -35,7 +35,8 @@ final class LaunchTests: XCTestCase {
         app.launchArguments = ["--contract-fixture"]
         app.launch()
 
-        XCTAssertTrue(app.staticTexts["SCOUT"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.images["brand.scout"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.images["brand.scout"].label, "Scout")
         XCTAssertTrue(app.textFields["field.Email address"].exists)
         XCTAssertTrue(app.secureTextFields["field.Password"].exists)
         app.buttons["Show password"].tap()
