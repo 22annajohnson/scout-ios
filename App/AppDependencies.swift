@@ -20,6 +20,10 @@ struct AppDependencies {
 extension AppDependencies {
     @MainActor func makeScreenHost() -> ScreenHost {
         #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--composition-fixture") {
+            return ScreenHost(model: ScreenHostModel(provider: FixtureScreenProvider(resourceName: "composition-alternate-layout", capability: .composition)),
+                              authentication: AuthenticationModel(service: UnconfiguredAuthentication()))
+        }
         if ProcessInfo.processInfo.arguments.contains("--contract-fixture") || ProcessInfo.processInfo.environment["SCOUT_UNIT_TEST_HOST"] == "1" {
             return ScreenHost(model: ScreenHostModel(provider: FixtureScreenProvider()),
                               authentication: AuthenticationModel(service: UnconfiguredAuthentication()))
@@ -33,7 +37,7 @@ extension AppDependencies {
         backendURL = URL(string: "https://unconfigured.invalid")!
         #endif
         do {
-            let screenProvider = try BFFScreenProvider(baseURL: backendURL)
+            let screenProvider = try BFFScreenProvider(baseURL: backendURL, capability: .composition)
             let service = try SupabaseSessionAuthenticator(
                 projectURL: URL(string: "https://lrcpifrphqymisfdltue.supabase.co")!,
                 publishableKey: "sb_publishable_JvxJ6b5ZUWTqmr5Bo3Zaqw_uJNC7jd7",
@@ -49,11 +53,13 @@ extension AppDependencies {
 
 #if DEBUG
 private struct FixtureScreenProvider: ScreenProviding {
+    var resourceName = "auth-login"
+    var capability: ScreenCapability = .legacyAuth
     func loginScreen() async throws -> ScreenDocument {
-        guard let url = Bundle.main.url(forResource: "auth-login", withExtension: "json") else {
+        guard let url = Bundle.main.url(forResource: resourceName, withExtension: "json") else {
             throw ScreenFailure.configuration
         }
-        return try ScreenDocument.decode(Data(contentsOf: url))
+        return try ScreenDocument.decode(Data(contentsOf: url), capability: capability)
     }
 }
 #endif

@@ -2,6 +2,20 @@ import XCTest
 
 final class LaunchTests: XCTestCase {
     @MainActor
+    func testAlternateCompositionRendersServerOrderAndNestedNotice() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--composition-fixture"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["SCOUT"].waitForExistence(timeout: 10))
+        let email = app.textFields["field.Email address"]
+        let password = app.secureTextFields["field.Password"]
+        XCTAssertTrue(email.exists); XCTAssertTrue(password.exists)
+        XCTAssertLessThan(password.frame.minY, email.frame.minY)
+        XCTAssertTrue(app.staticTexts["Sign in securely on your device."].exists)
+        XCTAssertTrue(app.buttons["Sign in"].exists)
+        XCTAssertFalse(app.buttons["Forgot password?"].exists)
+    }
+    @MainActor
     func testSmokeLaunch() {
         let app = XCUIApplication()
         app.launchArguments = ["--contract-fixture"]

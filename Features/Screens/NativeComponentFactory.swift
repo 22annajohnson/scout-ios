@@ -2,7 +2,7 @@ import ScoutDesignSystem
 import ScoutDomain
 import SwiftUI
 
-/// Exhaustive renderer registry for validated v1 nodes, shared by every composition.
+/// Typed component registry. Order and supported nesting come from the validated BFF tree.
 public struct NativeComponentFactory: View {
     let node: ScreenNode
     @Bindable var form: NativeFormState
@@ -14,9 +14,22 @@ public struct NativeComponentFactory: View {
         switch node.content {
         case .authScreen:
             ScoutScreenLayout {
-                ForEach(node.children.dropLast()) { child in render(child) }
+                ForEach(node.children.filter { !$0.isFooter }) { child in render(child) }
             } actions: {
-                if let actions = node.children.last { render(actions) }
+                ForEach(node.children.filter(\.isFooter)) { child in render(child) }
+            }
+        case let .stack(spacing):
+            VStack(alignment: .leading, spacing: spacing == .compact ? 8 : ScoutTheme.stackGap) {
+                ForEach(node.children) { child in render(child) }
+            }
+        case let .notice(title, detail, tone):
+            ScoutPanel {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label(title, systemImage: tone == .info ? "info.circle" : "checkmark.circle")
+                        .font(ScoutTheme.font(.headline))
+                    Text(detail).font(ScoutTheme.font(.body)).foregroundStyle(ScoutTheme.secondary)
+                }
+                .accessibilityElement(children: .combine)
             }
         case let .navigation(brand, _):
             Text(brand).font(ScoutTheme.font(.headline)).frame(height: 44)
@@ -29,11 +42,11 @@ public struct NativeComponentFactory: View {
                     if let secondary { button(secondary, primary: false) }
                 }
             }
-        case let .authField(field, label, placeholder, _):
-            ScoutInputField(label: label, placeholder: placeholder, helper: "",
+        case let .authField(field, label, placeholder, helper):
+            ScoutInputField(label: label, placeholder: placeholder, helper: helper,
                             secure: field != .email, email: field == .email,
                             value: Binding(get: { form[field] }, set: { form[field] = $0 }))
-        case let .actions(primary, secondary):
+        case let .actions(primary, secondary, _):
             VStack(alignment: .leading, spacing: 8) {
                 button(primary, primary: true)
                 if let secondary { button(secondary, primary: false) }
