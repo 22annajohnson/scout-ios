@@ -3,7 +3,7 @@ import Foundation
 import ScoutDomain
 
 /// One SDK client owns refresh and Keychain storage. Only the verified UUID leaves this adapter.
-public actor SupabaseSessionAuthenticator: SessionAuthenticating {
+public actor SupabaseSessionAuthenticator: AccountCreating {
     private let auth: AuthClient
     private let verifier: BFFSessionVerifier
     public init(projectURL: URL, publishableKey: String, backendURL: URL) throws {
@@ -25,6 +25,20 @@ public actor SupabaseSessionAuthenticator: SessionAuthenticating {
             let session = try await auth.signIn(email: email, password: password)
             return try await verify(session)
         } catch { throw safe(error) }
+    }
+
+    public func signUp(email: String, password: String) async throws -> SignupOutcome {
+        do {
+            let response = try await auth.signUp(email: email, password: password, redirectTo: AuthCallback.url)
+            // Providers may obfuscate existing accounts. A user-only response grants no access.
+            guard let session = response.session else { return .confirmationPending }
+            return .verified(try await verify(session))
+        } catch { throw safe(error) }
+    }
+
+    public func resendConfirmation(email: String) async throws {
+        do { try await auth.resend(email: email, type: .signup, emailRedirectTo: AuthCallback.url) }
+        catch { throw safe(error) }
     }
 
     public func restore() async throws -> UUID? {

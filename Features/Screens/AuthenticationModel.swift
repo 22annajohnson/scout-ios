@@ -9,6 +9,8 @@ public final class AuthenticationModel {
     public private(set) var message: String?
     private let service: any SessionAuthenticating
     private var generation = UUID()
+    private var pendingEmail: String?
+    public var confirmationPending: Bool { pendingEmail != nil }
     public init(service: any SessionAuthenticating) { self.service = service }
 
     public func signIn(form: NativeFormState) async {
@@ -17,14 +19,55 @@ public final class AuthenticationModel {
         guard email.contains("@"), !form.password.isEmpty else {
             message = "Enter your email address and password."; return
         }
+        pendingEmail = nil
         await perform { try await self.service.signIn(email: email, password: form.password) }
         form.clearPasswords()
     }
+    public func signUp(form: NativeFormState, legalConfigured: Bool) async {
+        guard !isBusy else { return }
+        guard legalConfigured else { message = "Account creation is waiting for Scout’s legal information."; return }
+        let email = form.email.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard email.contains("@"), !form.password.isEmpty else {
+            message = "Enter your email address and password."; return
+        }
+        guard form.password == form.passwordConfirmation else {
+            message = "Your passwords don’t match."; return
+        }
+        guard let creator = service as? any AccountCreating else {
+            message = "Account creation is not available yet."; return
+        }
+        let password = form.password
+        form.clearPasswords()
+        pendingEmail = nil
+        await perform {
+            let outcome = try await creator.signUp(email: email, password: password)
+            try Task.checkCancellation()
+            switch outcome {
+            case .confirmationPending: self.pendingEmail = email; return nil
+            case .verified(let id): return id
+            }
+        }
+    }
+
+    public func resendConfirmation() async {
+        guard !isBusy, let email = pendingEmail, let creator = service as? any AccountCreating else { return }
+        isBusy = true; message = nil
+        defer { isBusy = false }
+        do {
+            try await creator.resendConfirmation(email: email)
+            message = "If confirmation is available, check your inbox for a new link."
+        } catch {
+            message = "We couldn’t request another email. Wait a moment and try again."
+        }
+    }
+
+    public func leaveConfirmation() { guard !isBusy else { return }; pendingEmail = nil }
+
     public func restore() async { await perform { try await self.service.restore() } }
     public func callback(_ url: URL) async { await perform { try await self.service.handleCallback(url) } }
     public func signOut() async {
         guard !isBusy else { return }
-        generation = UUID(); verifiedUserID = nil; message = nil; isBusy = true
+        generation = UUID(); pendingEmail = nil; verifiedUserID = nil; message = nil; isBusy = true
         do { try await service.signOut() }
         catch { message = "Sign-out could not finish. Please try again before closing Scout." }
         isBusy = false
@@ -40,6 +83,7 @@ public final class AuthenticationModel {
             let id = try await operation()
             guard generation == request, !Task.isCancelled else { return }
             verifiedUserID = id
+            if id != nil { pendingEmail = nil }
         } catch {
             guard generation == request, !Task.isCancelled else { return }
             switch error as? AuthenticationFailure {

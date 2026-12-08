@@ -23,6 +23,40 @@ final class AuthenticationModelTests: XCTestCase {
         XCTAssertFalse(model.isBusy)
         XCTAssertEqual(form.password, "")
     }
+    @MainActor func testSignupPendingDoesNotGrantSessionAndClearsPasswords() async {
+        let service = SignupStub()
+        let model = AuthenticationModel(service: service)
+        let form = NativeFormState()
+        form.email = "player@example.com"; form.password = "test-password"; form.passwordConfirmation = form.password
+        await model.signUp(form: form, legalConfigured: true)
+        XCTAssertTrue(model.confirmationPending)
+        XCTAssertNil(model.verifiedUserID)
+        XCTAssertEqual(form.password, "")
+        XCTAssertEqual(form.passwordConfirmation, "")
+        await model.resendConfirmation()
+        let resends = await service.resends
+        XCTAssertEqual(resends, 1)
+        XCTAssertNil(model.verifiedUserID)
+        model.leaveConfirmation()
+        await model.resendConfirmation()
+        let afterLeaving = await service.resends
+        XCTAssertEqual(afterLeaving, 1)
+    }
+
+    @MainActor func testSignupRequiresLegalConfigurationAndMatchingPasswords() async {
+        let service = SignupStub()
+        let model = AuthenticationModel(service: service)
+        let form = NativeFormState()
+        form.email = "player@example.com"; form.password = "test-password"; form.passwordConfirmation = form.password
+        await model.signUp(form: form, legalConfigured: false)
+        form.passwordConfirmation = "different"
+        await model.signUp(form: form, legalConfigured: true)
+        let attempts = await service.signups
+        XCTAssertEqual(attempts, 0)
+        XCTAssertFalse(model.confirmationPending)
+        XCTAssertNil(model.verifiedUserID)
+    }
+
 }
 
 private struct StubAuthentication: SessionAuthenticating {
@@ -31,6 +65,17 @@ private struct StubAuthentication: SessionAuthenticating {
         guard let identity else { throw AuthenticationFailure.identityMismatch }; return identity
     }
     func restore() async throws -> UUID? { identity }
+    func handleCallback(_ url: URL) async throws -> UUID { throw AuthenticationFailure.invalidCallback }
+    func signOut() async throws {}
+}
+
+private actor SignupStub: AccountCreating {
+    var signups = 0
+    var resends = 0
+    func signUp(email: String, password: String) async throws -> SignupOutcome { signups += 1; return .confirmationPending }
+    func resendConfirmation(email: String) async throws { resends += 1 }
+    func signIn(email: String, password: String) async throws -> UUID { throw AuthenticationFailure.invalidCredentials }
+    func restore() async throws -> UUID? { nil }
     func handleCallback(_ url: URL) async throws -> UUID { throw AuthenticationFailure.invalidCallback }
     func signOut() async throws {}
 }

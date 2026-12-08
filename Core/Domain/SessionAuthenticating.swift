@@ -12,6 +12,17 @@ public protocol SessionAuthenticating: Sendable {
     func signOut() async throws
 }
 
+/// A signup acknowledgement is not proof that an account exists or email was delivered.
+public enum SignupOutcome: Equatable, Sendable {
+    case confirmationPending
+    case verified(UUID)
+}
+
+public protocol AccountCreating: SessionAuthenticating {
+    func signUp(email: String, password: String) async throws -> SignupOutcome
+    func resendConfirmation(email: String) async throws
+}
+
 public enum AuthCallback {
     public static let url = URL(string: "scout://auth/callback")!
     public static func accepts(_ url: URL) -> Bool {
