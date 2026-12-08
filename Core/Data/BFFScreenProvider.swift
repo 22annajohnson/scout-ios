@@ -4,13 +4,15 @@ import ScoutDomain
 /// Public presentation transport has no credential parameter and no shared URL cache.
 public struct BFFScreenProvider: ScreenProviding {
     private let baseURL: URL
+    private let capability: ScreenCapability
     private let session: URLSession
-    public init(baseURL: URL, session: URLSession? = nil) throws {
+    public init(baseURL: URL, capability: ScreenCapability = .legacyAuth, session: URLSession? = nil) throws {
         let local = ["localhost", "127.0.0.1", "::1"].contains(baseURL.host ?? "")
         guard baseURL.scheme == "https" || (baseURL.scheme == "http" && local),
               baseURL.user == nil, baseURL.password == nil, baseURL.query == nil,
               baseURL.fragment == nil else { throw ScreenFailure.configuration }
         self.baseURL = baseURL
+        self.capability = capability
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
@@ -21,7 +23,7 @@ public struct BFFScreenProvider: ScreenProviding {
 
     public func loginScreen() async throws -> ScreenDocument {
         var request = URLRequest(url: baseURL.appending(path: "v1/screens/auth/login"))
-        request.setValue("auth-v1", forHTTPHeaderField: "X-Scout-Capabilities")
+        request.setValue(capability.rawValue, forHTTPHeaderField: "X-Scout-Capabilities")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.cachePolicy = .reloadIgnoringLocalCacheData
         do {
@@ -42,7 +44,7 @@ public struct BFFScreenProvider: ScreenProviding {
                 guard data.count < 65_536 else { throw ScreenFailure.invalidResponse }
                 data.append(byte)
             }
-            return try ScreenDocument.decode(data)
+            return try ScreenDocument.decode(data, capability: capability)
         } catch is CancellationError { throw CancellationError() }
         catch let error as ScreenFailure { throw error }
         catch { throw ScreenFailure.unavailable }

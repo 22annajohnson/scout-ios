@@ -2,6 +2,9 @@
 
 Scope: shared checklist S0/F2, user request 2026-12-08. No Jira or merges.
 
+The later [component composition revision](component-composition.md) supersedes the original fixed
+login shape and uses backend `f7b755a`. Session evidence below remains historical and unchanged.
+
 ## Preserved baseline
 
 Original `/Users/anna/scout-ios` staged starter project and untracked documents remain untouched.
@@ -11,8 +14,8 @@ Foundation [PR #9](https://github.com/22annajohnson/scout-ios/pull/9); this inte
 ## Configuration
 
 The composition root selects the user-supplied Scout development Supabase project and publishable key.
-No private/service-role key is used. Simulator Debug defaults to `http://127.0.0.1:8080`;
-`SCOUT_BFF_URL` can select another reviewed development endpoint. Device/release hosting is not configured.
+No private/service-role key is used. Debug builds (simulator and device) default to `https://scout-backend-7trc.onrender.com`;
+`SCOUT_BFF_URL` can select another reviewed development endpoint. Release hosting is not configured. The hosted development deployment currently supports authentication only; PostgreSQL connectivity is not verified. Hosted sign-in requires a fresh manual result, separate from earlier local BFF evidence.
 Callback is exactly `scout://auth/callback`; user confirmed it is already allowed by Supabase.
 The native parser accepts only that route with one PKCE code. Actual email callback delivery remains unverified.
 
@@ -39,7 +42,8 @@ The durable service runs from `/Users/anna/scout-backend`. No database work was 
 ## User refinements
 
 Login uses a fixed, non-scrollable shell and omits both email and password helper captions.
-The canonical backend fixtures remain unchanged; this is native presentation policy.
+The revised composition contract supplies empty helper captions; native renders its supplied parameters.
+Legacy fixtures remain unchanged for compatibility.
 Manual UI sign-in success has not yet been reported by the user.
 
 ## Remaining scope

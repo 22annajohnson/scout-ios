@@ -32,6 +32,8 @@ The local Swift package enforces these dependency directions. Supabase Auth is p
 configuration; build output and user workspace state are not.
 
 Canonical schemas and fixture provenance are recorded in `Configuration/contract-source.json`.
+Run `make validate-contracts` for offline fingerprint and inventory checks.
+See [contract maintenance](docs/contract-maintenance.md) for the pinned-upstream check and update procedure.
 See [native integration evidence](docs/native-session-checkpoint.md).
 
 ## Build and test

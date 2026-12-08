@@ -4,129 +4,183 @@ import CoreFoundation
 public enum ScreenFailure: Error, Equatable, Sendable {
     case unavailable, unsupported, invalidResponse, configuration, unauthorized
 }
-
-public enum NativeAuthOperation: String, Decodable, Sendable {
-    case signIn = "auth.signIn"
+public enum ScreenCapability: String, Sendable {
+    case legacyAuth = "auth-v1"
+    case composition = "auth-composition-v1"
+    case styledComposition = "auth-composition-v2"
 }
-
+public enum NativeScreenState: String, Sendable { case `public`, sessionVerified }
+public enum NativeAuthOperation: String, Decodable, Sendable { case signIn = "auth.signIn" }
 public enum AuthDestination: String, Decodable, Sendable {
     case createAccount = "auth.createAccount", forgotPassword = "auth.forgotPassword"
 }
-
 public enum ScreenAction: Equatable, Sendable {
     case native(NativeAuthOperation)
     case navigate(AuthDestination)
 }
-
 public struct ScreenButton: Equatable, Sendable {
     public let label: String
     public let action: ScreenAction
+    public let presentation: ComponentPresentation
 }
-
 public enum AuthField: String, Sendable { case email, password, passwordConfirmation }
-
+public enum ActionPlacement: String, Sendable { case inline, footer }
+public enum StackSpacing: String, Sendable { case compact, regular }
+public enum NoticeTone: String, Sendable { case info, success }
 public struct ScreenNode: Identifiable, Equatable, Sendable {
     public let id: String
     public let content: Content
     public let children: [ScreenNode]
+    public let presentation: ComponentPresentation
+    public var isFooter: Bool {
+        if case .actions(_, _, .footer) = content { return true }
+        return false
+    }
     public enum Content: Equatable, Sendable {
-        case authScreen(screenID: String)
+        case authScreen(screenID: String, requiredState: NativeScreenState)
+        case stack(spacing: StackSpacing)
+        case progress(label: String, accessibilityLabel: String, current: Int, total: Int)
         case navigation(brand: String, back: Bool)
         case introduction(eyebrow: String, title: String, detail: String)
+        case notice(title: String, detail: String, tone: NoticeTone)
         case authForm(mode: String, secondary: ScreenButton?)
         case authField(field: AuthField, label: String, placeholder: String, helper: String)
-        case actions(primary: ScreenButton, secondary: ScreenButton?)
+        case actions(primary: ScreenButton, secondary: ScreenButton?, placement: ActionPlacement)
     }
 }
-
 public struct ScreenDocument: Equatable, Sendable {
     public let requestID: String
     public let root: ScreenNode
+    public var requiresVerifiedSession: Bool {
+        if case .authScreen(_, .sessionVerified) = root.content { return true }
+        return false
+    }
+    public func permitsRendering(sessionVerified: Bool) -> Bool {
+        guard case let .authScreen(_, state) = root.content else { return false }
+        return state == .public || sessionVerified
+    }
 
-    /// Validate before constructing renderable values. No arbitrary parameters reach views/actions.
-    public static func decode(_ data: Data) throws -> ScreenDocument {
+    /// The negotiated capability selects validation; template names never select native layouts.
+    public static func decode(_ data: Data, capability: ScreenCapability = .legacyAuth) throws -> ScreenDocument {
         guard data.count <= 65_536,
-              let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw ScreenFailure.invalidResponse
-        }
+              let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw ScreenFailure.invalidResponse }
         try keys(object, required: ["version", "requestId", "template", "components"])
         guard integer(object["version"]) == 1 else { throw ScreenFailure.unsupported }
         let requestID = try string(object, "requestId", max: 80)
         guard let template = object["template"] as? [String: Any] else { throw ScreenFailure.invalidResponse }
         try keys(template, required: ["id", "revision"])
-        guard try string(template, "id") == "auth_login", integer(template["revision"]) == 1 else {
-            throw ScreenFailure.unsupported
-        }
-        guard let roots = object["components"] as? [[String: Any]], roots.count == 1 else {
-            throw ScreenFailure.invalidResponse
-        }
+        _ = try identifier(template, "id")
+        guard let revision = integer(template["revision"]), revision > 0, revision <= 2_147_483_647 else { throw ScreenFailure.unsupported }
+        guard let roots = object["components"] as? [[String: Any]], roots.count == 1 else { throw ScreenFailure.invalidResponse }
         var ids = Set<String>()
-        let root = try decodeNode(roots[0], depth: 0, ids: &ids)
-        guard case .authScreen("login") = root.content else { throw ScreenFailure.invalidResponse }
+        var forms = 0
+        let root = try decodeNode(roots[0], parent: nil, depth: 1, capability: capability, ids: &ids, forms: &forms)
+        guard case .authScreen = root.content else { throw ScreenFailure.invalidResponse }
+        func emitsSignIn(_ node: ScreenNode) -> Bool {
+            let buttons: [ScreenButton]
+            switch node.content {
+            case let .actions(primary, secondary, _): buttons = [primary] + [secondary].compactMap { $0 }
+            case let .authForm(_, secondary): buttons = [secondary].compactMap { $0 }
+            default: buttons = []
+            }
+            return buttons.contains { $0.action == .native(.signIn) } || node.children.contains(where: emitsSignIn)
+        }
+        guard !emitsSignIn(root) || forms == 1 else { throw ScreenFailure.invalidResponse }
         return ScreenDocument(requestID: requestID, root: root)
     }
 
-    private static func decodeNode(_ node: [String: Any], depth: Int, ids: inout Set<String>) throws -> ScreenNode {
+    private static func decodeNode(_ node: [String: Any], parent: String?, depth: Int,
+                                   capability: ScreenCapability, ids: inout Set<String>, forms: inout Int) throws -> ScreenNode {
         guard depth <= 6, ids.count < 100 else { throw ScreenFailure.invalidResponse }
-        let item = try string(node, "item")
-        let container = item == "AuthScreen" || item == "AuthForm"
-        try keys(node, required: container ? ["item", "id", "version", "parameters", "components"] : ["item", "id", "version", "parameters"])
-        let id = try string(node, "id", max: 80)
-        guard id.range(of: "^[a-z][a-zA-Z0-9_.-]{0,79}$", options: .regularExpression) != nil, ids.insert(id).inserted else { throw ScreenFailure.invalidResponse }
+        let item = try string(node, "item", max: 80)
+        let supported: Set<String> = ["AuthScreen", "AuthStack", "AuthNavigation", "AuthIntroduction", "AuthNotice", "AuthForm", "AuthField", "AuthActions", "AuthProgress"]
+        guard supported.contains(item) else { throw ScreenFailure.unsupported }
+        if capability == .legacyAuth && ["AuthStack", "AuthNotice"].contains(item) { throw ScreenFailure.unsupported }
+        if item == "AuthProgress" && capability != .styledComposition { throw ScreenFailure.unsupported }
+        let permitted: Set<String>
+        switch parent {
+        case nil: permitted = ["AuthScreen"]
+        case "AuthScreen": permitted = ["AuthStack", "AuthNavigation", "AuthIntroduction", "AuthNotice", "AuthForm", "AuthActions", "AuthProgress"]
+        case "AuthStack": permitted = ["AuthStack", "AuthIntroduction", "AuthNotice", "AuthForm", "AuthActions", "AuthProgress"]
+        case "AuthForm": permitted = ["AuthField", "AuthNotice"]
+        default: permitted = []
+        }
+        guard permitted.contains(item) else { throw ScreenFailure.invalidResponse }
+        let container = ["AuthScreen", "AuthStack", "AuthForm"].contains(item)
+        try keys(node, required: container ? ["item", "id", "version", "parameters", "components"] : ["item", "id", "version", "parameters"], optional: capability == .styledComposition ? ["presentation"] : [])
+        let id = try identifier(node, "id")
+        guard ids.insert(id).inserted else { throw ScreenFailure.invalidResponse }
         guard integer(node["version"]) == 1 else { throw ScreenFailure.unsupported }
         guard let p = node["parameters"] as? [String: Any] else { throw ScreenFailure.invalidResponse }
         let rawChildren: [[String: Any]]
         if container {
-            guard let values = node["components"] as? [[String: Any]] else { throw ScreenFailure.invalidResponse }
+            let maximum = item == "AuthScreen" ? 16 : item == "AuthStack" ? 12 : 3
+            guard let values = node["components"] as? [[String: Any]], !values.isEmpty, values.count <= maximum else { throw ScreenFailure.invalidResponse }
             rawChildren = values
         } else { rawChildren = [] }
-        let children = try rawChildren.map { try decodeNode($0, depth: depth + 1, ids: &ids) }
+        let children = try rawChildren.map { try decodeNode($0, parent: item, depth: depth + 1, capability: capability, ids: &ids, forms: &forms) }
         let content: ScreenNode.Content
-        switch try string(node, "item") {
+        switch item {
         case "AuthScreen":
-            try keys(p, required: ["screenId"])
-            guard children.count == 4,
-                  case .navigation = children[0].content, case .introduction = children[1].content,
-                  case .authForm = children[2].content, case .actions = children[3].content else {
-                throw ScreenFailure.invalidResponse
-            }
-            content = .authScreen(screenID: try string(p, "screenId"))
+            try keys(p, required: capability != .legacyAuth ? ["screenId", "requiredNativeState"] : ["screenId"])
+            let state: NativeScreenState
+            if capability != .legacyAuth {
+                guard let parsed = NativeScreenState(rawValue: try string(p, "requiredNativeState")) else { throw ScreenFailure.unsupported }
+                state = parsed
+            } else { state = .public }
+            guard children.filter(\.isFooter).count <= 1, children.filter({ if case .navigation = $0.content { return true }; return false }).count <= 1 else { throw ScreenFailure.invalidResponse }
+            content = .authScreen(screenID: try identifier(p, "screenId"), requiredState: state)
+        case "AuthProgress":
+            try keys(p, required: ["label", "accessibilityLabel", "current", "total"])
+            guard let current = integer(p["current"]), let total = integer(p["total"]), (1...12).contains(total), (0...total).contains(current) else { throw ScreenFailure.invalidResponse }
+            content = .progress(label: try string(p, "label", max: 120), accessibilityLabel: try string(p, "accessibilityLabel", max: 240), current: current, total: total)
+        case "AuthStack":
+            try keys(p, required: ["spacing"])
+            guard let spacing = StackSpacing(rawValue: try string(p, "spacing")) else { throw ScreenFailure.unsupported }
+            content = .stack(spacing: spacing)
         case "AuthNavigation":
             try keys(p, required: ["brand", "back"])
-            guard let backNumber = p["back"] as? NSNumber, CFGetTypeID(backNumber) == CFBooleanGetTypeID(), !backNumber.boolValue, try string(p, "brand") == "SCOUT" else { throw ScreenFailure.invalidResponse }
-            content = .navigation(brand: try string(p, "brand"), back: false)
+            let back = try boolean(p["back"])
+            guard !back, try string(p, "brand", max: 80) == "SCOUT" else { throw ScreenFailure.unsupported }
+            content = .navigation(brand: try string(p, "brand", max: 80), back: back)
         case "AuthIntroduction":
             try keys(p, required: ["eyebrow", "title", "detail"])
             content = .introduction(eyebrow: try string(p, "eyebrow", max: 80), title: try string(p, "title", max: 120), detail: try string(p, "detail", max: 240))
+        case "AuthNotice":
+            try keys(p, required: ["title", "detail", "tone"])
+            guard let tone = NoticeTone(rawValue: try string(p, "tone")) else { throw ScreenFailure.unsupported }
+            content = .notice(title: try string(p, "title", max: 120), detail: try string(p, "detail", max: 240), tone: tone)
         case "AuthForm":
-            try keys(p, required: ["mode", "secondary"])
-            guard try string(p, "mode") == "signIn", children.count == 2,
-                  case .authField(.email, _, _, _) = children[0].content,
-                  case .authField(.password, _, _, _) = children[1].content else { throw ScreenFailure.invalidResponse }
-            content = .authForm(mode: "signIn", secondary: try optionalButton(p["secondary"]))
+            try keys(p, required: ["mode"], optional: ["secondary"])
+            forms += 1
+            let fields = children.compactMap { child -> AuthField? in
+                if case let .authField(field, _, _, _) = child.content { return field }
+                return nil
+            }
+            guard forms <= 1, try string(p, "mode") == "signIn", fields.count == 2,
+                  Set(fields) == Set([.email, .password]) else { throw ScreenFailure.invalidResponse }
+            content = .authForm(mode: "signIn", secondary: try optionalButton(p["secondary"], capability: capability))
         case "AuthField":
             try keys(p, required: ["field", "label", "placeholder", "helper"])
-            guard let field = AuthField(rawValue: try string(p, "field")) else { throw ScreenFailure.unsupported }
-            content = .authField(field: field, label: try string(p, "label", max: 80), placeholder: try string(p, "placeholder", max: 80), helper: try string(p, "helper", max: 240))
+            guard let field = AuthField(rawValue: try string(p, "field")), field != .passwordConfirmation else { throw ScreenFailure.unsupported }
+            content = .authField(field: field, label: try string(p, "label", max: 80), placeholder: try string(p, "placeholder", max: 80), helper: try string(p, "helper", max: 240, allowEmpty: capability != .legacyAuth))
         case "AuthActions":
-            try keys(p, required: ["primary", "secondary"])
-            guard let primary = try optionalButton(p["primary"]) else { throw ScreenFailure.invalidResponse }
-            content = .actions(primary: primary, secondary: try optionalButton(p["secondary"]))
+            try keys(p, required: capability != .legacyAuth ? ["primary", "placement"] : ["primary"], optional: ["secondary"])
+            let placement: ActionPlacement
+            if capability != .legacyAuth {
+                guard let parsed = ActionPlacement(rawValue: try string(p, "placement")) else { throw ScreenFailure.unsupported }
+                placement = parsed
+            } else { placement = parent == "AuthScreen" ? .footer : .inline }
+            guard placement != .footer || parent == "AuthScreen", let primary = try optionalButton(p["primary"], capability: capability) else { throw ScreenFailure.invalidResponse }
+            content = .actions(primary: primary, secondary: try optionalButton(p["secondary"], capability: capability), placement: placement)
         default: throw ScreenFailure.unsupported
         }
-        switch content {
-        case .authScreen, .authForm: break
-        default: guard children.isEmpty else { throw ScreenFailure.invalidResponse }
-        }
-        return ScreenNode(id: id, content: content, children: children)
+        return ScreenNode(id: id, content: content, children: children, presentation: try ComponentPresentation.decode(node["presentation"], component: item))
     }
-
-    private static func optionalButton(_ value: Any?) throws -> ScreenButton? {
+    private static func optionalButton(_ value: Any?, capability: ScreenCapability) throws -> ScreenButton? {
         guard let value else { return nil }
-        guard let button = value as? [String: Any], let action = button["action"] as? [String: Any] else {
-            throw ScreenFailure.invalidResponse
-        }
-        try keys(button, required: ["label", "action"])
+        guard let button = value as? [String: Any], let action = button["action"] as? [String: Any] else { throw ScreenFailure.invalidResponse }
+        try keys(button, required: ["label", "action"], optional: capability == .styledComposition ? ["presentation"] : [])
         let intent: ScreenAction
         switch try string(action, "kind") {
         case "native":
@@ -139,26 +193,28 @@ public struct ScreenDocument: Equatable, Sendable {
             intent = .navigate(destination)
         default: throw ScreenFailure.unsupported
         }
-        return ScreenButton(label: try string(button, "label", max: 80), action: intent)
+        return ScreenButton(label: try string(button, "label", max: 80), action: intent, presentation: try ComponentPresentation.decode(button["presentation"], component: "Button"))
     }
-
-    private static func string(_ object: [String: Any], _ key: String, max: Int = 2_000) throws -> String {
-        guard let value = object[key] as? String, !value.isEmpty, value.count <= max else { throw ScreenFailure.invalidResponse }
+    private static func string(_ object: [String: Any], _ key: String, max: Int = 2_000, allowEmpty: Bool = false) throws -> String {
+        guard let value = object[key] as? String, (allowEmpty || !value.isEmpty), value.unicodeScalars.count <= max else { throw ScreenFailure.invalidResponse }
         return value
     }
+    private static func identifier(_ object: [String: Any], _ key: String) throws -> String {
+        let value = try string(object, key, max: 80)
+        guard value.range(of: "^[a-z][a-zA-Z0-9_.-]{0,79}$", options: .regularExpression) != nil else { throw ScreenFailure.invalidResponse }
+        return value
+    }
+    private static func boolean(_ value: Any?) throws -> Bool {
+        guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else { throw ScreenFailure.invalidResponse }
+        return number.boolValue
+    }
     private static func integer(_ value: Any?) -> Int? {
-        guard let number = value as? NSNumber,
-              CFGetTypeID(number) != CFBooleanGetTypeID(), number.doubleValue == Double(number.intValue) else { return nil }
+        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(), number.doubleValue == Double(number.intValue) else { return nil }
         return number.intValue
     }
     private static func keys(_ object: [String: Any], required: Set<String>, optional: Set<String> = []) throws {
         let actual = Set(object.keys)
-        guard required.isSubset(of: actual), actual.isSubset(of: required.union(optional)) else {
-            throw ScreenFailure.invalidResponse
-        }
+        guard required.isSubset(of: actual), actual.isSubset(of: required.union(optional)) else { throw ScreenFailure.invalidResponse }
     }
 }
-
-public protocol ScreenProviding: Sendable {
-    func loginScreen() async throws -> ScreenDocument
-}
+public protocol ScreenProviding: Sendable { func loginScreen() async throws -> ScreenDocument }
