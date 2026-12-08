@@ -1,19 +1,19 @@
-<!-- Keep the filled body under 150 words unless the risk needs more detail.
-Use blunt facts. Replace every placeholder. Say "None" when appropriate.
-Mention only this PR's Jira ticket; describe other work without ticket keys.
+<!-- Keep the body under 150 words unless risk/dependencies need more detail.
+Use concrete facts. Jira is optional; never invent a ticket key.
 AI review rules: .github/AI_REVIEW.md
 -->
-Ticket: [ARCH-000](https://thescoutapp.atlassian.net/browse/ARCH-000)
 
-## 🎯 Change
+## Implementation
 
-- **Problem:** <What was broken or missing?>
-- **Fix:** <What changes for the user or developer?>
+- Problem and resulting behavior: <one reviewable behavior change>
+- Dependencies/base and merge order: <PR links and branch, or None>
+- Review size: <hand-edited files/meaningful lines; explain material excess>
 
-## 🧪 Validation
+## Contract assets
 
-- <Check or command — passed, failed, pending, or not run. Link CI evidence.>
+- <Mirrored fixtures and generated/supplied assets, counted separately; or None>
 
-## ⚠️ Risks / human checks
+## Validation
 
-- <Material risk, dependency, or specific manual test. Otherwise: None.>
+- <Commands/results and current-head CI links; distinguish pending/skipped checks>
+- Human checks / limitations: <specific need, or None>
