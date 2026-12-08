@@ -1,26 +1,28 @@
 import SwiftUI
 
-/// Shared fixed screen shell; system keyboard avoidance adjusts the available space.
+/// Fixed screen shell. Validated BFF presentation values control padding, spacing and colors.
 public struct ScoutScreenLayout<Content: View, Actions: View>: View {
     let content: Content
     let actions: Actions
-    public init(@ViewBuilder content: () -> Content, @ViewBuilder actions: () -> Actions) {
-        self.content = content(); self.actions = actions()
+    let style: ScoutComponentStyle
+    public init(style: ScoutComponentStyle = .init(), @ViewBuilder content: () -> Content,
+                @ViewBuilder actions: () -> Actions) {
+        self.style = style; self.content = content(); self.actions = actions()
     }
     public var body: some View {
         GeometryReader { geometry in
-            VStack(alignment: .leading, spacing: ScoutTheme.stackGap) {
+            VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? ScoutTheme.stackGap) {
                 content
                 Spacer(minLength: 24)
                 actions
             }
-            .padding(ScoutTheme.pageInset)
+            .padding(style.padding ?? EdgeInsets(top: 24, leading: 24, bottom: 24, trailing: 24))
             .frame(maxWidth: 560)
             .frame(height: geometry.size.height, alignment: .top)
             .frame(maxWidth: .infinity)
         }
-        .background(ScoutAtmosphere())
-        .foregroundStyle(ScoutTheme.primary).tint(ScoutTheme.cyan)
+        .background(ScoutAtmosphere(canvas: style.background ?? ScoutTheme.canvas))
+        .foregroundStyle(style.foreground ?? ScoutTheme.primary).tint(style.accent ?? ScoutTheme.cyan)
         .preferredColorScheme(.dark)
     }
 }

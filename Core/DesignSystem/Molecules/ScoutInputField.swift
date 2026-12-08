@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Native binding stays in the feature; the design system never serializes form state.
 public struct ScoutInputField: View {
+    let style: ScoutComponentStyle
     let label: String
     let placeholder: String
     let helper: String
@@ -10,13 +11,13 @@ public struct ScoutInputField: View {
     @Binding var value: String
     @State private var revealed = false
     public init(label: String, placeholder: String, helper: String, secure: Bool = false,
-                email: Bool = false, value: Binding<String>) {
-        self.label = label; self.placeholder = placeholder; self.helper = helper
+                email: Bool = false, value: Binding<String>, style: ScoutComponentStyle = .init()) {
+        self.style = style; self.label = label; self.placeholder = placeholder; self.helper = helper
         self.secure = secure; self.email = email; self._value = value
     }
     public var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(label).font(ScoutTheme.font(.label)).foregroundStyle(ScoutTheme.primary)
+        VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? 8) {
+            Text(label).font(ScoutTheme.font(.label)).foregroundStyle(style.foreground ?? ScoutTheme.primary)
             HStack {
                 Group {
                     if secure && !revealed {
@@ -31,16 +32,16 @@ public struct ScoutInputField: View {
                 .accessibilityLabel(label).accessibilityIdentifier("field.\(label)")
                 if secure {
                     Button(revealed ? "Hide" : "Show") { revealed.toggle() }
-                        .buttonStyle(ScoutTextButtonStyle())
+                        .buttonStyle(ScoutTextButtonStyle(style: .init(foreground: style.accent)))
                         .accessibilityLabel(revealed ? "Hide password" : "Show password")
                 }
             }
-            .font(ScoutTheme.font(.body)).foregroundStyle(ScoutTheme.primary)
-            .padding(.horizontal, 16).frame(minHeight: 56)
-            .background(ScoutTheme.glass, in: RoundedRectangle(cornerRadius: ScoutTheme.fieldRadius))
-            .overlay(RoundedRectangle(cornerRadius: ScoutTheme.fieldRadius).strokeBorder(ScoutTheme.border))
+            .font(ScoutTheme.font(.body)).foregroundStyle(style.foreground ?? ScoutTheme.primary)
+            .padding(style.padding ?? EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)).frame(minHeight: 56)
+            .background(style.background ?? ScoutTheme.glass, in: RoundedRectangle(cornerRadius: ScoutTheme.fieldRadius))
+            .overlay(RoundedRectangle(cornerRadius: ScoutTheme.fieldRadius).strokeBorder(style.border ?? ScoutTheme.border))
             if !helper.isEmpty {
-                Text(helper).font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary)
+                Text(helper).font(ScoutTheme.font(.caption)).foregroundStyle(style.secondaryForeground ?? ScoutTheme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

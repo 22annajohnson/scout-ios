@@ -6,8 +6,8 @@ and [onboarding](https://www.figma.com/design/qEktHx6Uo52KgAYNt4VHw3/Scout-V2?no
 - Tokens: named Figma colors in the package asset catalog; Inter with its OFL license;
   semantic typography scales with Dynamic Type.
 - Atoms: court atmosphere, glass panels, primary and text button styles.
-- Molecules: introduction, native input field, four-step progress.
-- Organisms: one scrolling, keyboard-aware screen shell with content and action slots.
+- Molecules: introduction, native input field, progress with supplied label, accessibility label and counts.
+- Organisms: one fixed, keyboard-aware screen shell with content and action slots.
 
 The artwork is the original Figma court image, cropped to fill a 520-point header
 at 18% opacity with the 600-point ink fade. It is decorative and hidden from VoiceOver.
@@ -18,5 +18,10 @@ serialization, credential storage or authentication dependency. Actions are clos
 Native auth fields must be cleared by the feature when leaving the flow.
 
 Execution state belongs to the [shared checklist](https://github.com/22annajohnson/scout-planning/blob/codex/damon-auth-onboarding-plan/implementation/auth-onboarding-checklist.md).
-Wire definitions belong to Damon in `scout-backend/contracts/v1`; these views do not
+Wire definitions belong to Damon in `scout-backend/contracts`; these views do not
 introduce a second wire contract.
+
+`ScoutComponentStyle` accepts resolved colors, padding, spacing and alignment from the native
+factory. Supplied values replace component defaults. It does not parse JSON or choose server
+policy. Semantic-token validation belongs to the shared wire decoder; native touch-target
+minimums and Dynamic Type remain active. Progress never constructs English labels locally.
