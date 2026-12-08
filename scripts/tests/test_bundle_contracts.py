@@ -34,6 +34,13 @@ class BundleContractTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Release contains'):
                 validator.check('Release', bundle, [])
 
+    def test_debug_rejects_unmanifested_json(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bundle = Path(directory)
+            (bundle / 'stale-fixture.json').write_bytes(b'{}')
+            with self.assertRaisesRegex(ValueError, 'Debug contains unmanifested'):
+                validator.check('Debug', bundle, [])
+
     def test_missing_bundle_or_unknown_configuration_fails(self):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaisesRegex(ValueError, 'missing built app'):

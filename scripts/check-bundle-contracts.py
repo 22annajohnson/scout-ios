@@ -16,6 +16,10 @@ def check(configuration, bundle, mappings):
         if files:
             raise ValueError('Release contains JSON test resources: ' + ', '.join(sorted(p.name for p in files)))
         return
+    expected = {Path(mapping['local']).name for mapping in mappings}
+    extras = sorted({p.name for p in files} - expected)
+    if extras:
+        raise ValueError('Debug contains unmanifested JSON: ' + ', '.join(extras))
     for mapping in mappings:
         name = Path(mapping['local']).name
         matches = [p for p in files if p.name == name]
