@@ -80,3 +80,18 @@ To intentionally update a contract:
 A routine offline pass proves local files match recorded provenance. The explicit upstream
 pass additionally proves those fingerprints match the pinned backend originals. Neither
 proves a service is deployed, a user authenticated, or a newer contract has replaced an older one.
+
+## Build packaging
+
+See the [per-file inventory](contract-inventory.md) for every retained mirror and consumer.
+The app's Release target excludes loose JSON source resources; there are currently no
+runtime JSON files. Asset-catalog `Contents.json` files are compiler inputs, not loose app
+resources, so artwork and colors remain available. A future production JSON resource needs
+an explicit packaging-policy change and updated guards rather than silently shipping fixtures.
+Debug retains all 14 byte-exact mirrors for unit tests and the three UI-test launch modes.
+Schemas remain offline reference/provenance assets, not runtime schema evaluators.
+
+`make build` checks the built Debug bundle for every mirror and its original hash.
+`make build-release` verifies the actual Release bundle contains no loose JSON files.
+`make test-resource-packaging` tests missing, duplicate, corrupt and leaked resources.
+CI runs these checks alongside the existing unit/UI tests. No source assets move or change.
