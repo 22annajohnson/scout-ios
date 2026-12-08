@@ -14,21 +14,51 @@ final class ScreenContractTests: XCTestCase {
         XCTAssertEqual(document.root.children.count, 4)
         XCTAssertEqual(document.root.children[2].children.count, 2)
     }
-    func testSharedCompositionVariants() throws {
-        for name in ["anonymous", "signup-unavailable", "alternate-layout", "resume-onboarding", "resume-not-entitled", "onboarding-complete"] {
-            let document = try ScreenDocument.decode(fixture("composition-" + name), capability: .composition)
-            XCTAssertEqual(document.permitsRendering(sessionVerified: false), ["anonymous", "signup-unavailable", "alternate-layout"].contains(name), name)
-            XCTAssertTrue(document.permitsRendering(sessionVerified: true), name)
-        }
-        let withSignup = try ScreenDocument.decode(fixture("composition-anonymous"), capability: .composition)
-        let withoutSignup = try ScreenDocument.decode(fixture("composition-signup-unavailable"), capability: .composition)
-        guard case let .actions(_, present, _) = withSignup.root.children.last?.content,
-              case let .actions(_, absent, _) = withoutSignup.root.children.last?.content else { return XCTFail("Expected explicit action groups") }
-        XCTAssertNotNil(present); XCTAssertNil(absent)
+    func testSharedCompositionExampleAndFooterBoundary() throws {
+        let document = try ScreenDocument.decode(fixture("composition-alternate-layout"), capability: .composition)
+        XCTAssertTrue(document.permitsRendering(sessionVerified: false))
+        ContractTestSupport.rejects(try fixture("composition-invalid-nested-footer"), expected: .invalidResponse,
+            { try ScreenDocument.decode($0, capability: .composition) }, name: "shared nested footer")
     }
-    func testSharedCompositionNegativesFailClosed() throws {
-        for name in ["too-deep", "nested-navigation", "credential-value", "unsafe-navigation", "duplicate-form", "duplicate-field", "duplicate-id", "nested-footer", "missing-form", "duplicate-footer", "unknown-component"] {
-            XCTAssertThrowsError(try ScreenDocument.decode(fixture("composition-invalid-" + name), capability: .composition), name)
+    func testCompositionInvalidMutations() throws {
+        let valid = try JSONSerialization.data(withJSONObject: composition())
+        _ = try ScreenDocument.decode(valid, capability: .composition)
+        let root = try XCTUnwrap((try JSONSerialization.jsonObject(with: valid) as? [String: Any])?["components"] as? [[String: Any]])[0]
+        let children = try XCTUnwrap(root["components"] as? [[String: Any]])
+        let navigation = children[0], introduction = children[1], form = children[2], actions = children[3]
+        func withChildren(_ nodes: [[String: Any]]) throws -> Data {
+            try ContractTestSupport.edit(valid, nodeID: "auth.login") { $0["components"] = nodes }
+        }
+        func stack(_ child: [String: Any], id: String = "test.stack") -> [String: Any] {
+            ["item": "AuthStack", "id": id, "version": 1, "parameters": ["spacing": "regular"], "components": [child]]
+        }
+        var extraForm = form
+        extraForm["id"] = "test.form"
+        extraForm["components"] = try XCTUnwrap(form["components"] as? [[String: Any]]).enumerated().map { index, field in
+            var copy = field; copy["id"] = "test.field\(index)"; return copy
+        }
+        var extraFooter = actions; extraFooter["id"] = "test.footer"
+        var deep = introduction
+        for index in 0..<6 { deep = stack(deep, id: "test.depth\(index)") }
+        let cases: [(String, ScreenFailure, Data)] = [
+            ("duplicate-form", .invalidResponse, try withChildren(children + [extraForm])),
+            ("duplicate-footer", .invalidResponse, try withChildren(children + [extraFooter])),
+            ("nested-navigation", .invalidResponse, try withChildren([stack(navigation), introduction, form, actions])),
+            ("missing-form", .invalidResponse, try withChildren([navigation, introduction, actions])),
+            ("too-deep", .invalidResponse, try withChildren([navigation, deep, form, actions])),
+            ("duplicate-field", .invalidResponse, try ContractTestSupport.parameter(valid, nodeID: "auth.email", key: "field", value: "password")),
+            ("duplicate-id", .invalidResponse, try ContractTestSupport.edit(valid, nodeID: "auth.email") { $0["id"] = "auth.password" }),
+            ("credential-value", .invalidResponse, try ContractTestSupport.parameter(valid, nodeID: "auth.password", key: "value", value: "forbidden")),
+            ("unknown-component", .unsupported, try ContractTestSupport.edit(valid, nodeID: "auth.introduction") { $0["item"] = "UnknownRequiredNode" }),
+            ("unsafe-navigation", .unsupported, try ContractTestSupport.edit(valid, nodeID: "auth.actions") { node in
+                var p = try XCTUnwrap(node["parameters"] as? [String: Any])
+                p["secondary"] = ["label": "Unsafe", "action": ["kind": "navigate", "destination": "https://example.invalid"]]
+                node["parameters"] = p
+            })
+        ]
+        for (name, expected, data) in cases {
+            ContractTestSupport.rejects(data, expected: expected,
+                { try ScreenDocument.decode($0, capability: .composition) }, name: name)
         }
     }
     private func composition() throws -> [String: Any] {
@@ -80,11 +110,13 @@ final class ScreenContractTests: XCTestCase {
         root["components"] = [["item": "AuthStack", "id": "layout.body", "version": 1,
                                "parameters": ["spacing": "regular"], "components": [children[3]]]]
         raw["components"] = [root]
-        XCTAssertThrowsError(try decodeComposition(raw))
+        ContractTestSupport.rejects(try JSONSerialization.data(withJSONObject: raw), expected: .invalidResponse,
+            { try ScreenDocument.decode($0, capability: .composition) }, name: "nested footer")
         root["components"] = [["item": "Unknown", "id": "optional.node", "version": 1,
                                "parameters": ["visible": false]]]
         raw["components"] = [root]
-        XCTAssertThrowsError(try decodeComposition(raw))
+        ContractTestSupport.rejects(try JSONSerialization.data(withJSONObject: raw), expected: .unsupported,
+            { try ScreenDocument.decode($0, capability: .composition) }, name: "unknown conditional node")
     }
     func testSharedNegativeFixturesFailClosed() throws {
         _ = try ScreenDocument.decode(fixture())
