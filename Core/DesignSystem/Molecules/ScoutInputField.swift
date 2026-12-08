@@ -21,14 +21,16 @@ public struct ScoutInputField: View {
             HStack {
                 Group {
                     if secure && !revealed {
-                        SecureField(placeholder, text: $value).textContentType(.password)
+                        SecureField(placeholder, text: $value, prompt: Text(placeholder).foregroundColor(style.secondaryForeground ?? ScoutTheme.secondary)).textContentType(.password)
                     } else {
-                        TextField(placeholder, text: $value)
+                        TextField(placeholder, text: $value, prompt: Text(placeholder).foregroundColor(style.secondaryForeground ?? ScoutTheme.secondary))
                             .keyboardType(email ? .emailAddress : .default)
                             .textContentType(email ? .emailAddress : (secure ? .password : .name))
                     }
                 }
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .tint(style.accent ?? ScoutTheme.cyan)
+                .multilineTextAlignment(style.textAlignment)
                 .accessibilityLabel(label).accessibilityIdentifier("field.\(label)")
                 if secure {
                     Button(revealed ? "Hide" : "Show") { revealed.toggle() }
