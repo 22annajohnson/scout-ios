@@ -17,7 +17,9 @@ This is the implementation plan and migration record for the user-authorized CI 
 ## Workflow behavior
 
 Both workflows run on pull requests to `develop` and `codex/**`, pushes to `develop`, and manual
-dispatch. Jobs are selected independently:
+dispatch. Contract provenance validation and its focused Python tests run offline on every
+repository-validation run, including documentation-only changes. The final `Repository validation`
+job requires that job to succeed. Other jobs are selected independently:
 
 | Changed files | iOS build/tests | Documentation | YAML/CI guards |
 | --- | --- | --- | --- |
@@ -56,6 +58,8 @@ From the repository root:
 ruby .github/scripts/validate-markdown.rb
 ruby .github/scripts/validate-yaml.rb
 python3 -m unittest discover -s .github/tests -v
+make validate-contracts
+make test-contracts
 ```
 
 Fixtures cover valid/invalid Markdown and YAML, documentation-only, iOS-only, and mixed changes,
@@ -63,3 +67,7 @@ code/configuration/unknown paths, deleted files, renamed source, manual runs, an
 missing baselines. Hosted CI performs the full iOS build and simulator tests.
 
 This change extends the app foundation and build workflow already on `develop`.
+
+Contract checks use Python standard library only, never GitHub authentication or network in CI.
+The explicit `make check-contracts-upstream` command is for authorized local provenance review;
+see [contract maintenance](../docs/contract-maintenance.md). No workflow silently refreshes hashes.
