@@ -7,7 +7,7 @@ DERIVED_DATA ?= build/DerivedData
 RESULT_BUNDLE ?= build/TestResults.xcresult
 SIMULATOR_ID ?= $(shell python3 scripts/select-simulator.py)
 DESTINATION = platform=iOS Simulator,id=$(SIMULATOR_ID)
-XCODEBUILD = xcodebuild -project $(PROJECT) -scheme $(SCHEME) -derivedDataPath "$(DERIVED_DATA)" CODE_SIGNING_ALLOWED=NO
+XCODEBUILD = xcodebuild -project $(PROJECT) -scheme $(SCHEME) -derivedDataPath "$(DERIVED_DATA)" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-"
 
 .PHONY: help resolve build test test-unit
 help:

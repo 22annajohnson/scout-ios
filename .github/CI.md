@@ -16,7 +16,7 @@ This is the implementation plan and migration record for the user-authorized CI 
 
 ## Workflow behavior
 
-Both workflows run on pull requests to `develop`, pushes to `develop`, and manual
+Both workflows run on pull requests to `develop` and `codex/**`, pushes to `develop`, and manual
 dispatch. Jobs are selected independently:
 
 | Changed files | iOS build/tests | Documentation | YAML/CI guards |
@@ -45,7 +45,8 @@ unchanged; if required checks are configured later, use `iOS validation` and
 Actions are pinned to immutable commits, have read-only repository access, and
 do not persist checkout credentials. Jobs have timeouts and superseded runs are
 cancelled. The existing Xcode selection and seven-day test artifact retention
-are preserved. No cache is added for the current dependency-free Swift package.
+are preserved. No dependency cache is added. Supabase Auth and transitive revisions are locked.
+Simulator targets are ad hoc signed for Keychain access; no provisioning profile is required.
 
 ## Local validation
 

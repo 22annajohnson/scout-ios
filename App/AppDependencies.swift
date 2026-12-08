@@ -1,3 +1,4 @@
+import Foundation
 import ScoutData
 import ScoutDomain
 import ScoutFeatures
@@ -13,4 +14,56 @@ struct AppDependencies {
     func makeLaunchModel() -> LaunchModel {
         LaunchModel(appInfoProvider: appInfoProvider)
     }
+}
+
+
+extension AppDependencies {
+    @MainActor func makeScreenHost() -> ScreenHost {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--contract-fixture") || ProcessInfo.processInfo.environment["SCOUT_UNIT_TEST_HOST"] == "1" {
+            return ScreenHost(model: ScreenHostModel(provider: FixtureScreenProvider()),
+                              authentication: AuthenticationModel(service: UnconfiguredAuthentication()))
+        }
+        #endif
+        let backendURL: URL
+        #if DEBUG && targetEnvironment(simulator)
+        backendURL = URL(string: ProcessInfo.processInfo.environment["SCOUT_BFF_URL"] ?? "http://127.0.0.1:8080")!
+        #else
+        // A reviewed HTTPS service URL must be configured before device/release integration.
+        backendURL = URL(string: "https://unconfigured.invalid")!
+        #endif
+        do {
+            let screenProvider = try BFFScreenProvider(baseURL: backendURL)
+            let service = try SupabaseSessionAuthenticator(
+                projectURL: URL(string: "https://lrcpifrphqymisfdltue.supabase.co")!,
+                publishableKey: "sb_publishable_JvxJ6b5ZUWTqmr5Bo3Zaqw_uJNC7jd7",
+                backendURL: backendURL)
+            return ScreenHost(model: ScreenHostModel(provider: screenProvider),
+                              authentication: AuthenticationModel(service: service))
+        } catch {
+            return ScreenHost(model: ScreenHostModel(provider: UnconfiguredScreenProvider()),
+                              authentication: AuthenticationModel(service: UnconfiguredAuthentication()))
+        }
+    }
+}
+
+#if DEBUG
+private struct FixtureScreenProvider: ScreenProviding {
+    func loginScreen() async throws -> ScreenDocument {
+        guard let url = Bundle.main.url(forResource: "auth-login", withExtension: "json") else {
+            throw ScreenFailure.configuration
+        }
+        return try ScreenDocument.decode(Data(contentsOf: url))
+    }
+}
+#endif
+
+private struct UnconfiguredScreenProvider: ScreenProviding {
+    func loginScreen() async throws -> ScreenDocument { throw ScreenFailure.configuration }
+}
+private struct UnconfiguredAuthentication: SessionAuthenticating {
+    func signIn(email: String, password: String) async throws -> UUID { throw AuthenticationFailure.unavailable }
+    func restore() async throws -> UUID? { nil }
+    func handleCallback(_ url: URL) async throws -> UUID { throw AuthenticationFailure.invalidCallback }
+    func signOut() async throws {}
 }
