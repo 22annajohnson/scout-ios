@@ -23,3 +23,13 @@
 - Before rewriting a stack, inspect actual base/head branches and dependent PRs, preserve
   a complete backup branch, then verify GitHub file lists after rebasing/retargeting.
   Preserve existing PR threads where practical and explain superseded scope.
+
+## Contract fixture scope
+
+Every new committed fixture must document a distinct compatibility or exact-serialization
+behavior. Account types, entitlements and onboarding combinations belong primarily in backend
+Java composer tests. Use explicit parameterized native mutations for repetitive invalid cases;
+validate the shared baseline and assert the intended failure category where practical. Retain
+independently authored shared examples for cross-platform boundaries and native UI previews.
+There is no arbitrary fixture-count target. Confirm actual consumers before retiring a contract
+version, and keep any retirement separately reviewable from fixture cleanup.
