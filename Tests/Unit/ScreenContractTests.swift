@@ -14,6 +14,78 @@ final class ScreenContractTests: XCTestCase {
         XCTAssertEqual(document.root.children.count, 4)
         XCTAssertEqual(document.root.children[2].children.count, 2)
     }
+    func testSharedCompositionVariants() throws {
+        for name in ["anonymous", "signup-unavailable", "alternate-layout", "resume-onboarding", "resume-not-entitled", "onboarding-complete"] {
+            let document = try ScreenDocument.decode(fixture("composition-" + name), capability: .composition)
+            XCTAssertEqual(document.permitsRendering(sessionVerified: false), ["anonymous", "signup-unavailable", "alternate-layout"].contains(name), name)
+            XCTAssertTrue(document.permitsRendering(sessionVerified: true), name)
+        }
+        let withSignup = try ScreenDocument.decode(fixture("composition-anonymous"), capability: .composition)
+        let withoutSignup = try ScreenDocument.decode(fixture("composition-signup-unavailable"), capability: .composition)
+        guard case let .actions(_, present, _) = withSignup.root.children.last?.content,
+              case let .actions(_, absent, _) = withoutSignup.root.children.last?.content else { return XCTFail("Expected explicit action groups") }
+        XCTAssertNotNil(present); XCTAssertNil(absent)
+    }
+    func testSharedCompositionNegativesFailClosed() throws {
+        for name in ["too-deep", "nested-navigation", "credential-value", "unsafe-navigation", "duplicate-form", "duplicate-field", "duplicate-id", "nested-footer", "missing-form", "duplicate-footer", "unknown-component"] {
+            XCTAssertThrowsError(try ScreenDocument.decode(fixture("composition-invalid-" + name), capability: .composition), name)
+        }
+    }
+    private func composition() throws -> [String: Any] {
+        var raw = try XCTUnwrap(JSONSerialization.jsonObject(with: fixture()) as? [String: Any])
+        var root = try XCTUnwrap((raw["components"] as? [[String: Any]])?.first)
+        root["parameters"] = ["screenId": "alternate-login", "requiredNativeState": "public"]
+        var children = try XCTUnwrap(root["components"] as? [[String: Any]])
+        var actions = try XCTUnwrap(children[3]["parameters"] as? [String: Any])
+        actions["placement"] = "footer"; children[3]["parameters"] = actions
+        root["components"] = children; raw["components"] = [root]
+        raw["template"] = ["id": "experiment_b", "revision": 7]
+        return raw
+    }
+    private func decodeComposition(_ raw: [String: Any]) throws -> ScreenDocument {
+        try ScreenDocument.decode(JSONSerialization.data(withJSONObject: raw), capability: .composition)
+    }
+    func testCompositionPreservesReorderingNestingAndExplicitFooter() throws {
+        var raw = try composition()
+        var root = try XCTUnwrap((raw["components"] as? [[String: Any]])?.first)
+        let children = try XCTUnwrap(root["components"] as? [[String: Any]])
+        var form = children[2]
+        form["components"] = Array(try XCTUnwrap(form["components"] as? [[String: Any]]).reversed())
+        let stack: [String: Any] = ["item": "AuthStack", "id": "layout.body", "version": 1,
+                                   "parameters": ["spacing": "compact"], "components": [form, children[1]]]
+        root["components"] = [children[3], stack, children[0]]; raw["components"] = [root]
+        let document = try decodeComposition(raw)
+        XCTAssertEqual(document.root.children.map(\.id), ["auth.actions", "layout.body", "auth.navigation"])
+        XCTAssertTrue(document.root.children[0].isFooter)
+        XCTAssertEqual(document.root.children[1].children.map(\.id), ["auth.form", "auth.introduction"])
+        XCTAssertEqual(document.root.children[1].children[0].children.map(\.id), ["auth.password", "auth.email"])
+    }
+    func testConditionalOmissionAndIndependentNativeGate() throws {
+        var raw = try composition()
+        var root = try XCTUnwrap((raw["components"] as? [[String: Any]])?.first)
+        let notice: [String: Any] = ["item": "AuthNotice", "id": "auth.notice", "version": 1,
+                                    "parameters": ["title": "Account status", "detail": "Continue when verified.", "tone": "info"]]
+        root["components"] = [notice]
+        root["parameters"] = ["screenId": "account-status", "requiredNativeState": "sessionVerified"]
+        raw["components"] = [root]
+        let document = try decodeComposition(raw)
+        XCTAssertEqual(document.root.children.count, 1)
+        XCTAssertFalse(document.permitsRendering(sessionVerified: false))
+        XCTAssertTrue(document.permitsRendering(sessionVerified: true))
+    }
+    func testInvalidNestedFooterAndUnknownConditionalNodeFailClosed() throws {
+        var raw = try composition()
+        var root = try XCTUnwrap((raw["components"] as? [[String: Any]])?.first)
+        let children = try XCTUnwrap(root["components"] as? [[String: Any]])
+        root["components"] = [["item": "AuthStack", "id": "layout.body", "version": 1,
+                               "parameters": ["spacing": "regular"], "components": [children[3]]]]
+        raw["components"] = [root]
+        XCTAssertThrowsError(try decodeComposition(raw))
+        root["components"] = [["item": "Unknown", "id": "optional.node", "version": 1,
+                               "parameters": ["visible": false]]]
+        raw["components"] = [root]
+        XCTAssertThrowsError(try decodeComposition(raw))
+    }
     func testSharedNegativeFixturesFailClosed() throws {
         for name in ["unknown-component", "unknown-action", "duplicate-id", "credential-value", "unsafe-navigation"] {
             let data = try fixture(name)
