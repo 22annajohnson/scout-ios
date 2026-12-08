@@ -9,6 +9,7 @@ public final class AuthenticationModel {
     public private(set) var message: String?
     private let service: any SessionAuthenticating
     private var generation = UUID()
+    private var signingOut = false
     private var queuedCallback: URL?
     private var pendingEmail: String?
     public var confirmationPending: Bool { pendingEmail != nil }
@@ -69,6 +70,7 @@ public final class AuthenticationModel {
 
     public func restore() async { await perform { try await self.service.restore() } }
     public func callback(_ url: URL) async {
+        guard !signingOut else { return }
         guard AuthCallback.accepts(url) else { message = "This link is invalid or expired. Please request another link."; return }
         if isBusy { queuedCallback = url; return }
         await perform { try await self.service.handleCallback(url) }
@@ -76,9 +78,10 @@ public final class AuthenticationModel {
     public func signOut() async {
         guard !isBusy else { return }
         generation = UUID(); queuedCallback = nil; pendingEmail = nil; verifiedUserID = nil; message = nil; isBusy = true
+        signingOut = true
+        defer { queuedCallback = nil; signingOut = false; finishOperation() }
         do { try await service.signOut() }
         catch { message = "Sign-out could not finish. Please try again before closing Scout." }
-        finishOperation()
     }
     public func dismissMessage() { message = nil }
     public func unavailableDestination() { message = "This account flow is not available yet." }
@@ -86,7 +89,11 @@ public final class AuthenticationModel {
         isBusy = false
         if let callback = queuedCallback {
             queuedCallback = nil
-            Task { await self.callback(callback) }
+            let request = generation
+            Task {
+                guard self.generation == request else { return }
+                await self.callback(callback)
+            }
         }
     }
     private func perform(_ operation: () async throws -> UUID?) async {

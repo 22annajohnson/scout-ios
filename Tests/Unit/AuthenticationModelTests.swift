@@ -74,6 +74,23 @@ final class AuthenticationModelTests: XCTestCase {
         XCTAssertEqual(model.verifiedUserID, identity)
     }
 
+    @MainActor func testCallbackDuringSignOutCannotRestoreIdentity() async {
+        let started = expectation(description: "signout started")
+        let service = PausedSignOut(started: started)
+        let model = AuthenticationModel(service: service)
+        await model.restore()
+        XCTAssertNotNil(model.verifiedUserID)
+        let signout = Task { await model.signOut() }
+        await fulfillment(of: [started], timeout: 2)
+        await model.callback(URL(string: "scout://auth/callback?code=test-code")!)
+        await service.resume()
+        await signout.value
+        let callbacks = await service.callbacks
+        XCTAssertEqual(callbacks, 0)
+        XCTAssertNil(model.verifiedUserID)
+        XCTAssertFalse(model.isBusy)
+    }
+
 }
 
 private struct StubAuthentication: SessionAuthenticating {
@@ -112,4 +129,18 @@ private actor PausedRestore: SessionAuthenticating {
     func handleCallback(_ url: URL) async throws -> UUID { handled.fulfill(); return identity }
     func signIn(email: String, password: String) async throws -> UUID { identity }
     func signOut() async throws {}
+}
+
+private actor PausedSignOut: SessionAuthenticating {
+    let started: XCTestExpectation
+    var callbacks = 0
+    private var continuation: CheckedContinuation<Void, Never>?
+    init(started: XCTestExpectation) { self.started = started }
+    func restore() async throws -> UUID? { UUID() }
+    func signOut() async throws {
+        await withCheckedContinuation { continuation in self.continuation = continuation; started.fulfill() }
+    }
+    func resume() { continuation?.resume(); continuation = nil }
+    func handleCallback(_ url: URL) async throws -> UUID { callbacks += 1; return UUID() }
+    func signIn(email: String, password: String) async throws -> UUID { UUID() }
 }
