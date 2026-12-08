@@ -15,9 +15,27 @@ final class ScreenContractTests: XCTestCase {
         XCTAssertEqual(document.root.children[2].children.count, 2)
     }
     func testSharedNegativeFixturesFailClosed() throws {
-        for name in ["unknown-component", "unknown-action", "duplicate-id", "credential-value", "unsafe-navigation"] {
-            let data = try fixture(name)
-            XCTAssertThrowsError(try ScreenDocument.decode(data), name)
+        _ = try ScreenDocument.decode(fixture())
+        for (name, expected) in [("unknown-component", ScreenFailure.unsupported),
+                                 ("credential-value", .invalidResponse), ("unsafe-navigation", .unsupported)] {
+            ContractTestSupport.rejects(try fixture(name), expected: expected,
+                { try ScreenDocument.decode($0) }, name: name)
+        }
+    }
+    func testLegacyInvalidMutations() throws {
+        let valid = try fixture()
+        _ = try ScreenDocument.decode(valid)
+        let cases: [(String, ScreenFailure, Data)] = [
+            ("duplicate-id", .invalidResponse, try ContractTestSupport.edit(valid, nodeID: "auth.email") { $0["id"] = "auth.password" }),
+            ("unknown-action", .unsupported, try ContractTestSupport.edit(valid, nodeID: "auth.actions") { node in
+                var p = try XCTUnwrap(node["parameters"] as? [String: Any])
+                var button = try XCTUnwrap(p["primary"] as? [String: Any])
+                button["action"] = ["kind": "native", "operation": "auth.deleteAccount"]
+                p["primary"] = button; node["parameters"] = p
+            })
+        ]
+        for (name, expected, data) in cases {
+            ContractTestSupport.rejects(data, expected: expected, { try ScreenDocument.decode($0) }, name: name)
         }
     }
     func testOversizedNonJSONAndFutureVersionRejected() throws {

@@ -5,8 +5,6 @@
   "sha256": {
     "auth-login.json": "c7f106d5e2fdcb10922250bb437c06cfb472904d3a607366388ff5cef52ae851",
     "invalid/credential-value.json": "24f611d2d6eb674a2725e17ac95808fe6377fd8f4ef2020120f0e3c8183fea62",
-    "invalid/duplicate-id.json": "fb7a9001745e5440a108fc60d3ff36849393d0e4e7aa296ec17b062edbc6c9cb",
-    "invalid/unknown-action.json": "08c5915eb40bf6717f914737bbdd9a670c2030636fd010f47834230fb703cfc3",
     "invalid/unknown-component.json": "c41bdf829a33c8fc78bd91f306f4076f285c813691c44ae15277c34cb987e5a6",
     "invalid/unsafe-navigation.json": "155c1d320de792f6331cda4b5274052c209678545eafcf9d926d403f9bc05dbe",
     "screen.schema.json": "bc9d9227948aefe96fd40beb47d08018250fc14fbd9200518260a7a986285d82",
