@@ -44,11 +44,12 @@ public struct NativeComponentFactory: View {
                 .multilineTextAlignment(style.textAlignment)
                 .accessibilityElement(children: .combine)
             }
-        case let .navigation(brand, _):
-            Text(brand).font(ScoutTheme.font(.headline)).frame(minHeight: 44)
+        case .navigation:
+            ScoutLogo(size: .authentication)
+                .frame(width: 180, height: 32, alignment: .topLeading)
+                .frame(minHeight: 44)
                 .padding(style.padding ?? EdgeInsets())
                 .frame(maxWidth: .infinity, alignment: style.frameAlignment)
-                .foregroundStyle(style.foreground ?? ScoutTheme.primary)
                 .background(style.background ?? .clear)
         case let .introduction(eyebrow, title, detail):
             ScoutIntroduction(eyebrow: eyebrow, title: title, detail: detail, style: style)
