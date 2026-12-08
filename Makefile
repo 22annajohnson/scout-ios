@@ -9,8 +9,9 @@ SIMULATOR_ID ?= $(shell python3 scripts/select-simulator.py)
 DESTINATION = platform=iOS Simulator,id=$(SIMULATOR_ID)
 XCODEBUILD = xcodebuild -project $(PROJECT) -scheme $(SCHEME) -derivedDataPath "$(DERIVED_DATA)" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-"
 
-.PHONY: help resolve build test test-unit validate-contracts test-contracts check-contracts-upstream
+.PHONY: help resolve build build-release test-resource-packaging test test-unit validate-contracts test-contracts check-contracts-upstream
 help:
+	@echo "make build-release  Build Release and assert no contract fixtures ship"
 	@echo "make validate-contracts        Validate mirrored contract provenance offline"
 	@echo "make test-contracts            Run contract-maintenance validator tests"
 	@echo "make check-contracts-upstream  Verify pinned originals using authenticated gh (network)"
@@ -25,6 +26,7 @@ resolve:
 
 build:
 	$(XCODEBUILD) -destination 'generic/platform=iOS Simulator' build
+	python3 scripts/check-bundle-contracts.py Debug "$(DERIVED_DATA)/Build/Products/Debug-iphonesimulator/Scout.app"
 
 test test-unit:
 	@test -n "$(SIMULATOR_ID)" || (echo "No available iPhone simulator. Install an iOS runtime in Xcode." >&2; exit 1)
@@ -40,3 +42,11 @@ test-contracts:
 
 check-contracts-upstream:
 	python3 scripts/validate-contracts.py --check-upstream
+
+
+build-release:
+	$(XCODEBUILD) -configuration Release -destination 'generic/platform=iOS Simulator' build
+	python3 scripts/check-bundle-contracts.py Release "$(DERIVED_DATA)/Build/Products/Release-iphonesimulator/Scout.app"
+
+test-resource-packaging:
+	python3 -m unittest discover -s scripts/tests -p 'test_bundle_contracts.py' -v
