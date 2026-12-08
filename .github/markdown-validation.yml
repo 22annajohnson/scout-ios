@@ -3,7 +3,7 @@ include:
   - ".github/**/*.md"
 exclude:
   - "**/.build/**"
-  - "**/build/**"
+  - "**/build/**/*"
   - "**/DerivedData/**"
   - "**/node_modules/**"
 rules:

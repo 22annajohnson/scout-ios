@@ -42,8 +42,10 @@ public struct ScoutInputField: View {
             .padding(style.padding ?? EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)).frame(minHeight: 56)
             .background(style.background ?? ScoutTheme.glass, in: RoundedRectangle(cornerRadius: ScoutTheme.fieldRadius))
             .overlay(RoundedRectangle(cornerRadius: ScoutTheme.fieldRadius).strokeBorder(style.border ?? ScoutTheme.border))
-            Text(helper).font(ScoutTheme.font(.caption)).foregroundStyle(style.secondaryForeground ?? ScoutTheme.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if !helper.isEmpty {
+                Text(helper).font(ScoutTheme.font(.caption)).foregroundStyle(style.secondaryForeground ?? ScoutTheme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }

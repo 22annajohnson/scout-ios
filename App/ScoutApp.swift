@@ -7,7 +7,7 @@ struct ScoutApp: App {
 
     var body: some Scene {
         WindowGroup {
-            LaunchView(model: dependencies.makeLaunchModel())
+            dependencies.makeScreenHost()
         }
     }
 }
