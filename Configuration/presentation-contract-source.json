@@ -1,0 +1,92 @@
+{
+  "repository": "22annajohnson/scout-backend",
+  "commit": "4bb734268afd0af677842c4fc473155ccbfefd1e",
+  "capability": "auth-composition-v2",
+  "files": [
+    {
+      "source": "contracts/composition-v2/fixtures/alternate.json",
+      "local": "Resources/PresentationFixtures/presentation-alternate.json",
+      "sha256": "04b8c43110e549bf0900d514910525476597dc7b0154f4dcf3246c893b558436"
+    },
+    {
+      "source": "contracts/composition-v2/fixtures/default.json",
+      "local": "Resources/PresentationFixtures/presentation-default.json",
+      "sha256": "3afd7ab9f89d7df9e5ddfa2609efa8b18b401a7b15d8ae3ff5f7aeabf087fff0"
+    },
+    {
+      "source": "contracts/composition-v2/fixtures/invalid/excess-padding.json",
+      "local": "Resources/PresentationFixtures/presentation-invalid-excess-padding.json",
+      "sha256": "cdc0ef7988cb47ce56d9a03d7ad4286b0530962391aa2f76ae430f0256927b1e"
+    },
+    {
+      "source": "contracts/composition-v2/fixtures/invalid/excess-spacing.json",
+      "local": "Resources/PresentationFixtures/presentation-invalid-excess-spacing.json",
+      "sha256": "178d08d52608a067c0b576cebb8b9543bb88db31b31599c132df70c8f7adb190"
+    },
+    {
+      "source": "contracts/composition-v2/fixtures/invalid/fractional-spacing.json",
+      "local": "Resources/PresentationFixtures/presentation-invalid-fractional-spacing.json",
+      "sha256": "d5fe15b9fab29201e8bd72625b672d805c30545169206fbfe4c3cf8b6cb75208"
+    },
+    {
+      "source": "contracts/composition-v2/fixtures/invalid/gradient-without-start.json",
+      "local": "Resources/PresentationFixtures/presentation-invalid-gradient-without-start.json",
+      "sha256": "304e2cb2e7b6c2b147fd4b87339e96830675fa2759b3024b926ff180c3ee77f6"
+    },
+    {
+      "source": "contracts/composition-v2/fixtures/invalid/negative-padding.json",
+      "local": "Resources/PresentationFixtures/presentation-invalid-negative-padding.json",
+      "sha256": "46e9eb9ac1bdf60e0427d2da19f531540cf0f09c2a243afba8011fda88688444"
+    },
+    {
+      "source": "contracts/composition-v2/fixtures/invalid/progress-in-form.json",
+      "local": "Resources/PresentationFixtures/presentation-invalid-progress-in-form.json",
+      "sha256": "95ce648d15f509304b9ee39dfec9e17326ed11549db0b17bbcee4108fe41259b"
+    },
+    {
+      "source": "contracts/composition-v2/fixtures/invalid/progress-missing-label.json",
+      "local": "Resources/PresentationFixtures/presentation-invalid-progress-missing-label.json",
+      "sha256": "a47928f099eca99797f4bc9cd68bf5a4694fa8af05a7d97af8097ac532ad3715"
+    },
+    {
+      "source": "contracts/composition-v2/fixtures/invalid/progress-range.json",
+      "local": "Resources/PresentationFixtures/presentation-invalid-progress-range.json",
+      "sha256": "e2bcc4922a8f9cb299c77614e3fd022573ded3f56bc1c380344750f69cf86663"
+    },
+    {
+      "source": "contracts/composition-v2/fixtures/invalid/progress-zero-total.json",
+      "local": "Resources/PresentationFixtures/presentation-invalid-progress-zero-total.json",
+      "sha256": "ce0834e64b638ead90cb87b95893594796417658da0eed5ac891221048526b95"
+    },
+    {
+      "source": "contracts/composition-v2/fixtures/invalid/raw-color.json",
+      "local": "Resources/PresentationFixtures/presentation-invalid-raw-color.json",
+      "sha256": "1e2fe399ac39f6a35cf2809734f8eeee8f38174eb70a722f99e1795d6bdeb31f"
+    },
+    {
+      "source": "contracts/composition-v2/fixtures/invalid/unknown-property.json",
+      "local": "Resources/PresentationFixtures/presentation-invalid-unknown-property.json",
+      "sha256": "1ce9f2b1b5bbd9f0d17edc3b982ef40bce424604d104db0cc9968f46a530edac"
+    },
+    {
+      "source": "contracts/composition-v2/fixtures/invalid/unknown-token.json",
+      "local": "Resources/PresentationFixtures/presentation-invalid-unknown-token.json",
+      "sha256": "fac1716e0e8b56093cc382d52c88215d8ca6d57045569b4bd9ef228db2f460f1"
+    },
+    {
+      "source": "contracts/composition-v2/fixtures/invalid/wrong-component-field.json",
+      "local": "Resources/PresentationFixtures/presentation-invalid-wrong-component-field.json",
+      "sha256": "1d3fb87b78432f1f5c30229bf1168575b10d095bc9be146a07ce6aa1c9b1f8ea"
+    },
+    {
+      "source": "contracts/composition-v2/fixtures/omitted-presentation.json",
+      "local": "Resources/PresentationFixtures/presentation-omitted-presentation.json",
+      "sha256": "dfd77a03d2ed39208054b4e0fbfa0beb248f67571eabfcf511730c03147c5dc1"
+    },
+    {
+      "source": "contracts/composition-v2/screen.schema.json",
+      "local": "Resources/PresentationFixtures/presentation-screen.schema.json",
+      "sha256": "ea4b1e50efbe9acdde218f5d51805cbd2ad544c1a2acfdbf2d298166ea2d9614"
+    }
+  ]
+}

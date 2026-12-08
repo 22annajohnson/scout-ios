@@ -31,3 +31,22 @@ Final evidence: `make test RESULT_BUNDLE=build/CompositionFinal.xcresult` passed
 one credential-gated test skipped. Mirrored fixtures/schema are pinned to backend `f7b755a`
 in `Configuration/composition-contract-source.json`. Live iPhone Air / iOS 26.1 render
 against the revised Spring Boot service on port 8081 passed visual inspection.
+
+## Server-selected presentation
+
+`auth-composition-v2` adds optional per-component presentation values and `AuthProgress`.
+Damon's typed Java composer selects semantic colors, component padding, spacing/alignment,
+and primary/secondary button fills or gradients. The factory resolves the closed token list
+into native assets. Supplied values replace defaults; unsupported per-component fields,
+raw colors, fractional/out-of-range spacing and incomplete gradients fail closed.
+
+Progress label, accessibility label, current step and total all come from the component.
+There is no native English progress interpolation. The alternate fixture demonstrates it;
+progress has not been added to live login or claimed as completed onboarding.
+
+The v2 schema and three positive/thirteen negative fixtures are pinned byte-for-byte to
+backend `4bb7342` in `Configuration/presentation-contract-source.json`. Native tests verify
+capability negotiation, parsed overrides, rejection cases and rendered supplied progress text.
+Visual inspection of the alternate fixture confirmed a centered cyan title, changed padding,
+solid blue primary button and supplied progress label. Actual styled default login rendered
+from the isolated BFF on port 8081. Credentials were not needed for these presentation tests.
