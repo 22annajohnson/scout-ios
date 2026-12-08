@@ -1,16 +1,257 @@
 {
-  "repository": "22annajohnson/scout-backend",
-  "commit": "cd0bd0b52f66d9af1dc4a05c3850750acc06e545",
-  "path": "contracts/v1",
-  "sha256": {
-    "auth-login.json": "c7f106d5e2fdcb10922250bb437c06cfb472904d3a607366388ff5cef52ae851",
-    "invalid/credential-value.json": "24f611d2d6eb674a2725e17ac95808fe6377fd8f4ef2020120f0e3c8183fea62",
-    "invalid/duplicate-id.json": "fb7a9001745e5440a108fc60d3ff36849393d0e4e7aa296ec17b062edbc6c9cb",
-    "invalid/unknown-action.json": "08c5915eb40bf6717f914737bbdd9a670c2030636fd010f47834230fb703cfc3",
-    "invalid/unknown-component.json": "c41bdf829a33c8fc78bd91f306f4076f285c813691c44ae15277c34cb987e5a6",
-    "invalid/unsafe-navigation.json": "155c1d320de792f6331cda4b5274052c209678545eafcf9d926d403f9bc05dbe",
-    "screen.schema.json": "bc9d9227948aefe96fd40beb47d08018250fc14fbd9200518260a7a986285d82",
-    "session.json": "ade5720ec7fdaae6b5bd8047786405f29bd31643eac46d66ce73a1418a717b55",
-    "session.schema.json": "55b339dd9dbd0edaa2031db85d241c07131dc13277f33b273db1f2cda8cef96e"
-  }
+  "version": 1,
+  "contracts": [
+    {
+      "id": "auth-v1",
+      "capability": "auth-v1",
+      "repository": "22annajohnson/scout-backend",
+      "commit": "cd0bd0b52f66d9af1dc4a05c3850750acc06e545",
+      "files": [
+        {
+          "source": "contracts/v1/fixtures/auth-login.json",
+          "local": "Resources/ContractFixtures/auth-login.json",
+          "sha256": "c7f106d5e2fdcb10922250bb437c06cfb472904d3a607366388ff5cef52ae851"
+        },
+        {
+          "source": "contracts/v1/fixtures/invalid/credential-value.json",
+          "local": "Resources/ContractFixtures/invalid/credential-value.json",
+          "sha256": "24f611d2d6eb674a2725e17ac95808fe6377fd8f4ef2020120f0e3c8183fea62"
+        },
+        {
+          "source": "contracts/v1/fixtures/invalid/duplicate-id.json",
+          "local": "Resources/ContractFixtures/invalid/duplicate-id.json",
+          "sha256": "fb7a9001745e5440a108fc60d3ff36849393d0e4e7aa296ec17b062edbc6c9cb"
+        },
+        {
+          "source": "contracts/v1/fixtures/invalid/unknown-action.json",
+          "local": "Resources/ContractFixtures/invalid/unknown-action.json",
+          "sha256": "08c5915eb40bf6717f914737bbdd9a670c2030636fd010f47834230fb703cfc3"
+        },
+        {
+          "source": "contracts/v1/fixtures/invalid/unknown-component.json",
+          "local": "Resources/ContractFixtures/invalid/unknown-component.json",
+          "sha256": "c41bdf829a33c8fc78bd91f306f4076f285c813691c44ae15277c34cb987e5a6"
+        },
+        {
+          "source": "contracts/v1/fixtures/invalid/unsafe-navigation.json",
+          "local": "Resources/ContractFixtures/invalid/unsafe-navigation.json",
+          "sha256": "155c1d320de792f6331cda4b5274052c209678545eafcf9d926d403f9bc05dbe"
+        },
+        {
+          "source": "contracts/v1/screen.schema.json",
+          "local": "Resources/ContractFixtures/screen.schema.json",
+          "sha256": "bc9d9227948aefe96fd40beb47d08018250fc14fbd9200518260a7a986285d82"
+        }
+      ]
+    },
+    {
+      "id": "session-v1",
+      "capability": null,
+      "repository": "22annajohnson/scout-backend",
+      "commit": "cd0bd0b52f66d9af1dc4a05c3850750acc06e545",
+      "files": [
+        {
+          "source": "contracts/v1/fixtures/session.json",
+          "local": "Resources/ContractFixtures/session.json",
+          "sha256": "ade5720ec7fdaae6b5bd8047786405f29bd31643eac46d66ce73a1418a717b55"
+        },
+        {
+          "source": "contracts/v1/session.schema.json",
+          "local": "Resources/ContractFixtures/session.schema.json",
+          "sha256": "55b339dd9dbd0edaa2031db85d241c07131dc13277f33b273db1f2cda8cef96e"
+        }
+      ]
+    },
+    {
+      "id": "auth-composition-v1",
+      "repository": "22annajohnson/scout-backend",
+      "commit": "f7b755ad8ad687a5bdd9178d575503f1e0dac5ae",
+      "capability": "auth-composition-v1",
+      "files": [
+        {
+          "source": "contracts/composition-v1/fixtures/alternate-layout.json",
+          "local": "Resources/CompositionFixtures/composition-alternate-layout.json",
+          "sha256": "04f32f567861f9d3bd353865aba01ce9841d597b48ae3bd5a674d2951ddef74b"
+        },
+        {
+          "source": "contracts/composition-v1/fixtures/anonymous.json",
+          "local": "Resources/CompositionFixtures/composition-anonymous.json",
+          "sha256": "f1f5eb0b8642fc51ff2fd337e4fb323bf20c276eacaaaf2f95453808d7947853"
+        },
+        {
+          "source": "contracts/composition-v1/fixtures/invalid/credential-value.json",
+          "local": "Resources/CompositionFixtures/composition-invalid-credential-value.json",
+          "sha256": "ba363542e2104beb00d8b25449cd2f1371086bc1e31045ef2e44f0a73762b77d"
+        },
+        {
+          "source": "contracts/composition-v1/fixtures/invalid/duplicate-field.json",
+          "local": "Resources/CompositionFixtures/composition-invalid-duplicate-field.json",
+          "sha256": "821a1889a14e9e1893eb4f274c63f00e014f93cd36223e3217e599986256eefd"
+        },
+        {
+          "source": "contracts/composition-v1/fixtures/invalid/duplicate-footer.json",
+          "local": "Resources/CompositionFixtures/composition-invalid-duplicate-footer.json",
+          "sha256": "2af0e4bf8c87f8639c2e0174df23c336019107ac7d81b32bdd409008bc74b813"
+        },
+        {
+          "source": "contracts/composition-v1/fixtures/invalid/duplicate-form.json",
+          "local": "Resources/CompositionFixtures/composition-invalid-duplicate-form.json",
+          "sha256": "311cf3bc9522673e2d5df46035194f4d4034558df3e83ca695909592832abb03"
+        },
+        {
+          "source": "contracts/composition-v1/fixtures/invalid/duplicate-id.json",
+          "local": "Resources/CompositionFixtures/composition-invalid-duplicate-id.json",
+          "sha256": "ed6ed2b80ddfda8f1082f9899ae8a180b65dd685f5420be0e8aba17a06b4db9b"
+        },
+        {
+          "source": "contracts/composition-v1/fixtures/invalid/missing-form.json",
+          "local": "Resources/CompositionFixtures/composition-invalid-missing-form.json",
+          "sha256": "30be2604b9e83cbead442ad9d0bad82d181cb53a213bd50c65678495692a636f"
+        },
+        {
+          "source": "contracts/composition-v1/fixtures/invalid/nested-footer.json",
+          "local": "Resources/CompositionFixtures/composition-invalid-nested-footer.json",
+          "sha256": "4992e75257d1fc0f860450d68a6011381df1b5261169fa8376d81acb0294290e"
+        },
+        {
+          "source": "contracts/composition-v1/fixtures/invalid/nested-navigation.json",
+          "local": "Resources/CompositionFixtures/composition-invalid-nested-navigation.json",
+          "sha256": "e8d871d414d5a31474fe2c17be7840a43f1e9691fcc7965bd50ae51afc6dec56"
+        },
+        {
+          "source": "contracts/composition-v1/fixtures/invalid/too-deep.json",
+          "local": "Resources/CompositionFixtures/composition-invalid-too-deep.json",
+          "sha256": "6a4bcd9b79a91f4255fc54b9f7aa476297d3c883b5f779c48260a4694b698131"
+        },
+        {
+          "source": "contracts/composition-v1/fixtures/invalid/unknown-component.json",
+          "local": "Resources/CompositionFixtures/composition-invalid-unknown-component.json",
+          "sha256": "a7c672ba8ba746cca30f4735219b7ec68235967875553ba4677b8f9d10a368a5"
+        },
+        {
+          "source": "contracts/composition-v1/fixtures/invalid/unsafe-navigation.json",
+          "local": "Resources/CompositionFixtures/composition-invalid-unsafe-navigation.json",
+          "sha256": "a6a933d7b09f449c159d0c9d83bab557a43c5304f13b579d838cdf50f8a36d95"
+        },
+        {
+          "source": "contracts/composition-v1/fixtures/onboarding-complete.json",
+          "local": "Resources/CompositionFixtures/composition-onboarding-complete.json",
+          "sha256": "6492c46f7fadf3ab688d2741bb4e7667e8ff3033bf6ac666472b7b90c9563b27"
+        },
+        {
+          "source": "contracts/composition-v1/fixtures/resume-not-entitled.json",
+          "local": "Resources/CompositionFixtures/composition-resume-not-entitled.json",
+          "sha256": "f57de001fa4cca7048fdd09fe935cba12134ba5683503b2a73d987a151ab72b5"
+        },
+        {
+          "source": "contracts/composition-v1/fixtures/resume-onboarding.json",
+          "local": "Resources/CompositionFixtures/composition-resume-onboarding.json",
+          "sha256": "fc8d11d16d1fc0b9bf0639aaa50a64bba110e907c21758371e8910c9707e9d2d"
+        },
+        {
+          "source": "contracts/composition-v1/fixtures/signup-unavailable.json",
+          "local": "Resources/CompositionFixtures/composition-signup-unavailable.json",
+          "sha256": "b9866b702e0f5a0e53802e783b18b7bf307a8a5ea5aaec3b9fbbdee5eacc6228"
+        },
+        {
+          "source": "contracts/composition-v1/screen.schema.json",
+          "local": "Resources/CompositionFixtures/composition-screen.schema.json",
+          "sha256": "aa4e70411a8f0166f1155182faedbe3ec7a89377f5ccd74a36c04cee4a332764"
+        }
+      ]
+    },
+    {
+      "id": "auth-composition-v2",
+      "repository": "22annajohnson/scout-backend",
+      "commit": "4bb734268afd0af677842c4fc473155ccbfefd1e",
+      "capability": "auth-composition-v2",
+      "files": [
+        {
+          "source": "contracts/composition-v2/fixtures/alternate.json",
+          "local": "Resources/PresentationFixtures/presentation-alternate.json",
+          "sha256": "04b8c43110e549bf0900d514910525476597dc7b0154f4dcf3246c893b558436"
+        },
+        {
+          "source": "contracts/composition-v2/fixtures/default.json",
+          "local": "Resources/PresentationFixtures/presentation-default.json",
+          "sha256": "3afd7ab9f89d7df9e5ddfa2609efa8b18b401a7b15d8ae3ff5f7aeabf087fff0"
+        },
+        {
+          "source": "contracts/composition-v2/fixtures/invalid/excess-padding.json",
+          "local": "Resources/PresentationFixtures/presentation-invalid-excess-padding.json",
+          "sha256": "cdc0ef7988cb47ce56d9a03d7ad4286b0530962391aa2f76ae430f0256927b1e"
+        },
+        {
+          "source": "contracts/composition-v2/fixtures/invalid/excess-spacing.json",
+          "local": "Resources/PresentationFixtures/presentation-invalid-excess-spacing.json",
+          "sha256": "178d08d52608a067c0b576cebb8b9543bb88db31b31599c132df70c8f7adb190"
+        },
+        {
+          "source": "contracts/composition-v2/fixtures/invalid/fractional-spacing.json",
+          "local": "Resources/PresentationFixtures/presentation-invalid-fractional-spacing.json",
+          "sha256": "d5fe15b9fab29201e8bd72625b672d805c30545169206fbfe4c3cf8b6cb75208"
+        },
+        {
+          "source": "contracts/composition-v2/fixtures/invalid/gradient-without-start.json",
+          "local": "Resources/PresentationFixtures/presentation-invalid-gradient-without-start.json",
+          "sha256": "304e2cb2e7b6c2b147fd4b87339e96830675fa2759b3024b926ff180c3ee77f6"
+        },
+        {
+          "source": "contracts/composition-v2/fixtures/invalid/negative-padding.json",
+          "local": "Resources/PresentationFixtures/presentation-invalid-negative-padding.json",
+          "sha256": "46e9eb9ac1bdf60e0427d2da19f531540cf0f09c2a243afba8011fda88688444"
+        },
+        {
+          "source": "contracts/composition-v2/fixtures/invalid/progress-in-form.json",
+          "local": "Resources/PresentationFixtures/presentation-invalid-progress-in-form.json",
+          "sha256": "95ce648d15f509304b9ee39dfec9e17326ed11549db0b17bbcee4108fe41259b"
+        },
+        {
+          "source": "contracts/composition-v2/fixtures/invalid/progress-missing-label.json",
+          "local": "Resources/PresentationFixtures/presentation-invalid-progress-missing-label.json",
+          "sha256": "a47928f099eca99797f4bc9cd68bf5a4694fa8af05a7d97af8097ac532ad3715"
+        },
+        {
+          "source": "contracts/composition-v2/fixtures/invalid/progress-range.json",
+          "local": "Resources/PresentationFixtures/presentation-invalid-progress-range.json",
+          "sha256": "e2bcc4922a8f9cb299c77614e3fd022573ded3f56bc1c380344750f69cf86663"
+        },
+        {
+          "source": "contracts/composition-v2/fixtures/invalid/progress-zero-total.json",
+          "local": "Resources/PresentationFixtures/presentation-invalid-progress-zero-total.json",
+          "sha256": "ce0834e64b638ead90cb87b95893594796417658da0eed5ac891221048526b95"
+        },
+        {
+          "source": "contracts/composition-v2/fixtures/invalid/raw-color.json",
+          "local": "Resources/PresentationFixtures/presentation-invalid-raw-color.json",
+          "sha256": "1e2fe399ac39f6a35cf2809734f8eeee8f38174eb70a722f99e1795d6bdeb31f"
+        },
+        {
+          "source": "contracts/composition-v2/fixtures/invalid/unknown-property.json",
+          "local": "Resources/PresentationFixtures/presentation-invalid-unknown-property.json",
+          "sha256": "1ce9f2b1b5bbd9f0d17edc3b982ef40bce424604d104db0cc9968f46a530edac"
+        },
+        {
+          "source": "contracts/composition-v2/fixtures/invalid/unknown-token.json",
+          "local": "Resources/PresentationFixtures/presentation-invalid-unknown-token.json",
+          "sha256": "fac1716e0e8b56093cc382d52c88215d8ca6d57045569b4bd9ef228db2f460f1"
+        },
+        {
+          "source": "contracts/composition-v2/fixtures/invalid/wrong-component-field.json",
+          "local": "Resources/PresentationFixtures/presentation-invalid-wrong-component-field.json",
+          "sha256": "1d3fb87b78432f1f5c30229bf1168575b10d095bc9be146a07ce6aa1c9b1f8ea"
+        },
+        {
+          "source": "contracts/composition-v2/fixtures/omitted-presentation.json",
+          "local": "Resources/PresentationFixtures/presentation-omitted-presentation.json",
+          "sha256": "dfd77a03d2ed39208054b4e0fbfa0beb248f67571eabfcf511730c03147c5dc1"
+        },
+        {
+          "source": "contracts/composition-v2/screen.schema.json",
+          "local": "Resources/PresentationFixtures/presentation-screen.schema.json",
+          "sha256": "ea4b1e50efbe9acdde218f5d51805cbd2ad544c1a2acfdbf2d298166ea2d9614"
+        }
+      ]
+    }
+  ]
 }
