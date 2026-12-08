@@ -57,6 +57,23 @@ final class AuthenticationModelTests: XCTestCase {
         XCTAssertNil(model.verifiedUserID)
     }
 
+    @MainActor func testConfirmationCallbackWaitsForStartupRestore() async {
+        let started = expectation(description: "restore started")
+        let handled = expectation(description: "callback handled")
+        let identity = UUID()
+        let service = PausedRestore(started: started, handled: handled, identity: identity)
+        let model = AuthenticationModel(service: service)
+        let restore = Task { await model.restore() }
+        await fulfillment(of: [started], timeout: 2)
+        await model.callback(URL(string: "scout://auth/callback?code=test-code")!)
+        XCTAssertNil(model.verifiedUserID)
+        await service.resume()
+        await restore.value
+        await fulfillment(of: [handled], timeout: 2)
+        for _ in 0..<100 where model.isBusy { await Task.yield() }
+        XCTAssertEqual(model.verifiedUserID, identity)
+    }
+
 }
 
 private struct StubAuthentication: SessionAuthenticating {
@@ -77,5 +94,22 @@ private actor SignupStub: AccountCreating {
     func signIn(email: String, password: String) async throws -> UUID { throw AuthenticationFailure.invalidCredentials }
     func restore() async throws -> UUID? { nil }
     func handleCallback(_ url: URL) async throws -> UUID { throw AuthenticationFailure.invalidCallback }
+    func signOut() async throws {}
+}
+
+private actor PausedRestore: SessionAuthenticating {
+    let started: XCTestExpectation
+    let handled: XCTestExpectation
+    let identity: UUID
+    private var continuation: CheckedContinuation<UUID?, Never>?
+    init(started: XCTestExpectation, handled: XCTestExpectation, identity: UUID) {
+        self.started = started; self.handled = handled; self.identity = identity
+    }
+    func restore() async throws -> UUID? {
+        await withCheckedContinuation { continuation in self.continuation = continuation; started.fulfill() }
+    }
+    func resume() { continuation?.resume(returning: nil); continuation = nil }
+    func handleCallback(_ url: URL) async throws -> UUID { handled.fulfill(); return identity }
+    func signIn(email: String, password: String) async throws -> UUID { identity }
     func signOut() async throws {}
 }

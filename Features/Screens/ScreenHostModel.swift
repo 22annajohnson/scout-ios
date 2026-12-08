@@ -8,14 +8,16 @@ public final class ScreenHostModel {
     public private(set) var state: State = .idle
     private let provider: any ScreenProviding
     private var generation = UUID()
+    private var route: AuthScreenRoute = .login
     public init(provider: any ScreenProviding) { self.provider = provider }
 
-    public func load() async {
+    public func load(_ destination: AuthScreenRoute? = nil) async {
+        if let destination { route = destination }
         let request = UUID()
         generation = request
         state = .loading
         do {
-            let document = try await provider.loginScreen()
+            let document = try await provider.screen(route)
             guard generation == request, !Task.isCancelled else { return }
             state = .loaded(document)
         } catch {

@@ -1,7 +1,7 @@
 import Foundation
 
 public enum AuthenticationFailure: Error, Equatable, Sendable {
-    case invalidCredentials, confirmationRequired, unavailable, invalidCallback, identityMismatch, expired
+    case invalidCredentials, confirmationRequired, unavailable, invalidCallback, identityMismatch, expired, weakPassword, rateLimited, signupUnavailable
 }
 
 /// Native operations only. Tokens never enter the component tree or generic action payloads.

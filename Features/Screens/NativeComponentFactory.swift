@@ -6,10 +6,11 @@ import SwiftUI
 public struct NativeComponentFactory: View {
     let node: ScreenNode
     @Bindable var form: NativeFormState
+    let legal: LegalConfiguration?
     let dispatch: (ScreenAction) -> Void
     private var style: ScoutComponentStyle { node.presentation.nativeStyle }
-    public init(node: ScreenNode, form: NativeFormState, dispatch: @escaping (ScreenAction) -> Void) {
-        self.node = node; self.form = form; self.dispatch = dispatch
+    public init(node: ScreenNode, form: NativeFormState, legal: LegalConfiguration? = nil, dispatch: @escaping (ScreenAction) -> Void) {
+        self.node = node; self.form = form; self.legal = legal; self.dispatch = dispatch
     }
     public var body: some View {
         switch node.content {
@@ -53,6 +54,25 @@ public struct NativeComponentFactory: View {
                 .background(style.background ?? .clear)
         case let .introduction(eyebrow, title, detail):
             ScoutIntroduction(eyebrow: eyebrow, title: title, detail: detail, style: style)
+        case let .legal(detail, termsLabel, privacyLabel):
+            VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? 8) {
+                Text(detail).font(ScoutTheme.font(.caption)).foregroundStyle(style.foreground ?? ScoutTheme.secondary).fixedSize(horizontal: false, vertical: true)
+                if let legal {
+                    HStack(spacing: 8) {
+                        Link(termsLabel, destination: legal.termsURL).accessibilityIdentifier("legal.terms").frame(minHeight: 44)
+                        Link(privacyLabel, destination: legal.privacyURL).accessibilityIdentifier("legal.privacy").frame(minHeight: 44)
+                    }
+                    .font(ScoutTheme.font(.body)).foregroundStyle(style.accent ?? ScoutTheme.cyan)
+                }
+                if legal?.policiesApproved != true {
+                    Text("Account creation is awaiting approved legal policies.")
+                        .font(ScoutTheme.font(.caption)).foregroundStyle(style.foreground ?? ScoutTheme.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .multilineTextAlignment(style.textAlignment)
+            .padding(style.padding ?? EdgeInsets())
+            .frame(maxWidth: .infinity, alignment: style.frameAlignment)
+            .background(style.background ?? .clear)
         case let .authForm(_, secondary):
             ScoutPanel(style: style) {
                 VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? ScoutTheme.stackGap) {
@@ -75,13 +95,13 @@ public struct NativeComponentFactory: View {
         }
     }
     private func render(_ child: ScreenNode) -> AnyView {
-        AnyView(NativeComponentFactory(node: child, form: form, dispatch: dispatch).id(child.id))
+        AnyView(NativeComponentFactory(node: child, form: form, legal: legal, dispatch: dispatch).id(child.id))
     }
     @ViewBuilder private func button(_ descriptor: ScreenButton, primary: Bool) -> some View {
         if primary {
-            Button(descriptor.label) { dispatch(descriptor.action) }.buttonStyle(ScoutPrimaryButtonStyle(style: descriptor.presentation.nativeStyle))
+            Button(descriptor.label) { dispatch(descriptor.action) }.disabled(descriptor.action == .native(.signUp) && legal?.policiesApproved != true).buttonStyle(ScoutPrimaryButtonStyle(style: descriptor.presentation.nativeStyle))
         } else {
-            Button(descriptor.label) { dispatch(descriptor.action) }.buttonStyle(ScoutTextButtonStyle(style: descriptor.presentation.nativeStyle))
+            Button(descriptor.label) { dispatch(descriptor.action) }.disabled(descriptor.action == .native(.signUp) && legal?.policiesApproved != true).buttonStyle(ScoutTextButtonStyle(style: descriptor.presentation.nativeStyle))
         }
     }
 }

@@ -20,6 +20,10 @@ struct AppDependencies {
 extension AppDependencies {
     @MainActor func makeScreenHost() -> ScreenHost {
         #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--signup-fixture") {
+            return ScreenHost(model: ScreenHostModel(provider: FixtureScreenProvider(resourceName: "auth-flow-create-account", capability: .authFlow)),
+                              authentication: AuthenticationModel(service: UnconfiguredAuthentication()), legal: .development)
+        }
         if ProcessInfo.processInfo.arguments.contains("--presentation-fixture") {
             return ScreenHost(model: ScreenHostModel(provider: FixtureScreenProvider(resourceName: "presentation-alternate", capability: .styledComposition)),
                               authentication: AuthenticationModel(service: UnconfiguredAuthentication()))
@@ -41,13 +45,13 @@ extension AppDependencies {
         backendURL = URL(string: "https://unconfigured.invalid")!
         #endif
         do {
-            let screenProvider = try BFFScreenProvider(baseURL: backendURL, capability: .styledComposition)
+            let screenProvider = try BFFScreenProvider(baseURL: backendURL, capability: .authFlow)
             let service = try SupabaseSessionAuthenticator(
                 projectURL: URL(string: "https://lrcpifrphqymisfdltue.supabase.co")!,
                 publishableKey: "sb_publishable_JvxJ6b5ZUWTqmr5Bo3Zaqw_uJNC7jd7",
                 backendURL: backendURL)
             return ScreenHost(model: ScreenHostModel(provider: screenProvider),
-                              authentication: AuthenticationModel(service: service))
+                              authentication: AuthenticationModel(service: service), legal: .development)
         } catch {
             return ScreenHost(model: ScreenHostModel(provider: UnconfiguredScreenProvider()),
                               authentication: AuthenticationModel(service: UnconfiguredAuthentication()))

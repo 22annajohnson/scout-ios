@@ -22,7 +22,11 @@ public struct BFFScreenProvider: ScreenProviding {
     }
 
     public func loginScreen() async throws -> ScreenDocument {
-        var request = URLRequest(url: baseURL.appending(path: "v1/screens/auth/login"))
+        try await screen(.login)
+    }
+    public func screen(_ route: AuthScreenRoute) async throws -> ScreenDocument {
+        guard route == .login || capability == .authFlow else { throw ScreenFailure.unsupported }
+        var request = URLRequest(url: baseURL.appending(path: "v1/screens/auth/\(route.rawValue)"))
         request.setValue(capability.rawValue, forHTTPHeaderField: "X-Scout-Capabilities")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.cachePolicy = .reloadIgnoringLocalCacheData

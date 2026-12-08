@@ -1,6 +1,45 @@
 import XCTest
 
 final class LaunchTests: XCTestCase {
+    @MainActor func testOptInLiveSignupNavigationKeepsLegalGateClosed() throws {
+        guard FileManager.default.fileExists(atPath: "/private/tmp/scout-live-screen-check") else {
+            throw XCTSkip("Isolated local BFF navigation check not requested.")
+        }
+        let app = XCUIApplication()
+        app.launchEnvironment["SCOUT_BFF_URL"] = "http://127.0.0.1:8081"
+        app.launch()
+        let create = app.buttons["New here? Create an account"]
+        XCTAssertTrue(create.waitForExistence(timeout: 20)); create.tap()
+        XCTAssertTrue(app.secureTextFields["field.Confirm password"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Create account"].isEnabled)
+        XCTAssertTrue(app.descendants(matching: .any)["legal.terms"].exists)
+        app.buttons["Back to sign in"].tap()
+        XCTAssertTrue(app.buttons["Sign in"].waitForExistence(timeout: 10))
+    }
+
+    @MainActor func testSignupShowsLegalLinksButUnapprovedPoliciesBlockSubmission() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--signup-fixture"]
+        app.launch()
+        XCTAssertTrue(app.secureTextFields["field.Confirm password"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Create account"].isEnabled)
+        XCTAssertTrue(app.descendants(matching: .any)["legal.privacy"].exists)
+        XCTAssertTrue(app.buttons["Back to sign in"].isHittable)
+        let email = app.textFields["field.Email address"]
+        email.tap(); email.typeText("player@example.com")
+        XCTAssertTrue(email.isHittable)
+        app.buttons["keyboard.dismiss.Email address"].tap()
+        let confirmation = app.secureTextFields["field.Confirm password"]
+        XCTAssertTrue(confirmation.isHittable)
+        confirmation.tap(); confirmation.typeText("test-only-password")
+        app.buttons["keyboard.dismiss.Confirm password"].tap()
+        XCTAssertTrue(app.buttons["Back to sign in"].isHittable)
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Signup keyboard and unapproved legal gate"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+    }
+
     @MainActor
     func testSuppliedPresentationAndProgressRender() {
         let app = XCUIApplication()

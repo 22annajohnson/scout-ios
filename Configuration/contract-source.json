@@ -102,6 +102,29 @@
           "sha256": "ea4b1e50efbe9acdde218f5d51805cbd2ad544c1a2acfdbf2d298166ea2d9614"
         }
       ]
+    },
+    {
+      "id": "auth-flow-v1",
+      "capability": "auth-flow-v1",
+      "repository": "22annajohnson/scout-backend",
+      "commit": "269e0d24457edab9b7049d92db62922196b840b6",
+      "files": [
+        {
+          "source": "contracts/auth-flow-v1/screen.schema.json",
+          "local": "Resources/AuthFlowFixtures/auth-flow-screen.schema.json",
+          "sha256": "487023101d7a56e0133ebe72acac6ae0b0d032e50da1039ee9b9041154717ea9"
+        },
+        {
+          "source": "contracts/auth-flow-v1/fixtures/create-account.json",
+          "local": "Resources/AuthFlowFixtures/auth-flow-create-account.json",
+          "sha256": "8268422920e168dc147e9b39cddd803b58920d191592262d2354a660d44f1876"
+        },
+        {
+          "source": "contracts/auth-flow-v1/fixtures/invalid/confirmation-gate-bypass.json",
+          "local": "Resources/AuthFlowFixtures/auth-flow-invalid-confirmation-gate-bypass.json",
+          "sha256": "0eb359b8f574ee7fae625a2f3d7f03ac40ed93a3e99542164f3bba6fdacaae69"
+        }
+      ]
     }
   ]
 }

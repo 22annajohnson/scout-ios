@@ -9,6 +9,7 @@ public final class AuthenticationModel {
     public private(set) var message: String?
     private let service: any SessionAuthenticating
     private var generation = UUID()
+    private var queuedCallback: URL?
     private var pendingEmail: String?
     public var confirmationPending: Bool { pendingEmail != nil }
     public init(service: any SessionAuthenticating) { self.service = service }
@@ -20,7 +21,10 @@ public final class AuthenticationModel {
             message = "Enter your email address and password."; return
         }
         pendingEmail = nil
-        await perform { try await self.service.signIn(email: email, password: form.password) }
+        await perform {
+            do { return try await self.service.signIn(email: email, password: form.password) }
+            catch AuthenticationFailure.confirmationRequired { self.pendingEmail = email; throw AuthenticationFailure.confirmationRequired }
+        }
         form.clearPasswords()
     }
     public func signUp(form: NativeFormState, legalConfigured: Bool) async {
@@ -52,7 +56,7 @@ public final class AuthenticationModel {
     public func resendConfirmation() async {
         guard !isBusy, let email = pendingEmail, let creator = service as? any AccountCreating else { return }
         isBusy = true; message = nil
-        defer { isBusy = false }
+        defer { finishOperation() }
         do {
             try await creator.resendConfirmation(email: email)
             message = "If confirmation is available, check your inbox for a new link."
@@ -64,21 +68,32 @@ public final class AuthenticationModel {
     public func leaveConfirmation() { guard !isBusy else { return }; pendingEmail = nil }
 
     public func restore() async { await perform { try await self.service.restore() } }
-    public func callback(_ url: URL) async { await perform { try await self.service.handleCallback(url) } }
+    public func callback(_ url: URL) async {
+        guard AuthCallback.accepts(url) else { message = "This link is invalid or expired. Please request another link."; return }
+        if isBusy { queuedCallback = url; return }
+        await perform { try await self.service.handleCallback(url) }
+    }
     public func signOut() async {
         guard !isBusy else { return }
-        generation = UUID(); pendingEmail = nil; verifiedUserID = nil; message = nil; isBusy = true
+        generation = UUID(); queuedCallback = nil; pendingEmail = nil; verifiedUserID = nil; message = nil; isBusy = true
         do { try await service.signOut() }
         catch { message = "Sign-out could not finish. Please try again before closing Scout." }
-        isBusy = false
+        finishOperation()
     }
     public func dismissMessage() { message = nil }
     public func unavailableDestination() { message = "This account flow is not available yet." }
+    private func finishOperation() {
+        isBusy = false
+        if let callback = queuedCallback {
+            queuedCallback = nil
+            Task { await self.callback(callback) }
+        }
+    }
     private func perform(_ operation: () async throws -> UUID?) async {
         guard !isBusy else { return }
         let request = UUID(); generation = request
         isBusy = true; message = nil; verifiedUserID = nil
-        defer { if generation == request { isBusy = false } }
+        defer { if generation == request { finishOperation() } }
         do {
             let id = try await operation()
             guard generation == request, !Task.isCancelled else { return }
@@ -90,6 +105,9 @@ public final class AuthenticationModel {
             case .invalidCredentials: message = "We couldn’t sign you in. Check your email and password."
             case .confirmationRequired: message = "Confirm your email before signing in."
             case .invalidCallback: message = "This link is invalid or expired. Please sign in again."
+            case .weakPassword: message = "Choose a stronger, unique password and try again."
+            case .rateLimited: message = "Too many requests. Please wait before trying again."
+            case .signupUnavailable: message = "Account creation is unavailable. Please try again later."
             case .expired: message = "Your session could not be verified. Please sign in again."
             default: message = "We couldn’t verify your session. Check your connection and try again."
             }

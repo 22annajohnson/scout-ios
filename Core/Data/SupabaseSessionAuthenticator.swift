@@ -71,6 +71,9 @@ public actor SupabaseSessionAuthenticator: AccountCreating {
     private func safe(_ error: Error) -> AuthenticationFailure {
         if let known = error as? AuthenticationFailure { return known }
         if let authError = error as? AuthError {
+            if authError.errorCode == .weakPassword { return .weakPassword }
+            if [.overEmailSendRateLimit, .overRequestRateLimit].contains(authError.errorCode) { return .rateLimited }
+            if [.signupDisabled, .emailProviderDisabled].contains(authError.errorCode) { return .signupUnavailable }
             if authError.errorCode == .invalidCredentials { return .invalidCredentials }
             if authError.errorCode == .emailNotConfirmed { return .confirmationRequired }
         }

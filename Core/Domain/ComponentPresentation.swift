@@ -33,6 +33,7 @@ public struct ComponentPresentation: Equatable, Sendable {
         case "AuthScreen": allowed = ["foreground", "accent", "background", "padding", "spacing", "alignment"]
         case "AuthStack": allowed = ["foreground", "background", "padding", "spacing", "alignment"]
         case "AuthNavigation": allowed = ["foreground", "background", "padding", "alignment"]
+        case "AuthLegal": allowed = ["foreground", "accent", "background", "padding", "spacing", "alignment"]
         case "AuthIntroduction": allowed = ["foreground", "secondaryForeground", "accent", "background", "padding", "spacing", "alignment"]
         case "AuthNotice", "AuthField": allowed = ["foreground", "secondaryForeground", "accent", "background", "border", "padding", "spacing", "alignment"]
         case "AuthForm": allowed = ["foreground", "background", "border", "padding", "spacing", "alignment"]

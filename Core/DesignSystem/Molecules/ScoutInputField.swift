@@ -10,6 +10,7 @@ public struct ScoutInputField: View {
     let email: Bool
     @Binding var value: String
     @State private var revealed = false
+    @FocusState private var focused: Bool
     public init(label: String, placeholder: String, helper: String, secure: Bool = false,
                 email: Bool = false, value: Binding<String>, style: ScoutComponentStyle = .init()) {
         self.style = style; self.label = label; self.placeholder = placeholder; self.helper = helper
@@ -28,6 +29,9 @@ public struct ScoutInputField: View {
                             .textContentType(email ? .emailAddress : (secure ? .password : .name))
                     }
                 }
+                .focused($focused)
+                .submitLabel(.done)
+                .onSubmit { focused = false }
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                 .tint(style.accent ?? ScoutTheme.cyan)
                 .multilineTextAlignment(style.textAlignment)
@@ -45,6 +49,14 @@ public struct ScoutInputField: View {
             if !helper.isEmpty {
                 Text(helper).font(ScoutTheme.font(.caption)).foregroundStyle(style.secondaryForeground ?? ScoutTheme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .toolbar {
+            if focused {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") { focused = false }.accessibilityIdentifier("keyboard.dismiss.\(label)")
+                }
             }
         }
     }
