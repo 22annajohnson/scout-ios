@@ -29,7 +29,7 @@ process session restoration.
 
 Final evidence: `make test RESULT_BUNDLE=build/CompositionFinal.xcresult` passed 17 tests;
 one credential-gated test skipped. Mirrored fixtures/schema are pinned to backend `f7b755a`
-in `Configuration/composition-contract-source.json`. Live iPhone Air / iOS 26.1 render
+in `Configuration/contract-source.json`. Live iPhone Air / iOS 26.1 render
 against the revised Spring Boot service on port 8081 passed visual inspection.
 
 ## Server-selected presentation
@@ -45,7 +45,7 @@ There is no native English progress interpolation. The alternate fixture demonst
 progress has not been added to live login or claimed as completed onboarding.
 
 The v2 schema and three positive/thirteen negative fixtures are pinned byte-for-byte to
-backend `4bb7342` in `Configuration/presentation-contract-source.json`. Native tests verify
+backend `4bb7342` in `Configuration/contract-source.json`. Native tests verify
 capability negotiation, parsed overrides, rejection cases and rendered supplied progress text.
 Visual inspection of the alternate fixture confirmed a centered cyan title, changed padding,
 solid blue primary button and supplied progress label. Actual styled default login rendered
