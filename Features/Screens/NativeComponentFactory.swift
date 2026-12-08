@@ -36,7 +36,7 @@ public struct NativeComponentFactory: View {
                         Text(title).foregroundStyle(style.foreground ?? ScoutTheme.primary)
                     } icon: {
                         Image(systemName: tone == .info ? "info.circle" : "checkmark.circle")
-                            .foregroundStyle(style.accent ?? style.foreground ?? ScoutTheme.primary)
+                            .foregroundStyle(style.accent ?? ScoutTheme.cyan)
                     }
                     .font(ScoutTheme.font(.headline))
                     Text(detail).font(ScoutTheme.font(.body)).foregroundStyle(style.secondaryForeground ?? ScoutTheme.secondary)
