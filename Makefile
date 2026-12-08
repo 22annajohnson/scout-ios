@@ -9,8 +9,11 @@ SIMULATOR_ID ?= $(shell python3 scripts/select-simulator.py)
 DESTINATION = platform=iOS Simulator,id=$(SIMULATOR_ID)
 XCODEBUILD = xcodebuild -project $(PROJECT) -scheme $(SCHEME) -derivedDataPath "$(DERIVED_DATA)" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-"
 
-.PHONY: help resolve build test test-unit
+.PHONY: help resolve build test test-unit validate-contracts test-contracts check-contracts-upstream
 help:
+	@echo "make validate-contracts        Validate mirrored contract provenance offline"
+	@echo "make test-contracts            Run contract-maintenance validator tests"
+	@echo "make check-contracts-upstream  Verify pinned originals using authenticated gh (network)"
 	@echo "make resolve    Resolve Swift package dependencies"
 	@echo "make build      Build for a generic iOS simulator"
 	@echo "make test-unit  Run unit tests on one available iPhone simulator"
@@ -28,3 +31,12 @@ test test-unit:
 	@test ! -e "$(RESULT_BUNDLE)" || (echo "$(RESULT_BUNDLE) already exists. Use a new RESULT_BUNDLE path." >&2; exit 1)
 	@mkdir -p "$(dir $(RESULT_BUNDLE))"
 	$(XCODEBUILD) -destination "$(DESTINATION)" -parallel-testing-enabled NO -resultBundlePath "$(RESULT_BUNDLE)" $(if $(filter test-unit,$@),-only-testing:ScoutTests,) test
+
+validate-contracts:
+	python3 scripts/validate-contracts.py
+
+test-contracts:
+	python3 -m unittest discover -s scripts/tests -p 'test_contracts.py' -v
+
+check-contracts-upstream:
+	python3 scripts/validate-contracts.py --check-upstream
