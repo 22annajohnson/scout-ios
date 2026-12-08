@@ -34,10 +34,10 @@ extension AppDependencies {
         }
         #endif
         let backendURL: URL
-        #if DEBUG && targetEnvironment(simulator)
-        backendURL = URL(string: ProcessInfo.processInfo.environment["SCOUT_BFF_URL"] ?? "http://127.0.0.1:8080")!
+        #if DEBUG
+        backendURL = URL(string: ProcessInfo.processInfo.environment["SCOUT_BFF_URL"] ?? "https://scout-backend-7trc.onrender.com")!
         #else
-        // A reviewed HTTPS service URL must be configured before device/release integration.
+        // A reviewed HTTPS service URL must be configured before release integration.
         backendURL = URL(string: "https://unconfigured.invalid")!
         #endif
         do {

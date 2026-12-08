@@ -14,8 +14,8 @@ Foundation [PR #9](https://github.com/22annajohnson/scout-ios/pull/9); this inte
 ## Configuration
 
 The composition root selects the user-supplied Scout development Supabase project and publishable key.
-No private/service-role key is used. Simulator Debug defaults to `http://127.0.0.1:8080`;
-`SCOUT_BFF_URL` can select another reviewed development endpoint. Device/release hosting is not configured.
+No private/service-role key is used. Debug builds (simulator and device) default to `https://scout-backend-7trc.onrender.com`;
+`SCOUT_BFF_URL` can select another reviewed development endpoint. Release hosting is not configured. The hosted development deployment currently supports authentication only; PostgreSQL connectivity is not verified. Hosted sign-in requires a fresh manual result, separate from earlier local BFF evidence.
 Callback is exactly `scout://auth/callback`; user confirmed it is already allowed by Supabase.
 The native parser accepts only that route with one PKCE code. Actual email callback delivery remains unverified.
 
