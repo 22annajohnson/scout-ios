@@ -29,8 +29,8 @@ Every new fixture needs a distinct documented behavior; there is no arbitrary fi
 | `Resources/CompositionFixtures/composition-alternate-layout.json` | `auth-composition-v1` | Nested/reordered UI/debug example and v2 omitted-style defaults |
 | `Resources/CompositionFixtures/composition-invalid-nested-footer.json` | `auth-composition-v1` | Shared nested-footer rejection |
 | `Resources/CompositionFixtures/composition-screen.schema.json` | `auth-composition-v1` | Canonical schema reference; offline provenance check |
-| `Resources/PresentationFixtures/presentation-alternate.json` | `auth-composition-v2` | Served serialization example / styled progress UI/debug rendering |
-| `Resources/PresentationFixtures/presentation-default.json` | `auth-composition-v2` | Served serialization example / styled progress UI/debug rendering |
+| `Resources/PresentationFixtures/presentation-alternate.json` | `auth-composition-v2` | Fixture-only overrides/progress demonstration; debug and UI rendering |
+| `Resources/PresentationFixtures/presentation-default.json` | `auth-composition-v2` | Exact served default serialization and explicit root footer |
 | `Resources/PresentationFixtures/presentation-invalid-unknown-token.json` | `auth-composition-v2` | Shared unknown-token rejection |
 | `Resources/PresentationFixtures/presentation-screen.schema.json` | `auth-composition-v2` | Canonical schema reference; offline provenance check |
 
