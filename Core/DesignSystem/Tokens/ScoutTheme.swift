@@ -12,6 +12,7 @@ public enum ScoutTheme {
     public static let blue = Color("scout-accent-blue", bundle: .module)
     public static let glass = Color("scout-surface-glass", bundle: .module)
     public static let elevated = Color("scout-surface-glass-elevated", bundle: .module)
+    public static let subtle = Color("scout-surface-glass-subtle", bundle: .module)
     public static let border = Color("scout-border-glass", bundle: .module)
     public static let pageInset: CGFloat = 24
     public static let stackGap: CGFloat = 16
