@@ -26,7 +26,7 @@ final class LiveSessionIntegrationTests: XCTestCase {
         let service = try SupabaseSessionAuthenticator(
             projectURL: URL(string: "https://lrcpifrphqymisfdltue.supabase.co")!,
             publishableKey: "sb_publishable_JvxJ6b5ZUWTqmr5Bo3Zaqw_uJNC7jd7",
-            backendURL: URL(string: "http://127.0.0.1:8080")!)
+            backendURL: URL(string: ProcessInfo.processInfo.environment["SCOUT_BFF_URL"] ?? "https://scout-backend-7trc.onrender.com")!)
         // The adapter compares Spring Boot's verified subject with the actual SDK session user.
         let identity = try await service.signIn(email: credentials.email, password: credentials.password)
         let restored = try await service.restore()
