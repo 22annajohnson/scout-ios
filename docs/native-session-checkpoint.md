@@ -2,6 +2,9 @@
 
 Scope: shared checklist S0/F2, user request 2026-12-08. No Jira or merges.
 
+The later [component composition revision](component-composition.md) supersedes the original fixed
+login shape and uses backend `f7b755a`. Session evidence below remains historical and unchanged.
+
 ## Preserved baseline
 
 Original `/Users/anna/scout-ios` staged starter project and untracked documents remain untouched.
@@ -39,7 +42,8 @@ The durable service runs from `/Users/anna/scout-backend`. No database work was 
 ## User refinements
 
 Login uses a fixed, non-scrollable shell and omits both email and password helper captions.
-The canonical backend fixtures remain unchanged; this is native presentation policy.
+The revised composition contract supplies empty helper captions; native renders its supplied parameters.
+Legacy fixtures remain unchanged for compatibility.
 Manual UI sign-in success has not yet been reported by the user.
 
 ## Remaining scope

@@ -11,9 +11,13 @@ public struct ScreenHost: View {
         self._model = State(initialValue: model)
         self._authentication = State(initialValue: authentication)
     }
+    private var rendersVerifiedComposition: Bool {
+        if case let .loaded(document) = model.state { return document.requiresVerifiedSession }
+        return false
+    }
     public var body: some View {
         Group {
-            if let userID = authentication.verifiedUserID {
+            if let userID = authentication.verifiedUserID, !rendersVerifiedComposition {
                 ContentUnavailableView {
                     Label("Session verified", systemImage: "checkmark.shield")
                 } description: {
@@ -28,6 +32,8 @@ public struct ScreenHost: View {
             case .idle, .loading:
                 ProgressView("Loading Scout…").frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(ScoutAtmosphere()).foregroundStyle(ScoutTheme.primary)
+            case .loaded(let document) where !document.permitsRendering(sessionVerified: authentication.verifiedUserID != nil):
+                ContentUnavailableView("Sign in required", systemImage: "lock", description: Text("Verify your session before viewing this screen."))
             case .loaded(let document):
                 NativeComponentFactory(node: document.root, form: form) { action in
                     switch action {
