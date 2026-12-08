@@ -8,18 +8,25 @@ It is maintenance metadata, not a runtime screen or capability selector.
 
 ## Retained contracts
 
-| Contract ID | Capability | Original backend commit | Mirrored files | Why retained |
-| --- | --- | --- | --- | --- |
-| auth-v1 | auth-v1 | cd0bd0b52f66d9af1dc4a05c3850750acc06e545 | 7 | Decoder/provider compatibility defaults, legacy fixture launch and five rejection fixtures remain tested. |
-| session-v1 | None | cd0bd0b52f66d9af1dc4a05c3850750acc06e545 | 2 | Native bearer verification still consumes `/v1/session`; retain schema and success fixture. |
-| auth-composition-v1 | auth-composition-v1 | f7b755ad8ad687a5bdd9178d575503f1e0dac5ae | 18 | Supported decoder branch, six conditional/layout fixtures and eleven negative fixtures remain tested. |
-| auth-composition-v2 | auth-composition-v2 | 4bb734268afd0af677842c4fc473155ccbfefd1e | 17 | Current live capability; three style fixtures and thirteen negatives remain tested. |
+| Contract ID | Capability | Mirrored files | Actual consumer |
+| --- | --- | --- | --- |
+| auth-v1 | auth-v1 | 5 | Decoder/provider defaults and legacy debug/UI launch; shared security boundaries. |
+| session-v1 | None | 2 | Native bearer verifier's `/v1/session` response contract and example. |
+| auth-composition-v1 | auth-composition-v1 | 3 | Nested/reordered debug/UI launch and composition decoder; shared footer boundary. |
+| auth-composition-v2 | auth-composition-v2 | 4 | Live app and styled debug/UI launch; shared token boundary. |
 
-Consolidation retains all 44 schema/fixture files at their existing paths and preserves all
-original fingerprints. The old legacy manifest grouped auth and session under one pin;
-the new manifest separates their identities without changing that pin. Legacy source paths
-now explicitly distinguish `contracts/v1/*.schema.json` from `contracts/v1/fixtures/**`.
-Only the two superseded provenance manifests were removed; no contract assets were removed.
+The agreed compatibility suite contains 14 mirrors: four schemas, five positive examples
+(including the session response) and five shared negatives. Every retained file keeps its
+original bytes and fingerprint. Source paths and immutable pins are explicit in the manifest.
+No capability was retired. Any future retirement requires consumer confirmation and a separate
+reviewable compatibility change. Native tests derive extra cases in Swift; those edits are not
+backend mirrors and do not belong in this manifest.
+
+Each new committed fixture must document a distinct compatibility or exact-serialization
+behavior. Business-state combinations belong primarily in Java composer tests. Prefer explicit
+parameterized native mutations for additional validation boundaries, with an independently
+maintained valid shared baseline and the expected failure category. There is no fixture-count
+target. Preserve shared negatives for security, unsupported-component, footer and token agreement.
 
 ## Routine offline checks
 

@@ -16,10 +16,11 @@ parameters, unsupported versions, invalid nesting and credential-bearing fields 
 response before any action can execute. A `sessionVerified` composition additionally requires
 native session verification; the server cannot establish that state by supplying a screen.
 
-Shared fixtures cover anonymous/signup-unavailable and verified-state conditional variants,
-alternate nesting/order, and eleven invalid trees. Verified-context variants are currently
-fixture/composer tests, not a live private-state endpoint. Native auth remains sign-in only at
-this checkpoint; unsupported navigation reports unavailable.
+The shared composition example covers nesting and reordered fields. A shared nested-footer
+negative protects cross-platform layout agreement. Additional invalid trees, conditional omission
+and the independent native session gate are exercised with explicit Swift mutations. Account,
+entitlement and onboarding combinations belong to backend Java composer tests, not native
+screen snapshots. Native auth remains sign-in only; unsupported navigation reports unavailable.
 
 Validation: canonical simulator tests cover all shared fixtures, field reordering, explicit
 footer placement independent of array position, omission, native state gates, and UI rendering
@@ -27,7 +28,7 @@ of a nested form with a notice. Live credential integration evidence remains the
 SignedSession checkpoint; these composition tests do not repeat authentication or prove fresh
 process session restoration.
 
-Final evidence: `make test RESULT_BUNDLE=build/CompositionFinal.xcresult` passed 17 tests;
+Historical pre-cleanup evidence: `make test RESULT_BUNDLE=build/CompositionFinal.xcresult` passed 17 tests;
 one credential-gated test skipped. Mirrored fixtures/schema are pinned to backend `f7b755a`
 in `Configuration/contract-source.json`. Live iPhone Air / iOS 26.1 render
 against the revised Spring Boot service on port 8081 passed visual inspection.
@@ -44,8 +45,8 @@ Progress label, accessibility label, current step and total all come from the co
 There is no native English progress interpolation. The alternate fixture demonstrates it;
 progress has not been added to live login or claimed as completed onboarding.
 
-The v2 schema and three positive/thirteen negative fixtures are pinned byte-for-byte to
-backend `4bb7342` in `Configuration/contract-source.json`. Native tests verify
+The retained v2 schema, default/alternate examples and unknown-token negative are pinned
+byte-for-byte in `Configuration/contract-source.json`. Native tests verify
 capability negotiation, parsed overrides, rejection cases and rendered supplied progress text.
 Visual inspection of the alternate fixture confirmed a centered cyan title, changed padding,
 solid blue primary button and supplied progress label. Actual styled default login rendered

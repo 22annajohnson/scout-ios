@@ -5,7 +5,7 @@
       "id": "auth-v1",
       "capability": "auth-v1",
       "repository": "22annajohnson/scout-backend",
-      "commit": "cd0bd0b52f66d9af1dc4a05c3850750acc06e545",
+      "commit": "ab3bc1d97aedb165c66923229f22ee413212ffa8",
       "files": [
         {
           "source": "contracts/v1/fixtures/auth-login.json",
@@ -38,7 +38,7 @@
       "id": "session-v1",
       "capability": null,
       "repository": "22annajohnson/scout-backend",
-      "commit": "cd0bd0b52f66d9af1dc4a05c3850750acc06e545",
+      "commit": "ab3bc1d97aedb165c66923229f22ee413212ffa8",
       "files": [
         {
           "source": "contracts/v1/fixtures/session.json",
@@ -55,7 +55,7 @@
     {
       "id": "auth-composition-v1",
       "repository": "22annajohnson/scout-backend",
-      "commit": "f7b755ad8ad687a5bdd9178d575503f1e0dac5ae",
+      "commit": "ab3bc1d97aedb165c66923229f22ee413212ffa8",
       "capability": "auth-composition-v1",
       "files": [
         {
@@ -78,7 +78,7 @@
     {
       "id": "auth-composition-v2",
       "repository": "22annajohnson/scout-backend",
-      "commit": "4bb734268afd0af677842c4fc473155ccbfefd1e",
+      "commit": "ab3bc1d97aedb165c66923229f22ee413212ffa8",
       "capability": "auth-composition-v2",
       "files": [
         {
