@@ -54,7 +54,9 @@ public struct ScoutTextButtonStyle: ButtonStyle {
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(ScoutTheme.font(.body)).foregroundStyle(style.foreground ?? ScoutTheme.cyan)
             .padding(style.padding ?? EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12)).frame(minHeight: 44)
-            .background(style.background ?? .clear).contentShape(Rectangle())
+            .background(LinearGradient(colors: [style.background ?? .clear, style.gradientEnd ?? style.background ?? .clear],
+                                       startPoint: .leading, endPoint: .trailing))
+            .contentShape(Rectangle())
             .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
