@@ -40,8 +40,8 @@ public struct OnboardingHost: View {
             }
         }
         .overlay(alignment: .bottom) {
-            if model.canRetryPhoto && model.snapshot != nil {
-                Button("Photo not saved · Retry") { Task { await model.retryPhoto() } }
+            if model.canRetryPhoto && !working && model.snapshot != nil {
+                Button("Photo not saved · Retry") { Task { guard !working else { return }; await model.retryPhoto() } }
                     .font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.cyan)
                     .padding(12).background(ScoutTheme.canvas, in: Capsule()).padding(.bottom, 8)
             } else if showActivity && model.snapshot != nil {
@@ -77,7 +77,7 @@ public struct OnboardingHost: View {
         }
         .onDisappear { deviceTask?.cancel(); deviceTask = nil; model.clear(); unusedAuthForm.clear() }
         .alert("Scout", isPresented: Binding(get: { model.snapshot != nil && model.message != nil }, set: { if !$0 { model.dismissMessage() } })) {
-            if model.canRetryPhoto { Button("Retry photo") { Task { await model.retryPhoto() } } }
+            if model.canRetryPhoto && !working { Button("Retry photo") { Task { guard !working else { return }; await model.retryPhoto() } } }
             Button("OK") { model.dismissMessage() }
         } message: {
             Text(([model.message].compactMap { $0 } + model.fieldErrors.sorted { $0.key < $1.key }.map(\.value)).joined(separator: "\n"))
