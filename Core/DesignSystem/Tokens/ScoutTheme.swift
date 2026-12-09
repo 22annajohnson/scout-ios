@@ -14,6 +14,8 @@ public enum ScoutTheme {
     public static let elevated = Color("scout-surface-glass-elevated", bundle: .module)
     public static let subtle = Color("scout-surface-glass-subtle", bundle: .module)
     public static let border = Color("scout-border-glass", bundle: .module)
+    public static let selected = Color("scout-surface-selected", bundle: .module)
+    public static let accentBorder = Color("scout-border-accent", bundle: .module)
     public static let pageInset: CGFloat = 24
     public static let stackGap: CGFloat = 16
     public static let fieldRadius: CGFloat = 16

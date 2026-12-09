@@ -22,13 +22,15 @@ public struct ComponentPresentation: Equatable, Sendable {
     public let spacing: Int?
     public let alignment: PresentationAlignment?
 
-    static func decode(_ raw: Any?, component: String) throws -> Self {
+    static func decode(_ raw: Any?, component: String, onboarding: Bool = false) throws -> Self {
         let object: [String: Any]
         if let raw {
             guard let parsed = raw as? [String: Any] else { throw ScreenFailure.invalidResponse }
             object = parsed
         } else { object = [:] }
-        let allowed: Set<String>
+        let aliases = ["OnboardingScreen": "AuthScreen", "OnboardingNavigation": "AuthNavigation", "ProfileForm": "AuthForm", "ProfileField": "AuthField", "ChoiceCard": "AuthNotice", "PhotoStarter": "AuthNotice", "Text": "AuthIntroduction", "OnboardingActions": "AuthActions"]
+        let component = onboarding ? aliases[component] ?? component : component
+        var allowed: Set<String>
         switch component {
         case "AuthScreen": allowed = ["foreground", "accent", "background", "padding", "spacing", "alignment"]
         case "AuthStack": allowed = ["foreground", "background", "padding", "spacing", "alignment"]
@@ -42,6 +44,7 @@ public struct ComponentPresentation: Equatable, Sendable {
         case "Button": allowed = ["foreground", "background", "backgroundEnd", "padding"]
         default: throw ScreenFailure.unsupported
         }
+        if onboarding && component == "AuthStack" { allowed.insert("border") }
         guard Set(object.keys).isSubset(of: allowed) else { throw ScreenFailure.invalidResponse }
         let text: Set<PresentationColor> = [.primary, .secondary, .inverse, .mint, .cyan, .blue]
         let accents: Set<PresentationColor> = [.mint, .cyan, .blue]

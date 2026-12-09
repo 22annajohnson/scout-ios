@@ -1,6 +1,28 @@
 import XCTest
 
 final class LaunchTests: XCTestCase {
+    @MainActor func testOnboardingBasicsRetainsEditingAndKeepsActionsReachable() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--onboarding-fixture"]
+        app.launch()
+        let name = app.textFields["field.First name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        name.tap(); name.typeText("Alex")
+        XCTAssertEqual(name.value as? String, "Alex")
+        app.buttons["keyboard.dismiss.First name"].tap()
+        let age = app.textFields["field.Age"]
+        for _ in 0..<4 where !age.isHittable { app.scrollViews["screen.overflow"].swipeUp() }
+        age.tap(); age.typeText("25")
+        XCTAssertEqual(age.value as? String, "25")
+        app.buttons["keyboard.dismiss.Age"].tap()
+        let next = app.buttons["Next up"]
+        for _ in 0..<4 where !next.isHittable { app.scrollViews["screen.overflow"].swipeUp() }
+        XCTAssertTrue(next.isHittable)
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Onboarding basics after keyboard editing"
+        screenshot.lifetime = .keepAlways; add(screenshot)
+    }
+
     @MainActor func testRecoveryFormFitsAndUsesNativeValidation() {
         let app = XCUIApplication()
         app.launchArguments = ["--recovery-fixture"]

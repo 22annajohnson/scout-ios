@@ -20,6 +20,11 @@ struct AppDependencies {
 extension AppDependencies {
     @MainActor func makeScreenHost() -> ScreenHost {
         #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--onboarding-fixture") {
+            return ScreenHost(model: ScreenHostModel(provider: FixtureScreenProvider()),
+                              authentication: AuthenticationModel(service: OnboardingPreviewAuthentication()),
+                              onboardingProvider: OnboardingPreviewProvider(), location: OnboardingLocationService(), photos: OnboardingPhotoProcessor())
+        }
         if ProcessInfo.processInfo.arguments.contains("--recovery-fixture") {
             return ScreenHost(model: ScreenHostModel(provider: FixtureScreenProvider(resourceName: "recovery-new-password", capability: .recovery)),
                               authentication: AuthenticationModel(service: RecoveryPreviewAuthentication()))
@@ -56,7 +61,9 @@ extension AppDependencies {
                 publishableKey: "sb_publishable_JvxJ6b5ZUWTqmr5Bo3Zaqw_uJNC7jd7",
                 backendURL: backendURL)
             return ScreenHost(model: ScreenHostModel(provider: screenProvider),
-                              authentication: AuthenticationModel(service: service), legal: .development)
+                              authentication: AuthenticationModel(service: service), legal: .development,
+                              onboardingProvider: try service.onboardingProvider(baseURL: backendURL),
+                              location: OnboardingLocationService(), photos: OnboardingPhotoProcessor())
         } catch {
             return ScreenHost(model: ScreenHostModel(provider: UnconfiguredScreenProvider()),
                               authentication: AuthenticationModel(service: UnconfiguredAuthentication()))
@@ -101,6 +108,27 @@ private struct RecoveryPreviewAuthentication: PasswordRecovering {
     func cancelRecovery() async throws {}
     func signIn(email: String, password: String) async throws -> UUID { throw AuthenticationFailure.unavailable }
     func restore() async throws -> UUID? { nil }
+    func handleCallback(_ url: URL) async throws -> UUID { throw AuthenticationFailure.invalidCallback }
+    func signOut() async throws {}
+}
+#endif
+
+#if DEBUG
+/// Offline component preview only; this provider cannot persist any onboarding values.
+private struct OnboardingPreviewProvider: OnboardingProviding {
+    func load(userID: UUID) async throws -> OnboardingSnapshot {
+        let name = ProcessInfo.processInfo.environment["SCOUT_ONBOARDING_FIXTURE"] ?? "onboarding-basics"
+        guard ["onboarding-basics", "onboarding-sport-choice", "onboarding-saved-photo"].contains(name),
+              let url = Bundle.main.url(forResource: name, withExtension: "json") else { throw ScreenFailure.configuration }
+        return try .decode(Data(contentsOf: url), expectedUserID: userID)
+    }
+    func submit(_ mutation: OnboardingMutation, userID: UUID) async throws -> OnboardingSnapshot { throw ScreenFailure.unavailable }
+    func upload(_ jpeg: Data, revision: Int, idempotencyKey: UUID, userID: UUID) async throws -> OnboardingPhotoReceipt { throw ScreenFailure.unavailable }
+    func photo(_ photoID: UUID, userID: UUID) async throws -> Data { throw ScreenFailure.unavailable }
+}
+private struct OnboardingPreviewAuthentication: SessionAuthenticating {
+    func restore() async throws -> UUID? { UUID(uuidString: "11111111-1111-4111-8111-111111111111") }
+    func signIn(email: String, password: String) async throws -> UUID { throw AuthenticationFailure.unavailable }
     func handleCallback(_ url: URL) async throws -> UUID { throw AuthenticationFailure.invalidCallback }
     func signOut() async throws {}
 }

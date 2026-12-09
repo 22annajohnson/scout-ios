@@ -166,6 +166,39 @@
           "sha256": "e24b9d121b8a9e94406d69e93ac74daec0b73797fa9dae1d3a5b37935e02b0b3"
         }
       ]
+    },
+    {
+      "id": "onboarding-v1",
+      "capability": "onboarding-v1",
+      "repository": "22annajohnson/scout-backend",
+      "commit": "4cfc72f2d3e0015350771d1c8bf1daf8c5d64f82",
+      "files": [
+        {
+          "source": "contracts/onboarding-v1/response.schema.json",
+          "local": "Resources/OnboardingFixtures/onboarding-response.schema.json",
+          "sha256": "fec009a7abc46757d9d09541e38e4d035ec22ca0f378d53be1a2c2584e9f04f8"
+        },
+        {
+          "source": "contracts/onboarding-v1/action.schema.json",
+          "local": "Resources/OnboardingFixtures/onboarding-action.schema.json",
+          "sha256": "77545498f4711cf836ff2c0d802f73e5624ca4e7444b17a26bd163931d3369af"
+        },
+        {
+          "source": "contracts/onboarding-v1/fixtures/basics.json",
+          "local": "Resources/OnboardingFixtures/onboarding-basics.json",
+          "sha256": "56ce24ebe1ab184478b2d18ca610342d335ed62ed552ef554e91119c678fc4cb"
+        },
+        {
+          "source": "contracts/onboarding-v1/fixtures/sport-choice.json",
+          "local": "Resources/OnboardingFixtures/onboarding-sport-choice.json",
+          "sha256": "1db253c053a7b0ec94ad295ac838542f7053a3ac40f4bd926bd9e5da98bf52f8"
+        },
+        {
+          "source": "contracts/onboarding-v1/fixtures/saved-photo.json",
+          "local": "Resources/OnboardingFixtures/onboarding-saved-photo.json",
+          "sha256": "f0dbfaaccd381353c98c13c31a8f30481d0ad22ad4182900188a69568b3e1afc"
+        }
+      ]
     }
   ]
 }

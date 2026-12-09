@@ -97,6 +97,19 @@ final class RecoveryAdapterTests: XCTestCase {
         XCTAssertEqual(model.recoveryState, .passwordUpdated)
         XCTAssertNil(model.message)
     }
+    func testOnboardingNeverUsesRecoverySessionOrAnotherAccountToken() async throws {
+        let transport = RecoveryTransport(); let storage = MemoryRecoveryStorage()
+        let store = RecoveryIntentStore(storage: storage, key: "intent")
+        let adapter = make(transport, storage, store, verifiedID: transport.id)
+        try await adapter.requestPasswordReset(email: "player@example.com")
+        _ = try await adapter.callbackFlow(callback)
+        let provider = try adapter.onboardingProvider(baseURL: URL(string: "https://offline.invalid")!)
+        do { _ = try await provider.load(userID: transport.id); XCTFail("Recovery session must not reach onboarding transport") }
+        catch { XCTAssertEqual(error as? ScreenFailure, .unauthorized) }
+        _ = try await adapter.signIn(email: "player@example.com", password: "offline-test-password")
+        do { _ = try await provider.load(userID: UUID()); XCTFail("Different account must not reach onboarding transport") }
+        catch { XCTAssertEqual(error as? ScreenFailure, .unauthorized) }
+    }
     private func make(_ transport: RecoveryTransport, _ storage: MemoryRecoveryStorage, _ store: RecoveryIntentStore, verifiedID: UUID) -> SupabaseSessionAuthenticator {
         let client = AuthClient(configuration: .init(url: URL(string: "https://offline.invalid/auth/v1")!, flowType: .pkce,
             redirectToURL: AuthCallback.url, storageKey: "offline.auth", localStorage: storage,

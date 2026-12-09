@@ -3,4 +3,6 @@
 <plist version="1.0"><dict>
 <key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>com.scout.v2.auth</string><key>CFBundleURLSchemes</key><array><string>scout</string></array></dict></array>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>Scout uses your approximate area to help you find nearby players and courts. Your exact location is not shown on your card.</string>
 </dict></plist>
