@@ -58,6 +58,7 @@ From the repository root:
 ruby .github/scripts/validate-markdown.rb
 ruby .github/scripts/validate-yaml.rb
 python3 -m unittest discover -s .github/tests -v
+make contracts-fetch # explicit pinned network setup (cache hits remain offline)
 make validate-contracts
 make test-contracts
 ```

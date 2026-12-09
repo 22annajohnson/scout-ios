@@ -1,160 +1,149 @@
-"""Contract-maintenance failure cases; isolated temporary files, no network."""
-import base64
-import copy
 import hashlib
 import importlib.util
+import io
 import json
 from pathlib import Path
-import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
+import zipfile
 
-SPEC = importlib.util.spec_from_file_location('contracts', Path(__file__).resolve().parents[1] / 'validate-contracts.py')
-contracts = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(contracts)
+spec = importlib.util.spec_from_file_location('artifact', Path(__file__).parents[1] / 'contract-artifact.py')
+artifact = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(artifact)
 
 
-class ContractValidationTests(unittest.TestCase):
+class ContractArtifactTests(unittest.TestCase):
     def setUp(self):
-        temporary = tempfile.TemporaryDirectory()
-        self.addCleanup(temporary.cleanup)
-        self.root = Path(temporary.name)
-        self.file = self.root / 'Resources/TestFixtures/positive.json'
-        self.file.parent.mkdir(parents=True)
-        self.file.write_bytes(b'{"value":1}\n')
-        self.entry = {'source': 'contracts/test/fixtures/positive.json',
-                      'local': 'Resources/TestFixtures/positive.json',
-                      'sha256': hashlib.sha256(self.file.read_bytes()).hexdigest()}
-        self.document = {'version': 1, 'contracts': [{'id': 'test-v1', 'capability': 'test-v1',
-                         'repository': 'owner/backend', 'commit': 'a' * 40, 'files': [self.entry]}]}
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
         (self.root / 'Configuration').mkdir()
-        self.save()
+        self.pin = dict(version=1, repository='owner/backend', commit='a' * 40,
+                        artifact='contracts/dist/mobile.zip', sha256='0' * 64)
+        self.entry = dict(source='contracts/v1/login.json', local='Resources/Fixtures/login.json',
+                          sha256=hashlib.sha256(b'{}').hexdigest(), kind='fixture', mobileBundle=True)
+        self.install()
 
-    def save(self):
-        (self.root / contracts.MANIFEST).write_text(json.dumps(self.document), encoding='utf-8')
+    def archive(self, entries=None, payloads=None):
+        entries = [self.entry] if entries is None else entries
+        payloads = {'contracts/v1/login.json': b'{}'} if payloads is None else payloads
+        output = io.BytesIO()
+        with zipfile.ZipFile(output, 'w') as z:
+            z.writestr('index.json', json.dumps(dict(version=1, files=entries)))
+            for name, data in payloads.items():
+                z.writestr(name, data)
+        return output.getvalue()
 
-    def fails(self, message):
-        self.save()
-        with self.assertRaisesRegex(contracts.InvalidContract, message):
-            contracts.validate(self.root)
+    def install(self, data=None):
+        data = self.archive() if data is None else data
+        self.pin['sha256'] = hashlib.sha256(data).hexdigest()
+        (self.root / artifact.MANIFEST).write_text(json.dumps(self.pin))
+        path = artifact.cache_path(self.root, self.pin)
+        path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(data)
+        return data
 
-    def test_valid_offline_check_is_read_only_and_never_uses_subprocess(self):
-        before = (self.root / contracts.MANIFEST).read_bytes(), self.file.read_bytes()
-        with patch.object(contracts.subprocess, 'run', side_effect=AssertionError('offline invoked process')):
-            self.assertEqual(contracts.main(['--root', str(self.root)]), 0)
-        self.assertEqual(before, ((self.root / contracts.MANIFEST).read_bytes(), self.file.read_bytes()))
+    def invalid_archive(self, data, message):
+        self.install(data)
+        with self.assertRaisesRegex(artifact.InvalidContract, message):
+            artifact.load(self.root)
 
-    def test_missing_file(self):
-        self.file.unlink()
-        self.fails('missing mapped file')
+    def test_offline_prepare_and_cache_hit_never_fetch(self):
+        with patch.object(artifact, 'fetch_github', side_effect=AssertionError('network')):
+            self.assertEqual(artifact.main(['--root', str(self.root), '--fetch']), 0)
+            self.assertEqual(artifact.main(['--root', str(self.root)]), 0)
+            self.assertEqual(artifact.main(['--root', str(self.root), '--prepare']), 0)
+        self.assertEqual((self.root / artifact.GENERATED / 'login.json').read_bytes(), b'{}')
 
-    def test_corruption_fails_without_rewriting_manifest(self):
-        before = (self.root / contracts.MANIFEST).read_bytes()
-        self.file.write_bytes(b'changed')
-        self.fails('SHA-256 mismatch')
-        self.assertEqual(before, (self.root / contracts.MANIFEST).read_bytes())
+    def test_clean_setup_fetches_only_exact_pin(self):
+        data = self.archive(); artifact.cache_path(self.root, self.pin).unlink()
+        with patch.object(artifact, 'fetch_github', return_value=data) as fetch:
+            self.assertEqual(artifact.main(['--root', str(self.root), '--fetch']), 0)
+            fetch.assert_called_once_with(self.pin)
 
-    def test_inventory_detects_unmapped_fixtures_and_schemas(self):
-        for name in ['Resources/TestFixtures/invalid/new.json', 'Resources/NewFixtures/example.json',
-                     'Resources/new.schema.json']:
-            with self.subTest(name=name):
-                extra = self.root / name
-                extra.parent.mkdir(parents=True, exist_ok=True)
-                extra.write_text('{}')
-                self.fails('missing from Configuration/contract-source.json')
-                extra.unlink()
+    def test_missing_cache_has_actionable_setup_message(self):
+        artifact.cache_path(self.root, self.pin).unlink()
+        with self.assertRaisesRegex(artifact.InvalidContract, 'make contracts-fetch'):
+            artifact.load(self.root)
 
-    def test_noncontract_assets_do_not_require_provenance(self):
-        asset = self.root / 'Resources/Assets.xcassets/Contents.json'
-        asset.parent.mkdir(parents=True)
-        asset.write_text('{}')
-        self.assertEqual(len(contracts.validate(self.root)), 1)
+    def test_corrupt_archive_is_not_repaired_by_validation(self):
+        path = artifact.cache_path(self.root, self.pin); path.write_bytes(b'corrupt')
+        with self.assertRaisesRegex(artifact.InvalidContract, 'SHA-256 mismatch'):
+            artifact.load(self.root)
+        self.assertEqual(path.read_bytes(), b'corrupt')
 
-    def test_duplicate_or_conflicting_local_mappings(self):
-        for digest in [self.entry['sha256'], 'b' * 64]:
-            self.document['contracts'][0]['files'] = [self.entry, {**self.entry, 'sha256': digest}]
-            self.fails('duplicate/conflicting local mapping')
+    def test_invalid_pin_never_accepts_latest(self):
+        for field, value in [('commit', 'latest'), ('sha256', 'oops'), ('artifact', '../evil.zip'), ('version', True)]:
+            pin = dict(self.pin); pin[field] = value
+            (self.root / artifact.MANIFEST).write_text(json.dumps(pin))
+            with self.assertRaises(artifact.InvalidContract): artifact.manifest(self.root)
 
-    def test_duplicate_pinned_source_under_another_local_path(self):
-        self.document['contracts'][0]['files'].append({**self.entry, 'local': 'Resources/TestFixtures/copy.json'})
-        self.fails('duplicate/conflicting pinned source')
+    def test_duplicate_manifest_keys_rejected(self):
+        (self.root / artifact.MANIFEST).write_text('{"version":1,"version":1}')
+        with self.assertRaisesRegex(artifact.InvalidContract, 'duplicate JSON key'):
+            artifact.manifest(self.root)
 
-    def test_duplicate_contract_or_capability(self):
-        duplicate = copy.deepcopy(self.document['contracts'][0])
-        self.document['contracts'].append(duplicate)
-        self.fails('duplicate contract id')
-        duplicate['id'] = 'other-v1'
-        self.fails('duplicate capability')
+    def test_missing_entry_and_unindexed_file_rejected(self):
+        self.invalid_archive(self.archive(payloads={}), 'missing indexed')
+        self.invalid_archive(self.archive(payloads={'contracts/v1/login.json': b'{}', 'extra.json': b'{}'}), 'missing from its index')
 
-    def test_null_capability_for_session_contract(self):
-        self.document['contracts'][0]['capability'] = None
-        self.save()
-        self.assertEqual(len(contracts.validate(self.root)), 1)
+    def test_entry_hash_and_conflicting_mapping_rejected(self):
+        self.invalid_archive(self.archive(payloads={'contracts/v1/login.json': b'[]'}), 'checksum mismatch')
+        self.invalid_archive(self.archive(entries=[self.entry, self.entry]), 'duplicate/conflicting')
 
-    def test_malformed_entries_and_unknown_fields(self):
-        original = copy.deepcopy(self.document)
-        mutations = [lambda d: d.update(version=True), lambda d: d.update(contracts=[]),
-                     lambda d: d.update(extra=1), lambda d: d['contracts'][0].update(commit='main'),
-                     lambda d: d['contracts'][0].update(repository='https://example.invalid'),
-                     lambda d: d['contracts'][0].update(capability=3),
-                     lambda d: d['contracts'][0].update(files=[]),
-                     lambda d: d['contracts'][0]['files'][0].update(sha256='not-a-hash'),
-                     lambda d: d['contracts'][0]['files'][0].update(extra=True),
-                     lambda d: d['contracts'][0]['files'][0].pop('source')]
-        for index, mutate in enumerate(mutations):
-            with self.subTest(index=index):
-                self.document = copy.deepcopy(original)
-                mutate(self.document)
-                self.fails('.')
+    def test_unsafe_member_rejected(self):
+        self.invalid_archive(self.archive(payloads={'../outside.json': b'{}'}), 'unsafe artifact path')
 
-    def test_malformed_json_and_duplicate_json_keys(self):
-        for data in ['{', '{"version":1,"version":1,"contracts":[]}']:
-            (self.root / contracts.MANIFEST).write_text(data)
-            with self.assertRaisesRegex(contracts.InvalidContract, 'valid manifest'):
-                contracts.validate(self.root)
+    def test_duplicate_archive_members_and_symlink_entries_rejected(self):
+        import warnings
+        output = io.BytesIO()
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore', UserWarning)
+            with zipfile.ZipFile(output, 'w') as archive:
+                archive.writestr('index.json', '{}')
+                archive.writestr('index.json', '{}')
+        self.invalid_archive(output.getvalue(), 'duplicate ZIP entries')
+        output = io.BytesIO()
+        with zipfile.ZipFile(output, 'w') as archive:
+            entry = zipfile.ZipInfo('linked.json'); entry.external_attr = 0o120777 << 16
+            archive.writestr(entry, '/outside')
+        self.invalid_archive(output.getvalue(), 'regular files')
 
-    def test_unsafe_or_noncanonical_paths(self):
-        for key, value in [('source', '../secret.json'), ('source', 'contracts/../secret.json'),
-                           ('source', '/contracts/test.json'), ('local', 'Resources/TestFixtures/../escape.json'),
-                           ('local', 'Resources//TestFixtures/positive.json'), ('local', 'Resources/ordinary.json')]:
-            with self.subTest(path=value):
-                original = self.entry[key]
-                self.entry[key] = value
-                self.fails('.')
-                self.entry[key] = original
+    def test_asset_catalog_metadata_is_not_a_contract(self):
+        fixtures = artifact.load(self.root); artifact.prepare(self.root, fixtures)
+        asset = self.root / 'Resources/Assets.xcassets'; asset.mkdir()
+        (asset / 'Contents.json').write_text('{}')
+        artifact.validate_prepared(self.root, fixtures)
 
-    def test_symlink_rejected(self):
-        outside = self.root / 'outside.json'
-        outside.write_bytes(self.file.read_bytes())
-        self.file.unlink()
-        self.file.symlink_to(outside)
-        self.fails('symlink mappings')
+    def test_schema_cannot_be_bundled(self):
+        entry = dict(self.entry, kind='schema')
+        self.invalid_archive(self.archive(entries=[entry]), 'invalid or duplicate mobile')
 
-    def test_upstream_check_uses_pinned_mapping_and_detects_wrong_original(self):
-        mappings = contracts.validate(self.root)
-        calls = []
-        def fetch(repo, commit, source):
-            calls.append((repo, commit, source))
-            return self.file.read_bytes()
-        contracts.check_upstream(mappings, fetch)
-        self.assertEqual(calls, [('owner/backend', 'a' * 40, self.entry['source'])])
-        with self.assertRaisesRegex(contracts.InvalidContract, 'upstream SHA-256 mismatch'):
-            contracts.check_upstream(mappings, lambda *args: b'wrong original')
+    def test_schema_is_cached_but_not_prepared(self):
+        entry = dict(self.entry, kind='schema', mobileBundle=False)
+        self.install(self.archive(entries=[entry])); self.assertEqual(artifact.load(self.root), {})
 
-    def test_github_fetch_errors_are_actionable_without_leaking_output(self):
-        with patch.object(contracts.subprocess, 'run', side_effect=subprocess.CalledProcessError(1, 'gh', stderr=b'SENSITIVE')):
-            with self.assertRaises(contracts.InvalidContract) as raised:
-                contracts.github_file('owner/backend', 'a' * 40, self.entry['source'])
-        self.assertIn('Check gh authentication', str(raised.exception))
-        self.assertNotIn('SENSITIVE', str(raised.exception))
+    def test_modified_missing_and_extra_generated_files_fail(self):
+        fixtures = artifact.load(self.root); artifact.prepare(self.root, fixtures)
+        path = self.root / artifact.GENERATED / 'login.json'; path.write_bytes(b'[]')
+        with self.assertRaisesRegex(artifact.InvalidContract, 'checksum mismatch'):
+            artifact.validate_prepared(self.root, fixtures)
+        path.unlink()
+        with self.assertRaisesRegex(artifact.InvalidContract, 'missing or unexpected'):
+            artifact.validate_prepared(self.root, fixtures)
+        artifact.prepare(self.root, fixtures)
+        (self.root / 'Resources/unmanaged.json').write_bytes(b'{}')
+        with self.assertRaisesRegex(artifact.InvalidContract, 'Unmanaged'):
+            artifact.validate_prepared(self.root, fixtures)
 
-    def test_github_fetch_decodes_exact_bytes(self):
-        response = {'type': 'file', 'encoding': 'base64', 'content': base64.b64encode(self.file.read_bytes()).decode()}
-        with patch.object(contracts.subprocess, 'run', return_value=subprocess.CompletedProcess('gh', 0, json.dumps(response).encode())) as run:
-            self.assertEqual(contracts.github_file('owner/backend', 'a' * 40, self.entry['source']), self.file.read_bytes())
-            self.assertIn('?ref=' + 'a' * 40, run.call_args.args[0][-1])
+    def test_symlink_cache_is_rejected(self):
+        path = artifact.cache_path(self.root, self.pin); path.unlink()
+        target = self.root / 'elsewhere'; target.write_bytes(self.archive()); path.symlink_to(target)
+        with self.assertRaisesRegex(artifact.InvalidContract, 'symlink'):
+            artifact.load(self.root)
 
-
-if __name__ == '__main__':
-    unittest.main()
+    def test_failed_download_does_not_replace_existing_cache(self):
+        path = artifact.cache_path(self.root, self.pin); original = path.read_bytes()
+        with patch.object(artifact, 'fetch_github', return_value=b'bad'):
+            self.assertEqual(artifact.main(['--root', str(self.root), '--check-upstream']), 1)
+        self.assertEqual(path.read_bytes(), original)

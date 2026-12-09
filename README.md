@@ -31,10 +31,10 @@ in separate PRs; their destinations currently show an unavailable message.
 The local Swift package enforces these dependency directions. Supabase Auth is pinned to 2.55.8; the shared lockfile records transitive dependencies. Shared Xcode project/scheme files are source
 configuration; build output and user workspace state are not.
 
-Canonical schemas and fixture provenance are recorded in `Configuration/contract-source.json`.
-Run `make validate-contracts` for offline fingerprint and inventory checks.
-See [contract maintenance](docs/contract-maintenance.md) for the pinned-upstream check and update procedure.
-See [native integration evidence](docs/native-session-checkpoint.md).
+The exact backend contract artifact is pinned in `Configuration/contract-source.json`.
+Run `make contracts-fetch` once before the first build; subsequent builds/tests use the verified
+cache offline. See [contract maintenance](docs/contract-maintenance.md) for intentional updates,
+CI caching, and Release exclusions.
 
 ## Build and test
 
@@ -42,6 +42,7 @@ Xcode 16.3+ supports the project; CI selects Xcode 26.1 on `macos-15`. Install a
 simulator runtime in Xcode before testing. Run these commands from the repo root:
 
 ```sh
+make contracts-fetch # first setup; fetches only the pinned artifact
 make resolve
 make build
 make test-unit   # focused dependency-injection tests

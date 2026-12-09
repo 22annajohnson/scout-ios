@@ -1,97 +1,56 @@
-# Contract provenance and maintenance
+# Pinned mobile contracts
 
-Stephan owns the native mirrors; Damon owns the authoritative backend contracts.
-`Configuration/contract-source.json` is the only provenance manifest. Version 1 contains
-explicit contract IDs, capability headers (null for endpoints with no capability), backend
-repository/full immutable commit, and source-to-local mappings with SHA-256 of exact bytes.
-It is maintenance metadata, not a runtime screen or capability selector.
+The backend owns authored definitions, generated validator schemas, compatibility examples,
+and the deterministic ZIP export. iOS commits only `Configuration/contract-source.json`:
+manifest version, repository, exact Git commit, artifact path, and SHA-256. No `latest`
+lookup, implicit pin update, or per-file native provenance list exists.
 
-## Retained contracts
+## First setup and offline use
 
-| Contract ID | Capability | Mirrored files | Actual consumer |
-| --- | --- | --- | --- |
-| auth-v1 | auth-v1 | 5 | Decoder/provider defaults and legacy debug/UI launch; shared security boundaries. |
-| session-v1 | None | 2 | Native bearer verifier's `/v1/session` response contract and example. |
-| auth-composition-v1 | auth-composition-v1 | 3 | Nested/reordered debug/UI launch and composition decoder; shared footer boundary. |
-| auth-composition-v2 | auth-composition-v2 | 4 | Live app and styled debug/UI launch; shared token boundary. |
-
-The agreed compatibility suite contains 14 mirrors: four schemas, five positive examples
-(including the session response) and five shared negatives. Every retained file keeps its
-original bytes and fingerprint. Source paths and immutable pins are explicit in the manifest.
-No capability was retired. Any future retirement requires consumer confirmation and a separate
-reviewable compatibility change. Native tests derive extra cases in Swift; those edits are not
-backend mirrors and do not belong in this manifest.
-
-Each new committed fixture must document a distinct compatibility or exact-serialization
-behavior. Business-state combinations belong primarily in Java composer tests. Prefer explicit
-parameterized native mutations for additional validation boundaries, with an independently
-maintained valid shared baseline and the expected failure category. There is no fixture-count
-target. Preserve shared negatives for security, unsupported-component, footer and token agreement.
-
-## Routine offline checks
+Authenticate `gh` for repository access, then run:
 
 ```sh
-make validate-contracts
-make test-contracts
+make contracts-fetch
+make build
+make test
 ```
 
-Both commands require Python 3 standard library only, no Xcode, network or credentials.
-Validation is read-only and fails on malformed/duplicate JSON fields, incomplete entries,
-mutable or malformed pins, unsafe paths, duplicate contract/capability/source/local mappings,
-missing/symlinked files, checksum mismatches and unlisted contract files.
+The explicit fetch verifies the archive hash and its backend-owned index before writing
+`.cache/contracts/<sha256>/artifact.zip`. Only the 18 indexed mobile fixtures are generated
+under ignored `Resources/ContractCache`. Schemas and the unused native session example stay
+in the archive, outside the app bundle. Debug tests/previews use the same fixture filenames.
+Release excludes all JSON development resources, checked against the built app.
 
-Inventory is independent of the manifest: it includes every JSON file beneath any
-`Resources/**/*Fixtures/` directory and every `Resources/**/*.schema.json`. New contract
-mirrors must follow those locations; arbitrary asset-catalog JSON is excluded. Removing an
-entry therefore cannot hide a remaining fixture. Runtime support/tests must be inspected
-before intentionally removing both a mirror and its entry. This validator checks provenance
-and coverage, not whether a negative fixture conforms to its schema; native contract tests
-remain responsible for accepted/rejected behavior.
+When adopting this change over an existing build, run `make clean` once to remove old bundled schema output; the verified contract cache is retained.
 
-The `Contract provenance checks` job runs these two Makefile targets on every Repository
-Validation workflow run, with no upstream access. `Repository validation` fails if that job
-fails, is cancelled or is skipped. Existing iOS and documentation/configuration checks remain.
+After initial setup, `make build` and `make test` prepare resources from the verified local
+cache without network access. A missing cache fails with the setup command. An invalid hash
+fails rather than silently downloading or changing the pin. `make validate-contracts` checks
+both cached content and generated files without rewriting them. `make contracts-prepare`
+restores generated fixtures from the verified cache. Keep the cache when cleaning build output.
 
-## Explicit upstream verification and intentional updates
+CI caches the archive by the manifest hash, explicitly runs `make contracts-fetch` on cold
+setup, then validates and builds offline. The public backend repository requires no new secret;
+CI uses its existing GitHub token. Forks receive read-only access.
 
-```sh
-make check-contracts-upstream
-```
+## Intentional update
 
-This opt-in command first runs all offline checks, then uses the existing authenticated
-`gh api` repository access to fetch each source at its full pinned commit. It compares exact
-backend bytes to the recorded fingerprint. It never changes mirrors, pins or checksums, and
-reports an actionable access/path error if the original cannot be verified. CI does not run it.
+1. Have Damon publish and review a deterministic artifact at an immutable backend commit.
+2. Review the exported schema/example changes and supported consumers. Update the single
+   manifest's commit, artifact path if changed, and archive hash to that reviewed artifact.
+3. Run `make contracts-fetch`, `make check-contracts-upstream`, the decoder/rendering tests,
+   and `make build-release`. Commit the manifest and any necessary typed Swift changes together.
 
-To intentionally update a contract:
+`make check-contracts-upstream` explicitly checks the pinned remote artifact even on a cache
+hit. Neither validation nor fetching regenerates expected hashes. Do not hand-edit extracted
+fixtures. Archive entries must be indexed, bounded regular files with safe relative paths;
+duplicate paths, duplicate mobile names, invalid JSON and mismatched fingerprints fail closed.
 
-1. Agree the backend change with Damon and select the reviewed, full immutable commit SHA.
-   Keep unrelated contract pins unchanged; inspect native support and compatibility tests.
-2. Obtain the listed backend source files at that SHA using authenticated `gh api` (GitHub
-   Contents API, raw media response) or the verified backend Git checkout. Copy the exact
-   bytes to the existing local paths. Add explicit mappings for any new schemas/fixtures.
-3. Review the byte diff, update that contract's commit and each changed file's fingerprint
-   using `shasum -a 256 <local-file>`, and preserve unchanged provenance. Never refresh hashes
-   merely to silence a mismatch. The manifest has no automatic regeneration mode.
-4. Run the two offline targets, the explicit upstream check, and affected native contract/UI
-   tests. Review schemas, positive and negative fixtures together. Submit the pin, mirrors,
-   decoder changes if needed, and evidence for peer review; do not merge automatically.
+## Consumer audit
 
-A routine offline pass proves local files match recorded provenance. The explicit upstream
-pass additionally proves those fingerprints match the pinned backend originals. Neither
-proves a service is deployed, a user authenticated, or a newer contract has replaced an older one.
-
-## Build packaging
-
-See the [per-file inventory](contract-inventory.md) for every retained mirror and consumer.
-The app's Release target excludes loose JSON source resources; there are currently no
-runtime JSON files. Asset-catalog `Contents.json` files are compiler inputs, not loose app
-resources, so artwork and colors remain available. A future production JSON resource needs
-an explicit packaging-policy change and updated guards rather than silently shipping fixtures.
-Debug retains all 14 byte-exact mirrors for unit tests and the three UI-test launch modes.
-Schemas remain offline reference/provenance assets, not runtime schema evaluators.
-
-`make build` checks the built Debug bundle for every mirror and its original hash.
-`make build-release` verifies the actual Release bundle contains no loose JSON files.
-`make test-resource-packaging` tests missing, duplicate, corrupt and leaked resources.
-CI runs these checks alongside the existing unit/UI tests. No source assets move or change.
+All eight screen capabilities still have explicit native compatibility tests and/or Debug
+preview consumers. Current native onboarding uses v2; released/deployed compatibility remains
+with v1 and older auth capabilities, as confirmed with Damon. This maintenance change retires
+no runtime capability. The session response remains typed and tested in Swift; `session.json`
+was never read by a native test or preview and is no longer bundled. See the fixture inventory
+for the distinct retained test behaviors.

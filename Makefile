@@ -11,10 +11,12 @@ XCODEBUILD = xcodebuild -project $(PROJECT) -scheme $(SCHEME) -derivedDataPath "
 
 .PHONY: help resolve build build-release test-resource-packaging test test-unit validate-contracts test-contracts check-contracts-upstream
 help:
+	@echo "make contracts-fetch   Fetch exact pinned artifact once; prepare Debug fixtures"
+	@echo "make contracts-prepare Prepare fixtures from cache offline (automatic before build/test)"
 	@echo "make build-release  Build Release and assert no contract fixtures ship"
-	@echo "make validate-contracts        Validate mirrored contract provenance offline"
+	@echo "make validate-contracts        Validate cached contract artifact offline"
 	@echo "make test-contracts            Run contract-maintenance validator tests"
-	@echo "make check-contracts-upstream  Verify pinned originals using authenticated gh (network)"
+	@echo "make check-contracts-upstream  Verify pinned artifact using authenticated gh (network)"
 	@echo "make resolve    Resolve Swift package dependencies"
 	@echo "make build      Build for a generic iOS simulator"
 	@echo "make test-unit  Run unit tests on one available iPhone simulator"
@@ -24,24 +26,24 @@ help:
 resolve:
 	$(XCODEBUILD) -resolvePackageDependencies
 
-build:
+build: contracts-prepare
 	$(XCODEBUILD) -destination 'generic/platform=iOS Simulator' build
 	python3 scripts/check-bundle-contracts.py Debug "$(DERIVED_DATA)/Build/Products/Debug-iphonesimulator/Scout.app"
 
-test test-unit:
+test test-unit: contracts-prepare
 	@test -n "$(SIMULATOR_ID)" || (echo "No available iPhone simulator. Install an iOS runtime in Xcode." >&2; exit 1)
 	@test ! -e "$(RESULT_BUNDLE)" || (echo "$(RESULT_BUNDLE) already exists. Use a new RESULT_BUNDLE path." >&2; exit 1)
 	@mkdir -p "$(dir $(RESULT_BUNDLE))"
 	$(XCODEBUILD) -destination "$(DESTINATION)" -parallel-testing-enabled NO -resultBundlePath "$(RESULT_BUNDLE)" $(if $(filter test-unit,$@),-only-testing:ScoutTests,) test
 
 validate-contracts:
-	python3 scripts/validate-contracts.py
+	python3 scripts/contract-artifact.py
 
 test-contracts:
 	python3 -m unittest discover -s scripts/tests -p 'test_contracts.py' -v
 
 check-contracts-upstream:
-	python3 scripts/validate-contracts.py --check-upstream
+	python3 scripts/contract-artifact.py --check-upstream
 
 
 build-release:
@@ -50,3 +52,14 @@ build-release:
 
 test-resource-packaging:
 	python3 -m unittest discover -s scripts/tests -p 'test_bundle_contracts.py' -v
+
+.PHONY: contracts-fetch contracts-prepare
+contracts-fetch:
+	python3 scripts/contract-artifact.py --fetch
+
+contracts-prepare:
+	python3 scripts/contract-artifact.py --prepare
+
+.PHONY: clean
+clean:
+	$(XCODEBUILD) -destination 'generic/platform=iOS Simulator' clean

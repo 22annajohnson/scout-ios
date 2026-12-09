@@ -46,7 +46,7 @@ There is no native English progress interpolation. The alternate fixture demonst
 progress has not been added to live login or claimed as completed onboarding.
 
 The retained v2 schema, default/alternate examples and unknown-token negative are pinned
-byte-for-byte in `Configuration/contract-source.json`. Native tests verify
+byte-for-byte in the backend artifact pinned by `Configuration/contract-source.json`. Native tests verify
 capability negotiation, parsed overrides, rejection cases and rendered supplied progress text.
 Visual inspection of the alternate fixture confirmed a centered cyan title, changed padding,
 solid blue primary button and supplied progress label. Actual styled default login rendered
