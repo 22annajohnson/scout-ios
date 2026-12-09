@@ -63,6 +63,14 @@ final class LaunchTests: XCTestCase {
         for _ in 0..<4 where !back.isHittable { app.scrollViews["screen.overflow"].swipeUp() }
         back.tap()
         XCTAssertTrue(app.buttons["Sign in"].waitForExistence(timeout: 10))
+        app.buttons["Forgot password?"].tap()
+        let send = app.buttons["Send reset link"]
+        XCTAssertTrue(send.waitForExistence(timeout: 10))
+        send.tap()
+        XCTAssertTrue(app.alerts.staticTexts["Enter your email address."].waitForExistence(timeout: 5))
+        app.alerts.buttons["OK"].tap()
+        app.buttons["Back to sign in"].tap()
+        XCTAssertTrue(app.buttons["Sign in"].waitForExistence(timeout: 10))
     }
 
     @MainActor func testSignupShowsLegalLinksButUnapprovedPoliciesBlockSubmission() {
