@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Fixed screen shell. Validated BFF presentation values control padding, spacing and colors.
+/// Keeps fitting screens fixed; overflowing screens scroll as one uninterrupted composition.
 public struct ScoutScreenLayout<Content: View, Actions: View>: View {
     let content: Content
     let actions: Actions
@@ -9,12 +9,30 @@ public struct ScoutScreenLayout<Content: View, Actions: View>: View {
                 @ViewBuilder actions: () -> Actions) {
         self.style = style; self.content = content(); self.actions = actions()
     }
+    private var contentStack: some View {
+        VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? ScoutTheme.stackGap) {
+            content
+        }
+        .frame(maxWidth: .infinity, alignment: style.frameAlignment)
+    }
     public var body: some View {
         GeometryReader { geometry in
-            VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? ScoutTheme.stackGap) {
-                content
-                Spacer(minLength: 24)
-                actions
+            ViewThatFits(in: .vertical) {
+                VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? ScoutTheme.stackGap) {
+                    contentStack.fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    actions.fixedSize(horizontal: false, vertical: true)
+                }
+                ScrollView {
+                    VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? ScoutTheme.stackGap) {
+                        contentStack
+                        actions
+                    }
+                    .frame(maxWidth: .infinity, alignment: style.frameAlignment)
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .scrollBounceBehavior(.basedOnSize)
+                .accessibilityIdentifier("screen.overflow")
             }
             .padding(style.padding ?? EdgeInsets(top: 24, leading: 24, bottom: 24, trailing: 24))
             .frame(maxWidth: 560)

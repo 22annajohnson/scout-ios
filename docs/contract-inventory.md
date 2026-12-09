@@ -1,8 +1,8 @@
 # Contract compatibility suite and deletion inventory
 
 Owner: Stephan, agreed with Damon. No production decoder/composer behavior or capability is
-retired by this cleanup. All three screen capabilities have current consumers: legacy decoder/
-provider defaults and debug login, composition debug/UI layout, styled live app and debug/UI
+retired by this cleanup. The original three screen capabilities retain consumers: legacy decoder/
+provider defaults and debug login, composition debug/UI layout, styled debug/UI
 presentation. Session-v1 remains the verified bearer response contract.
 
 Before: 44 mirrors = four schemas + 40 fixtures. After: 14 mirrors = four schemas + 10 fixtures
@@ -14,6 +14,10 @@ Backend Java tests own account, entitlement and onboarding combinations. Native 
 validate their baseline first, target explicit nodes, and assert unsupported versus invalidResponse
 where practical. Shared negatives independently anchor type/security/footer/token agreement.
 Every new fixture needs a distinct documented behavior; there is no arbitrary fixture-count target.
+
+Account creation adds three mirrors (17 total): one auth-flow schema, one representative signup
+composition and one independently authored confirmation-gate negative. `AuthFlowContractTests`
+uses mutations for the remaining cases. Existing 14 mirrors and their pins are unchanged.
 
 ## Retained mirrors
 
@@ -33,6 +37,9 @@ Every new fixture needs a distinct documented behavior; there is no arbitrary fi
 | `Resources/PresentationFixtures/presentation-default.json` | `auth-composition-v2` | Exact served default serialization and explicit root footer |
 | `Resources/PresentationFixtures/presentation-invalid-unknown-token.json` | `auth-composition-v2` | Shared unknown-token rejection |
 | `Resources/PresentationFixtures/presentation-screen.schema.json` | `auth-composition-v2` | Canonical schema reference; offline provenance check |
+| `Resources/AuthFlowFixtures/auth-flow-screen.schema.json` | `auth-flow-v1` | Signup/confirmation schema; offline provenance |
+| `Resources/AuthFlowFixtures/auth-flow-create-account.json` | `auth-flow-v1` | Native signup decode and legal-gated UI preview |
+| `Resources/AuthFlowFixtures/auth-flow-invalid-confirmation-gate-bypass.json` | `auth-flow-v1` | Independent public-resend rejection and native-state gate tests |
 
 ## Deleted mirrors and replacement coverage
 
@@ -73,3 +80,5 @@ Authoritative backend suite: `ab3bc1d97aedb165c66923229f22ee413212ffa8`,
 [backend cleanup PR #11](https://github.com/22annajohnson/scout-backend/pull/11).
 Backend clean verify: 84 passed, one PostgreSQL integration check skipped locally.
 The 40-case state matrix and 24 mutation cases replace snapshot growth.
+
+Auth-flow-v2 adds two mirrors: `AuthMessageFixtures/auth-messages-screen.schema.json` and `auth-messages-create-account.json`. The schema and single signup example protect the closed, typed message catalog. AuthFlowContractTests covers compatibility, bounded Unicode values and native authority with mutations; LaunchTests verifies server-provided missing-credentials copy. Existing supported versions remain.

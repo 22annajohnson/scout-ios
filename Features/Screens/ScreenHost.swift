@@ -6,10 +6,16 @@ public struct ScreenHost: View {
     @State private var model: ScreenHostModel
     @State private var form = NativeFormState()
     @State private var authentication: AuthenticationModel
+    private let legal: LegalConfiguration?
     @Environment(\.scenePhase) private var scenePhase
-    public init(model: ScreenHostModel, authentication: AuthenticationModel) {
+    public init(model: ScreenHostModel, authentication: AuthenticationModel, legal: LegalConfiguration? = nil) {
+        self.legal = legal
         self._model = State(initialValue: model)
         self._authentication = State(initialValue: authentication)
+    }
+    private var authMessages: [AuthMessageKey: String] {
+        if case .loaded(let document) = model.state { return document.authMessages }
+        return [:]
     }
     private var rendersVerifiedComposition: Bool {
         if case let .loaded(document) = model.state { return document.requiresVerifiedSession }
@@ -24,7 +30,7 @@ public struct ScreenHost: View {
                     Text("Spring Boot verified your Scout account.\nUser ID: \(userID.uuidString.lowercased())")
                         .accessibilityIdentifier("session.verifiedUserID")
                 } actions: {
-                    Button("Sign out") { form.clear(); Task { await authentication.signOut() } }
+                    Button("Sign out") { form.clear(); Task { await authentication.signOut(); await model.load(.login) } }
                 }
                 .background(ScoutAtmosphere())
             } else {
@@ -32,17 +38,21 @@ public struct ScreenHost: View {
             case .idle, .loading:
                 ProgressView("Loading Scout…").frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(ScoutAtmosphere()).foregroundStyle(ScoutTheme.primary)
-            case .loaded(let document) where !document.permitsRendering(sessionVerified: authentication.verifiedUserID != nil):
+            case .loaded(let document) where !document.permitsRendering(sessionVerified: authentication.verifiedUserID != nil, confirmationPending: authentication.confirmationPending):
                 ContentUnavailableView("Sign in required", systemImage: "lock", description: Text("Verify your session before viewing this screen."))
             case .loaded(let document):
-                NativeComponentFactory(node: document.root, form: form) { action in
+                NativeComponentFactory(node: document.root, form: form, legal: legal) { action in
                     switch action {
                     case .native(.signIn): Task { await authentication.signIn(form: form) }
-                    case .navigate: form.clearPasswords(); authentication.unavailableDestination()
+                    case .native(.signUp): Task { await authentication.signUp(form: form, legalConfigured: legal?.allowsAccountCreation == true) }
+                    case .native(.resendConfirmation): Task { await authentication.resendConfirmation() }
+                    case .navigate(.login): form.clear(); authentication.leaveConfirmation(); Task { await model.load(.login) }
+                    case .navigate(.createAccount): form.clear(); authentication.leaveConfirmation(); Task { await model.load(.createAccount) }
+                    case .navigate(.forgotPassword): form.clearPasswords(); authentication.unavailableDestination()
                     }
                 }
                 .disabled(authentication.isBusy)
-                .overlay { if authentication.isBusy { ProgressView("Verifying session…").padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16)) } }
+                .overlay { if authentication.isBusy { ProgressView("Please wait…").padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16)) } }
             case .failed(let error):
                 ContentUnavailableView {
                     Label(error == .unsupported ? "Update required" : "Unable to load Scout", systemImage: "exclamationmark.triangle")
@@ -57,6 +67,9 @@ public struct ScreenHost: View {
         }
         .preferredColorScheme(.dark)
         .task { await model.load(); await authentication.restore() }
+        .onChange(of: authentication.confirmationPending) { _, pending in
+            if pending { Task { await model.load(.verifyEmail) } }
+        }
         .onOpenURL { url in form.clear(); Task { await authentication.callback(url) } }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { form.clearPasswords() }
@@ -65,6 +78,6 @@ public struct ScreenHost: View {
         .onDisappear { model.reset(); form.clear() }
         .alert("Scout", isPresented: Binding(get: { authentication.message != nil }, set: { if !$0 { authentication.dismissMessage() } })) {
             Button("OK") { authentication.dismissMessage() }
-        } message: { Text(authentication.message ?? "") }
+        } message: { Text(authentication.message.map { authMessages[$0] ?? $0.offlineFallback } ?? "") }
     }
 }

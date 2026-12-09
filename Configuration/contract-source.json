@@ -5,12 +5,12 @@
       "id": "auth-v1",
       "capability": "auth-v1",
       "repository": "22annajohnson/scout-backend",
-      "commit": "ab3bc1d97aedb165c66923229f22ee413212ffa8",
+      "commit": "21a044dd25335f00046262c51f65022bb6ce1647",
       "files": [
         {
           "source": "contracts/v1/fixtures/auth-login.json",
           "local": "Resources/ContractFixtures/auth-login.json",
-          "sha256": "c7f106d5e2fdcb10922250bb437c06cfb472904d3a607366388ff5cef52ae851"
+          "sha256": "d37f03cffed2bd3c90460c9bd78aa3f965051cb64e31a0d7070c97a9d7ea4af5"
         },
         {
           "source": "contracts/v1/fixtures/invalid/credential-value.json",
@@ -55,13 +55,13 @@
     {
       "id": "auth-composition-v1",
       "repository": "22annajohnson/scout-backend",
-      "commit": "ab3bc1d97aedb165c66923229f22ee413212ffa8",
+      "commit": "21a044dd25335f00046262c51f65022bb6ce1647",
       "capability": "auth-composition-v1",
       "files": [
         {
           "source": "contracts/composition-v1/fixtures/alternate-layout.json",
           "local": "Resources/CompositionFixtures/composition-alternate-layout.json",
-          "sha256": "04f32f567861f9d3bd353865aba01ce9841d597b48ae3bd5a674d2951ddef74b"
+          "sha256": "a57c6eb2b0a5432aeb3bb7ae0812b6f305202dc76669a8c78813b67871f7d56d"
         },
         {
           "source": "contracts/composition-v1/fixtures/invalid/nested-footer.json",
@@ -78,18 +78,18 @@
     {
       "id": "auth-composition-v2",
       "repository": "22annajohnson/scout-backend",
-      "commit": "ab3bc1d97aedb165c66923229f22ee413212ffa8",
+      "commit": "21a044dd25335f00046262c51f65022bb6ce1647",
       "capability": "auth-composition-v2",
       "files": [
         {
           "source": "contracts/composition-v2/fixtures/alternate.json",
           "local": "Resources/PresentationFixtures/presentation-alternate.json",
-          "sha256": "04b8c43110e549bf0900d514910525476597dc7b0154f4dcf3246c893b558436"
+          "sha256": "5521a2ae9b74ab9ff054a4619b17ac48197131ec28e5ce9fac8e9ed68195f890"
         },
         {
           "source": "contracts/composition-v2/fixtures/default.json",
           "local": "Resources/PresentationFixtures/presentation-default.json",
-          "sha256": "3afd7ab9f89d7df9e5ddfa2609efa8b18b401a7b15d8ae3ff5f7aeabf087fff0"
+          "sha256": "b220b535d80af5972e45a8528850cb6b985f11e31548b85df8e740e0642abc5d"
         },
         {
           "source": "contracts/composition-v2/fixtures/invalid/unknown-token.json",
@@ -100,6 +100,47 @@
           "source": "contracts/composition-v2/screen.schema.json",
           "local": "Resources/PresentationFixtures/presentation-screen.schema.json",
           "sha256": "ea4b1e50efbe9acdde218f5d51805cbd2ad544c1a2acfdbf2d298166ea2d9614"
+        }
+      ]
+    },
+    {
+      "id": "auth-flow-v1",
+      "capability": "auth-flow-v1",
+      "repository": "22annajohnson/scout-backend",
+      "commit": "269e0d24457edab9b7049d92db62922196b840b6",
+      "files": [
+        {
+          "source": "contracts/auth-flow-v1/screen.schema.json",
+          "local": "Resources/AuthFlowFixtures/auth-flow-screen.schema.json",
+          "sha256": "487023101d7a56e0133ebe72acac6ae0b0d032e50da1039ee9b9041154717ea9"
+        },
+        {
+          "source": "contracts/auth-flow-v1/fixtures/create-account.json",
+          "local": "Resources/AuthFlowFixtures/auth-flow-create-account.json",
+          "sha256": "8268422920e168dc147e9b39cddd803b58920d191592262d2354a660d44f1876"
+        },
+        {
+          "source": "contracts/auth-flow-v1/fixtures/invalid/confirmation-gate-bypass.json",
+          "local": "Resources/AuthFlowFixtures/auth-flow-invalid-confirmation-gate-bypass.json",
+          "sha256": "0eb359b8f574ee7fae625a2f3d7f03ac40ed93a3e99542164f3bba6fdacaae69"
+        }
+      ]
+    },
+    {
+      "id": "auth-flow-v2",
+      "capability": "auth-flow-v2",
+      "repository": "22annajohnson/scout-backend",
+      "commit": "9efffe673c60ae02348c60e15f3b2e49493e090d",
+      "files": [
+        {
+          "source": "contracts/auth-flow-v2/screen.schema.json",
+          "local": "Resources/AuthMessageFixtures/auth-messages-screen.schema.json",
+          "sha256": "261f407d6826ceee57fad4939b3e7c45523d05758dd049c27590a21279673933"
+        },
+        {
+          "source": "contracts/auth-flow-v2/fixtures/create-account.json",
+          "local": "Resources/AuthMessageFixtures/auth-messages-create-account.json",
+          "sha256": "299f98f292823157943c715164d67b7cdd658575abfb22d783b2bfc6d0beb81f"
         }
       ]
     }

@@ -20,6 +20,11 @@ struct AppDependencies {
 extension AppDependencies {
     @MainActor func makeScreenHost() -> ScreenHost {
         #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--signup-fixture") || ProcessInfo.processInfo.arguments.contains("--signup-mock-fixture") {
+            let mock = ProcessInfo.processInfo.arguments.contains("--signup-mock-fixture")
+            return ScreenHost(model: ScreenHostModel(provider: FixtureScreenProvider(resourceName: mock ? "auth-messages-create-account" : "auth-flow-create-account", capability: mock ? .authMessages : .authFlow)),
+                              authentication: AuthenticationModel(service: UnconfiguredAuthentication()), legal: mock ? .development : .unapproved)
+        }
         if ProcessInfo.processInfo.arguments.contains("--presentation-fixture") {
             return ScreenHost(model: ScreenHostModel(provider: FixtureScreenProvider(resourceName: "presentation-alternate", capability: .styledComposition)),
                               authentication: AuthenticationModel(service: UnconfiguredAuthentication()))
@@ -41,13 +46,13 @@ extension AppDependencies {
         backendURL = URL(string: "https://unconfigured.invalid")!
         #endif
         do {
-            let screenProvider = try BFFScreenProvider(baseURL: backendURL, capability: .styledComposition)
+            let screenProvider = try BFFScreenProvider(baseURL: backendURL, capability: .authMessages)
             let service = try SupabaseSessionAuthenticator(
                 projectURL: URL(string: "https://lrcpifrphqymisfdltue.supabase.co")!,
                 publishableKey: "sb_publishable_JvxJ6b5ZUWTqmr5Bo3Zaqw_uJNC7jd7",
                 backendURL: backendURL)
             return ScreenHost(model: ScreenHostModel(provider: screenProvider),
-                              authentication: AuthenticationModel(service: service))
+                              authentication: AuthenticationModel(service: service), legal: .development)
         } catch {
             return ScreenHost(model: ScreenHostModel(provider: UnconfiguredScreenProvider()),
                               authentication: AuthenticationModel(service: UnconfiguredAuthentication()))

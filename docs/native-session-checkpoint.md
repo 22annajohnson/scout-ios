@@ -15,7 +15,7 @@ Foundation [PR #9](https://github.com/22annajohnson/scout-ios/pull/9); this inte
 
 The composition root selects the user-supplied Scout development Supabase project and publishable key.
 No private/service-role key is used. Debug builds (simulator and device) default to `https://scout-backend-7trc.onrender.com`;
-`SCOUT_BFF_URL` can select another reviewed development endpoint. Release hosting is not configured. The hosted development deployment currently supports authentication only; PostgreSQL connectivity is not verified. Hosted sign-in requires a fresh manual result, separate from earlier local BFF evidence.
+`SCOUT_BFF_URL` can select another reviewed development endpoint. Release hosting is not configured. The hosted development deployment currently supports authentication only; PostgreSQL connectivity is not verified. Hosted login, reopening/restoration and sign-out were accepted by the user on 2026-12-08 (native `8b37fd8`), separately from earlier local BFF evidence.
 Callback is exactly `scout://auth/callback`; user confirmed it is already allowed by Supabase.
 The native parser accepts only that route with one PKCE code. Actual email callback delivery remains unverified.
 
@@ -41,16 +41,28 @@ The durable service runs from `/Users/anna/scout-backend`. No database work was 
 
 ## User refinements
 
-Login uses a fixed, non-scrollable shell and omits both email and password helper captions.
+Fitting login uses a fixed, non-scrollable shell and omits both email and password helper captions. Following the December 8 signup layout feedback, compact or keyboard-constrained screens scroll the complete composition, including actions, rather than clipping the form above a pinned footer. The explicit footer remains after body content; contract bytes and action ordering are unchanged. Older backend README descriptions of an always-pinned/non-scrollable shell will be reconciled in the next backend change.
 The revised composition contract supplies empty helper captions; native renders its supplied parameters.
 Legacy fixtures remain unchanged for compatibility.
-Manual UI sign-in success has not yet been reported by the user.
+Hosted manual login acceptance is recorded above.
 
 ## Remaining scope
 
-Signup/confirmation/resend, recovery/update, full callback outcomes, refresh failure UX, onboarding
+Signup/confirmation/resend uses the user-authorized development mock-policy exception below and awaits real email verification. Recovery/update, full callback outcomes, refresh failure UX, onboarding
 routing/persistence, optional location/photo, comprehensive accessibility and small-screen keyboard
 coverage remain follow-ups. The successful session diagnostic does not claim a completed onboarding flow.
-Terms/Privacy URLs and photo/location policy are still unavailable. Minimum age is 18 per user decision.
+Terms/Privacy URLs are configured below but their placeholder content is unapproved. Photo/location policy remains unresolved. Minimum age is 18 per user decision.
 Use the [shared checklist](https://github.com/22annajohnson/scout-planning/blob/codex/damon-auth-onboarding-plan/implementation/auth-onboarding-checklist.md)
 for ownership and dependency state.
+
+Account creation (pending acceptance): `auth-flow-v1` adds signup and confirmation presentation;
+credentials, pending email, resend and PKCE exchange remain native. `LegalConfiguration.development`
+links to `https://scoutsports.app/terms/` and `/privacy/` and keeps `policiesApproved: false`.
+On 2026-12-08 the user authorized mock policies for development signup: Debug explicitly enables
+`usesMockPolicies` and displays a notice. Release ignores that exception and remains disabled.
+URL reachability is not approval; do not mark the policies approved without explicit confirmation.
+Backend #5 must be deployed before using this capability against Render. No PostgreSQL change is needed.
+For an isolated BFF on port 8081, the optional UI navigation test uses a local
+`/private/tmp/scout-live-screen-check` marker; remove it after the run. It submits no credentials.
+
+Review follow-up: authentication uses one mutually exclusive state enum. Auth-flow-v2 carries a closed 15-key message catalog; native outcomes select keys and never infer success from copy. The host reads messages only from the current validated document, with three bounded offline fallback strings when unavailable. Backend PR #19 must be deployed before this native revision selects auth-flow-v2; older capabilities remain supported.

@@ -4,50 +4,147 @@ import ScoutDomain
 
 @MainActor @Observable
 public final class AuthenticationModel {
-    public private(set) var verifiedUserID: UUID?
-    public private(set) var isBusy = false
-    public private(set) var message: String?
+    private enum State {
+        case signedOut
+        case confirmationPending(email: String)
+        case verified(UUID)
+        case authenticating(pendingEmail: String?)
+        case resending(email: String)
+        case signingOut
+    }
+    private var state: State = .signedOut
+    public var verifiedUserID: UUID? {
+        if case .verified(let id) = state { return id }
+        return nil
+    }
+    public var isBusy: Bool {
+        switch state {
+        case .authenticating, .resending, .signingOut: true
+        case .signedOut, .confirmationPending, .verified: false
+        }
+    }
+    private var pendingEmail: String? {
+        switch state {
+        case .confirmationPending(let email), .resending(let email): email
+        case .authenticating(let email): email
+        default: nil
+        }
+    }
+    public var confirmationPending: Bool { pendingEmail != nil }
+    public private(set) var message: AuthMessageKey?
     private let service: any SessionAuthenticating
     private var generation = UUID()
+    private var queuedCallback: URL?
     public init(service: any SessionAuthenticating) { self.service = service }
 
     public func signIn(form: NativeFormState) async {
         guard !isBusy else { return }
         let email = form.email.trimmingCharacters(in: .whitespacesAndNewlines)
         guard email.contains("@"), !form.password.isEmpty else {
-            message = "Enter your email address and password."; return
+            message = .missingCredentials; return
         }
-        await perform { try await self.service.signIn(email: email, password: form.password) }
+        state = .signedOut
+        await perform {
+            do { return try await self.service.signIn(email: email, password: form.password) }
+            catch AuthenticationFailure.confirmationRequired { self.state = .authenticating(pendingEmail: email); throw AuthenticationFailure.confirmationRequired }
+        }
         form.clearPasswords()
     }
+    public func signUp(form: NativeFormState, legalConfigured: Bool) async {
+        guard !isBusy else { return }
+        guard legalConfigured else { message = .legalUnavailable; return }
+        let email = form.email.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard email.contains("@"), !form.password.isEmpty else {
+            message = .missingCredentials; return
+        }
+        guard form.password == form.passwordConfirmation else {
+            message = .passwordMismatch; return
+        }
+        guard let creator = service as? any AccountCreating else {
+            message = .signupUnavailable; return
+        }
+        let password = form.password
+        form.clearPasswords()
+        state = .signedOut
+        await perform {
+            let outcome = try await creator.signUp(email: email, password: password)
+            try Task.checkCancellation()
+            switch outcome {
+            case .confirmationPending: self.state = .authenticating(pendingEmail: email); return nil
+            case .verified(let id): return id
+            }
+        }
+    }
+
+    public func resendConfirmation() async {
+        guard !isBusy, let email = pendingEmail, let creator = service as? any AccountCreating else { return }
+        state = .resending(email: email); message = nil
+        defer { finishOperation() }
+        do {
+            try await creator.resendConfirmation(email: email)
+            message = .confirmationResent
+        } catch {
+            message = .resendFailed
+        }
+    }
+
+    public func leaveConfirmation() {
+        guard case .confirmationPending = state else { return }
+        state = .signedOut
+    }
+
     public func restore() async { await perform { try await self.service.restore() } }
-    public func callback(_ url: URL) async { await perform { try await self.service.handleCallback(url) } }
+    public func callback(_ url: URL) async {
+        if case .signingOut = state { return }
+        guard AuthCallback.accepts(url) else { message = .invalidCallback; return }
+        if isBusy { queuedCallback = url; return }
+        await perform { try await self.service.handleCallback(url) }
+    }
     public func signOut() async {
         guard !isBusy else { return }
-        generation = UUID(); verifiedUserID = nil; message = nil; isBusy = true
+        generation = UUID(); queuedCallback = nil; message = nil; state = .signingOut
+        defer { queuedCallback = nil; state = .signedOut; finishOperation() }
         do { try await service.signOut() }
-        catch { message = "Sign-out could not finish. Please try again before closing Scout." }
-        isBusy = false
+        catch { message = .signOutFailed }
     }
     public func dismissMessage() { message = nil }
-    public func unavailableDestination() { message = "This account flow is not available yet." }
+    public func unavailableDestination() { message = .unavailableFlow }
+    private func finishOperation() {
+        switch state {
+        case .authenticating(let email):
+            state = email.map { .confirmationPending(email: $0) } ?? .signedOut
+        case .resending(let email): state = .confirmationPending(email: email)
+        default: break
+        }
+        if let callback = queuedCallback {
+            queuedCallback = nil
+            let request = generation
+            Task {
+                guard self.generation == request else { return }
+                await self.callback(callback)
+            }
+        }
+    }
     private func perform(_ operation: () async throws -> UUID?) async {
         guard !isBusy else { return }
         let request = UUID(); generation = request
-        isBusy = true; message = nil; verifiedUserID = nil
-        defer { if generation == request { isBusy = false } }
+        state = .authenticating(pendingEmail: pendingEmail); message = nil
+        defer { if generation == request { finishOperation() } }
         do {
             let id = try await operation()
             guard generation == request, !Task.isCancelled else { return }
-            verifiedUserID = id
+            if let id { state = .verified(id) }
         } catch {
             guard generation == request, !Task.isCancelled else { return }
             switch error as? AuthenticationFailure {
-            case .invalidCredentials: message = "We couldn’t sign you in. Check your email and password."
-            case .confirmationRequired: message = "Confirm your email before signing in."
-            case .invalidCallback: message = "This link is invalid or expired. Please sign in again."
-            case .expired: message = "Your session could not be verified. Please sign in again."
-            default: message = "We couldn’t verify your session. Check your connection and try again."
+            case .invalidCredentials: message = .invalidCredentials
+            case .confirmationRequired: message = .confirmationRequired
+            case .invalidCallback: message = .invalidCallback
+            case .weakPassword: message = .weakPassword
+            case .rateLimited: message = .rateLimited
+            case .signupUnavailable: message = .signupUnavailable
+            case .expired: message = .sessionExpired
+            default: message = .verificationFailed
             }
         }
     }
