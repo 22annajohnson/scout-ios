@@ -19,7 +19,7 @@ final class AuthenticationModelTests: XCTestCase {
         let form = NativeFormState(); form.email = "player@example.com"; form.password = "test-password"
         await model.signIn(form: form)
         XCTAssertNil(model.verifiedUserID)
-        XCTAssertNotNil(model.message)
+        XCTAssertEqual(model.message, .verificationFailed)
         XCTAssertFalse(model.isBusy)
         XCTAssertEqual(form.password, "")
     }
@@ -34,6 +34,7 @@ final class AuthenticationModelTests: XCTestCase {
         XCTAssertEqual(form.password, "")
         XCTAssertEqual(form.passwordConfirmation, "")
         await model.resendConfirmation()
+        XCTAssertEqual(model.message, .confirmationResent)
         let resends = await service.resends
         XCTAssertEqual(resends, 1)
         XCTAssertNil(model.verifiedUserID)
@@ -49,8 +50,10 @@ final class AuthenticationModelTests: XCTestCase {
         let form = NativeFormState()
         form.email = "player@example.com"; form.password = "test-password"; form.passwordConfirmation = form.password
         await model.signUp(form: form, legalConfigured: false)
+        XCTAssertEqual(model.message, .legalUnavailable)
         form.passwordConfirmation = "different"
         await model.signUp(form: form, legalConfigured: true)
+        XCTAssertEqual(model.message, .passwordMismatch)
         let attempts = await service.signups
         XCTAssertEqual(attempts, 0)
         XCTAssertFalse(model.confirmationPending)
@@ -66,7 +69,7 @@ final class AuthenticationModelTests: XCTestCase {
         XCTAssertTrue(model.confirmationPending)
         XCTAssertFalse(model.isBusy)
         XCTAssertNil(model.verifiedUserID)
-        XCTAssertNotNil(model.message)
+        XCTAssertEqual(model.message, .invalidCallback)
         model.leaveConfirmation()
         XCTAssertFalse(model.confirmationPending)
     }

@@ -80,3 +80,5 @@ Authoritative backend suite: `ab3bc1d97aedb165c66923229f22ee413212ffa8`,
 [backend cleanup PR #11](https://github.com/22annajohnson/scout-backend/pull/11).
 Backend clean verify: 84 passed, one PostgreSQL integration check skipped locally.
 The 40-case state matrix and 24 mutation cases replace snapshot growth.
+
+Auth-flow-v2 adds two mirrors: `AuthMessageFixtures/auth-messages-screen.schema.json` and `auth-messages-create-account.json`. The schema and single signup example protect the closed, typed message catalog. AuthFlowContractTests covers compatibility, bounded Unicode values and native authority with mutations; LaunchTests verifies server-provided password-mismatch copy. Existing supported versions remain.

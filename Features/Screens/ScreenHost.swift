@@ -13,6 +13,10 @@ public struct ScreenHost: View {
         self._model = State(initialValue: model)
         self._authentication = State(initialValue: authentication)
     }
+    private var authMessages: [AuthMessageKey: String] {
+        if case .loaded(let document) = model.state { return document.authMessages }
+        return [:]
+    }
     private var rendersVerifiedComposition: Bool {
         if case let .loaded(document) = model.state { return document.requiresVerifiedSession }
         return false
@@ -74,6 +78,6 @@ public struct ScreenHost: View {
         .onDisappear { model.reset(); form.clear() }
         .alert("Scout", isPresented: Binding(get: { authentication.message != nil }, set: { if !$0 { authentication.dismissMessage() } })) {
             Button("OK") { authentication.dismissMessage() }
-        } message: { Text(authentication.message ?? "") }
+        } message: { Text(authentication.message.map { authMessages[$0] ?? $0.offlineFallback } ?? "") }
     }
 }

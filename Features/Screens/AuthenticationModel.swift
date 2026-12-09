@@ -31,7 +31,7 @@ public final class AuthenticationModel {
         }
     }
     public var confirmationPending: Bool { pendingEmail != nil }
-    public private(set) var message: String?
+    public private(set) var message: AuthMessageKey?
     private let service: any SessionAuthenticating
     private var generation = UUID()
     private var queuedCallback: URL?
@@ -41,7 +41,7 @@ public final class AuthenticationModel {
         guard !isBusy else { return }
         let email = form.email.trimmingCharacters(in: .whitespacesAndNewlines)
         guard email.contains("@"), !form.password.isEmpty else {
-            message = "Enter your email address and password."; return
+            message = .missingCredentials; return
         }
         state = .signedOut
         await perform {
@@ -52,16 +52,16 @@ public final class AuthenticationModel {
     }
     public func signUp(form: NativeFormState, legalConfigured: Bool) async {
         guard !isBusy else { return }
-        guard legalConfigured else { message = "Account creation is waiting for Scout’s legal information."; return }
+        guard legalConfigured else { message = .legalUnavailable; return }
         let email = form.email.trimmingCharacters(in: .whitespacesAndNewlines)
         guard email.contains("@"), !form.password.isEmpty else {
-            message = "Enter your email address and password."; return
+            message = .missingCredentials; return
         }
         guard form.password == form.passwordConfirmation else {
-            message = "Your passwords don’t match."; return
+            message = .passwordMismatch; return
         }
         guard let creator = service as? any AccountCreating else {
-            message = "Account creation is not available yet."; return
+            message = .signupUnavailable; return
         }
         let password = form.password
         form.clearPasswords()
@@ -82,9 +82,9 @@ public final class AuthenticationModel {
         defer { finishOperation() }
         do {
             try await creator.resendConfirmation(email: email)
-            message = "If confirmation is available, check your inbox for a new link."
+            message = .confirmationResent
         } catch {
-            message = "We couldn’t request another email. Wait a moment and try again."
+            message = .resendFailed
         }
     }
 
@@ -96,7 +96,7 @@ public final class AuthenticationModel {
     public func restore() async { await perform { try await self.service.restore() } }
     public func callback(_ url: URL) async {
         if case .signingOut = state { return }
-        guard AuthCallback.accepts(url) else { message = "This link is invalid or expired. Please request another link."; return }
+        guard AuthCallback.accepts(url) else { message = .invalidCallback; return }
         if isBusy { queuedCallback = url; return }
         await perform { try await self.service.handleCallback(url) }
     }
@@ -105,10 +105,10 @@ public final class AuthenticationModel {
         generation = UUID(); queuedCallback = nil; message = nil; state = .signingOut
         defer { queuedCallback = nil; state = .signedOut; finishOperation() }
         do { try await service.signOut() }
-        catch { message = "Sign-out could not finish. Please try again before closing Scout." }
+        catch { message = .signOutFailed }
     }
     public func dismissMessage() { message = nil }
-    public func unavailableDestination() { message = "This account flow is not available yet." }
+    public func unavailableDestination() { message = .unavailableFlow }
     private func finishOperation() {
         switch state {
         case .authenticating(let email):
@@ -137,14 +137,14 @@ public final class AuthenticationModel {
         } catch {
             guard generation == request, !Task.isCancelled else { return }
             switch error as? AuthenticationFailure {
-            case .invalidCredentials: message = "We couldn’t sign you in. Check your email and password."
-            case .confirmationRequired: message = "Confirm your email before signing in."
-            case .invalidCallback: message = "This link is invalid or expired. Please sign in again."
-            case .weakPassword: message = "Choose a stronger, unique password and try again."
-            case .rateLimited: message = "Too many requests. Please wait before trying again."
-            case .signupUnavailable: message = "Account creation is unavailable. Please try again later."
-            case .expired: message = "Your session could not be verified. Please sign in again."
-            default: message = "We couldn’t verify your session. Check your connection and try again."
+            case .invalidCredentials: message = .invalidCredentials
+            case .confirmationRequired: message = .confirmationRequired
+            case .invalidCallback: message = .invalidCallback
+            case .weakPassword: message = .weakPassword
+            case .rateLimited: message = .rateLimited
+            case .signupUnavailable: message = .signupUnavailable
+            case .expired: message = .sessionExpired
+            default: message = .verificationFailed
             }
         }
     }

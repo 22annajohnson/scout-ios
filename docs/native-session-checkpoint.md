@@ -64,3 +64,5 @@ URL reachability is not approval; do not mark the policies approved without expl
 Backend #5 must be deployed before using this capability against Render. No PostgreSQL change is needed.
 For an isolated BFF on port 8081, the optional UI navigation test uses a local
 `/private/tmp/scout-live-screen-check` marker; remove it after the run. It submits no credentials.
+
+Review follow-up: authentication uses one mutually exclusive state enum. Auth-flow-v2 carries a closed 15-key message catalog; native outcomes select keys and never infer success from copy. The host reads messages only from the current validated document, with three bounded offline fallback strings when unavailable. Backend PR #19 must be deployed before this native revision selects auth-flow-v2; older capabilities remain supported.

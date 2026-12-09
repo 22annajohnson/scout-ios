@@ -125,6 +125,24 @@
           "sha256": "0eb359b8f574ee7fae625a2f3d7f03ac40ed93a3e99542164f3bba6fdacaae69"
         }
       ]
+    },
+    {
+      "id": "auth-flow-v2",
+      "capability": "auth-flow-v2",
+      "repository": "22annajohnson/scout-backend",
+      "commit": "9efffe673c60ae02348c60e15f3b2e49493e090d",
+      "files": [
+        {
+          "source": "contracts/auth-flow-v2/screen.schema.json",
+          "local": "Resources/AuthMessageFixtures/auth-messages-screen.schema.json",
+          "sha256": "261f407d6826ceee57fad4939b3e7c45523d05758dd049c27590a21279673933"
+        },
+        {
+          "source": "contracts/auth-flow-v2/fixtures/create-account.json",
+          "local": "Resources/AuthMessageFixtures/auth-messages-create-account.json",
+          "sha256": "299f98f292823157943c715164d67b7cdd658575abfb22d783b2bfc6d0beb81f"
+        }
+      ]
     }
   ]
 }

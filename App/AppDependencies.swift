@@ -21,8 +21,9 @@ extension AppDependencies {
     @MainActor func makeScreenHost() -> ScreenHost {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("--signup-fixture") || ProcessInfo.processInfo.arguments.contains("--signup-mock-fixture") {
-            return ScreenHost(model: ScreenHostModel(provider: FixtureScreenProvider(resourceName: "auth-flow-create-account", capability: .authFlow)),
-                              authentication: AuthenticationModel(service: UnconfiguredAuthentication()), legal: ProcessInfo.processInfo.arguments.contains("--signup-mock-fixture") ? .development : .unapproved)
+            let mock = ProcessInfo.processInfo.arguments.contains("--signup-mock-fixture")
+            return ScreenHost(model: ScreenHostModel(provider: FixtureScreenProvider(resourceName: mock ? "auth-messages-create-account" : "auth-flow-create-account", capability: mock ? .authMessages : .authFlow)),
+                              authentication: AuthenticationModel(service: UnconfiguredAuthentication()), legal: mock ? .development : .unapproved)
         }
         if ProcessInfo.processInfo.arguments.contains("--presentation-fixture") {
             return ScreenHost(model: ScreenHostModel(provider: FixtureScreenProvider(resourceName: "presentation-alternate", capability: .styledComposition)),
@@ -45,7 +46,7 @@ extension AppDependencies {
         backendURL = URL(string: "https://unconfigured.invalid")!
         #endif
         do {
-            let screenProvider = try BFFScreenProvider(baseURL: backendURL, capability: .authFlow)
+            let screenProvider = try BFFScreenProvider(baseURL: backendURL, capability: .authMessages)
             let service = try SupabaseSessionAuthenticator(
                 projectURL: URL(string: "https://lrcpifrphqymisfdltue.supabase.co")!,
                 publishableKey: "sb_publishable_JvxJ6b5ZUWTqmr5Bo3Zaqw_uJNC7jd7",
