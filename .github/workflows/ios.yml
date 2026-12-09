@@ -46,6 +46,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Restore pinned contract cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .cache/contracts
+          key: scout-contracts-${{ hashFiles('Configuration/contract-source.json') }}
+      - name: Fetch exact pinned contract artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: make contracts-fetch
       - name: Show toolchain
         run: xcodebuild -version
       - name: Resolve dependencies

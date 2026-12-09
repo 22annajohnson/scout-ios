@@ -1,86 +1,39 @@
-# Contract compatibility suite and deletion inventory
+# Mobile contract consumers
 
-Owner: Stephan, agreed with Damon. No production decoder/composer behavior or capability is
-retired by this cleanup. The original three screen capabilities retain consumers: legacy decoder/
-provider defaults and debug login, composition debug/UI layout, styled debug/UI
-presentation. Session-v1 remains the verified bearer response contract.
+The backend artifact owns file mappings and fingerprints. iOS pins only its immutable revision
+and archive hash in `Configuration/contract-source.json`. The archive contains 29 assets:
+10 generated schemas and 19 examples. Only the 18 consumed screen examples are materialized
+into ignored `Resources/ContractCache` for Debug. No development JSON ships in Release.
 
-Before: 44 mirrors = four schemas + 40 fixtures. After: 14 mirrors = four schemas + 10 fixtures
-(five positive including session, five shared negative). All 30 deletions below remove redundant
-snapshots, not validation boundaries. Retained bytes and SHA-256 fingerprints are unchanged.
-Local mutations are Swift code, never pretend backend originals or manifest entries.
-
-Backend Java tests own account, entitlement and onboarding combinations. Native mutations
-validate their baseline first, target explicit nodes, and assert unsupported versus invalidResponse
-where practical. Shared negatives independently anchor type/security/footer/token agreement.
-Every new fixture needs a distinct documented behavior; there is no arbitrary fixture-count target.
-
-Account creation adds three mirrors (17 total): one auth-flow schema, one representative signup
-composition and one independently authored confirmation-gate negative. `AuthFlowContractTests`
-uses mutations for the remaining cases. Existing 14 mirrors and their pins are unchanged.
-
-## Retained mirrors
-
-| Local file | Contract | Consumer / distinct behavior |
+| Capability | Generated fixture filenames | Distinct consumers/behavior |
 | --- | --- | --- |
-| `Resources/ContractFixtures/auth-login.json` | `auth-v1` | Legacy UI/debug login |
-| `Resources/ContractFixtures/invalid/credential-value.json` | `auth-v1` | Shared security/type boundary; exact ScreenFailure assertion |
-| `Resources/ContractFixtures/invalid/unknown-component.json` | `auth-v1` | Shared security/type boundary; exact ScreenFailure assertion |
-| `Resources/ContractFixtures/invalid/unsafe-navigation.json` | `auth-v1` | Shared security/type boundary; exact ScreenFailure assertion |
-| `Resources/ContractFixtures/screen.schema.json` | `auth-v1` | Canonical schema reference; offline provenance check |
-| `Resources/ContractFixtures/session.json` | `session-v1` | Canonical response example for active BFFSessionVerifier; provenance check |
-| `Resources/ContractFixtures/session.schema.json` | `session-v1` | Canonical schema reference; offline provenance check |
-| `Resources/CompositionFixtures/composition-alternate-layout.json` | `auth-composition-v1` | Nested/reordered UI/debug example and v2 omitted-style defaults |
-| `Resources/CompositionFixtures/composition-invalid-nested-footer.json` | `auth-composition-v1` | Shared nested-footer rejection |
-| `Resources/CompositionFixtures/composition-screen.schema.json` | `auth-composition-v1` | Canonical schema reference; offline provenance check |
-| `Resources/PresentationFixtures/presentation-alternate.json` | `auth-composition-v2` | Fixture-only overrides/progress demonstration; debug and UI rendering |
-| `Resources/PresentationFixtures/presentation-default.json` | `auth-composition-v2` | Exact served default serialization and explicit root footer |
-| `Resources/PresentationFixtures/presentation-invalid-unknown-token.json` | `auth-composition-v2` | Shared unknown-token rejection |
-| `Resources/PresentationFixtures/presentation-screen.schema.json` | `auth-composition-v2` | Canonical schema reference; offline provenance check |
-| `Resources/AuthFlowFixtures/auth-flow-screen.schema.json` | `auth-flow-v1` | Signup/confirmation schema; offline provenance |
-| `Resources/AuthFlowFixtures/auth-flow-create-account.json` | `auth-flow-v1` | Native signup decode and legal-gated UI preview |
-| `Resources/AuthFlowFixtures/auth-flow-invalid-confirmation-gate-bypass.json` | `auth-flow-v1` | Independent public-resend rejection and native-state gate tests |
+| auth-v1 | auth-login; credential-value; unknown-component; unsafe-navigation | ScreenContractTests canonical login and shared credential/component/navigation rejection; default Debug preview and launch smoke |
+| auth-composition-v1 | composition-alternate-layout; composition-invalid-nested-footer | ScreenContractTests dynamic nesting/order/omission and footer boundary; composition preview; PresentationContractTests omitted styling compatibility |
+| auth-composition-v2 | presentation-default; presentation-alternate; presentation-invalid-unknown-token | PresentationContractTests serialization, styles/progress and unsupported token; presentation preview/UI test |
+| auth-flow-v1 | auth-flow-create-account; auth-flow-invalid-confirmation-gate-bypass | AuthFlowContractTests signup and native-state gate boundary; unapproved-legal Debug preview/UI test |
+| auth-flow-v2 | auth-messages-create-account | AuthFlowContractTests closed copy catalog; mock-policy/signup-copy UI previews |
+| auth-recovery-v1 | recovery-new-password; recovery-invalid-public-password-update | RecoveryContractTests and RecoveryAdapterTests native recovery gate; recovery preview/UI test |
+| onboarding-v1 | onboarding-basics; onboarding-sport-choice; onboarding-saved-photo | OnboardingContractTests and OnboardingModelTests form/choice/private-photo resume; offline previews and UI tests |
+| onboarding-v2 | onboarding-v2-basics | OnboardingContractTests catalog/header compatibility; backend-driven header UI preview |
 
-## Deleted mirrors and replacement coverage
+All filenames above end in `.json`. Invalid combinations beyond the small shared boundary suite
+are parameterized mutations in Swift, not additional committed snapshots. Native Swift decoding,
+action handling and component rendering are unchanged by artifact adoption.
 
-| Deleted file | Retained coverage |
-| --- | --- |
-| `Resources/ContractFixtures/invalid/duplicate-id.json` | testLegacyInvalidMutations: duplicate-id |
-| `Resources/ContractFixtures/invalid/unknown-action.json` | testLegacyInvalidMutations: unknown-action |
-| `Resources/CompositionFixtures/composition-anonymous.json` | Backend Java composer state matrix; native testConditionalOmissionAndIndependentNativeGate and retained optional-control omission UI case |
-| `Resources/CompositionFixtures/composition-invalid-credential-value.json` | testCompositionInvalidMutations: credential-value |
-| `Resources/CompositionFixtures/composition-invalid-duplicate-field.json` | testCompositionInvalidMutations: duplicate-field |
-| `Resources/CompositionFixtures/composition-invalid-duplicate-footer.json` | testCompositionInvalidMutations: duplicate-footer |
-| `Resources/CompositionFixtures/composition-invalid-duplicate-form.json` | testCompositionInvalidMutations: duplicate-form |
-| `Resources/CompositionFixtures/composition-invalid-duplicate-id.json` | testCompositionInvalidMutations: duplicate-id |
-| `Resources/CompositionFixtures/composition-invalid-missing-form.json` | testCompositionInvalidMutations: missing-form |
-| `Resources/CompositionFixtures/composition-invalid-nested-navigation.json` | testCompositionInvalidMutations: nested-navigation |
-| `Resources/CompositionFixtures/composition-invalid-too-deep.json` | testCompositionInvalidMutations: too-deep |
-| `Resources/CompositionFixtures/composition-invalid-unknown-component.json` | testCompositionInvalidMutations: unknown-component |
-| `Resources/CompositionFixtures/composition-invalid-unsafe-navigation.json` | testCompositionInvalidMutations: unsafe-navigation |
-| `Resources/CompositionFixtures/composition-onboarding-complete.json` | Backend Java composer state matrix; native testConditionalOmissionAndIndependentNativeGate and retained optional-control omission UI case |
-| `Resources/CompositionFixtures/composition-resume-not-entitled.json` | Backend Java composer state matrix; native testConditionalOmissionAndIndependentNativeGate and retained optional-control omission UI case |
-| `Resources/CompositionFixtures/composition-resume-onboarding.json` | Backend Java composer state matrix; native testConditionalOmissionAndIndependentNativeGate and retained optional-control omission UI case |
-| `Resources/CompositionFixtures/composition-signup-unavailable.json` | Backend Java composer state matrix; native testConditionalOmissionAndIndependentNativeGate and retained optional-control omission UI case |
-| `Resources/PresentationFixtures/presentation-invalid-excess-padding.json` | testPresentationInvalidMutations: excess-padding |
-| `Resources/PresentationFixtures/presentation-invalid-excess-spacing.json` | testPresentationInvalidMutations: excess-spacing |
-| `Resources/PresentationFixtures/presentation-invalid-fractional-spacing.json` | testPresentationInvalidMutations: fractional-spacing |
-| `Resources/PresentationFixtures/presentation-invalid-gradient-without-start.json` | testPresentationInvalidMutations: gradient-without-start |
-| `Resources/PresentationFixtures/presentation-invalid-negative-padding.json` | testPresentationInvalidMutations: negative-padding |
-| `Resources/PresentationFixtures/presentation-invalid-progress-in-form.json` | testPresentationInvalidMutations: progress-in-form |
-| `Resources/PresentationFixtures/presentation-invalid-progress-missing-label.json` | testPresentationInvalidMutations: progress-missing-label |
-| `Resources/PresentationFixtures/presentation-invalid-progress-range.json` | testPresentationInvalidMutations: progress-range |
-| `Resources/PresentationFixtures/presentation-invalid-progress-zero-total.json` | testPresentationInvalidMutations: progress-zero-total |
-| `Resources/PresentationFixtures/presentation-invalid-raw-color.json` | testPresentationInvalidMutations: raw-color |
-| `Resources/PresentationFixtures/presentation-invalid-unknown-property.json` | testPresentationInvalidMutations: unknown-property |
-| `Resources/PresentationFixtures/presentation-invalid-wrong-component-field.json` | testPresentationInvalidMutations: wrong-component-field |
-| `Resources/PresentationFixtures/presentation-omitted-presentation.json` | testOmittedPresentationUsesNativeDefaults reuses shared composition alternate under v2 |
+## Removed native copies
 
-Authoritative backend suite: `ab3bc1d97aedb165c66923229f22ee413212ffa8`,
-[backend cleanup PR #11](https://github.com/22annajohnson/scout-backend/pull/11).
-Backend clean verify: 84 passed, one PostgreSQL integration check skipped locally.
-The 40-case state matrix and 24 mutation cases replace snapshot growth.
+All 29 manually committed mirrors were removed after comparing them byte-for-byte with the
+backend export. The 18 fixture contents above still arrive unchanged from that export.
+Swift never loaded any of the 10 schema files; schema validation/generation remains backend-owned.
+The session example was referenced only by provenance/packaging checks, not by a native test or
+preview. It stays in the backend artifact but is no longer bundled; native session verification
+and its actual SDK/transport tests remain.
 
-Auth-flow-v2 adds two mirrors: `AuthMessageFixtures/auth-messages-screen.schema.json` and `auth-messages-create-account.json`. The schema and single signup example protect the closed, typed message catalog. AuthFlowContractTests covers compatibility, bounded Unicode values and native authority with mutations; LaunchTests verifies server-provided missing-credentials copy. Existing supported versions remain.
+## Version decision
 
-Auth-recovery-v1 adds three pinned mirrors under `RecoveryFixtures`: its schema, a new-password rendering example, and an independently authored public-update rejection. `RecoveryContractTests` covers gate/form/catalog compatibility with mutations; `LaunchTests` uses the positive example with an offline Debug-only recovery service that cannot change passwords. All older contracts remain supported.
+The current native branch uses auth-recovery-v1 and onboarding-v2. Older capabilities have explicit
+compatibility and preview consumers above, and Damon confirmed deployed/backend compatibility
+is still retained. Only native PR20 is active; older local branches are historical/backups.
+No runtime capability is retired in this maintenance change. No experimental auth-v2 consumer
+exists in the current native or backend implementation. Removing supported decoding later requires
+an explicit consumer/rollout decision, not deleting tests to manufacture an unused version.

@@ -28,6 +28,22 @@ public actor SupabaseSessionAuthenticator: AccountCreating, PasswordRecovering {
         self.auth = auth; self.recovery = recovery; self.verifyToken = verifyToken
     }
 
+    public nonisolated func onboardingProvider(baseURL: URL) throws -> BFFOnboardingProvider {
+        try BFFOnboardingProvider(baseURL: baseURL) { [self] userID in
+            try await onboardingToken(userID: userID)
+        }
+    }
+
+    func onboardingToken(userID: UUID) async throws -> String {
+        // A recovery-only session must never become an authenticated onboarding session.
+        if let intent = try recovery.read(), intent.phase != .cancelled { throw ScreenFailure.unauthorized }
+        do {
+            let session = try await auth.session
+            guard session.user.id == userID, session.user.emailConfirmedAt != nil, !session.user.isAnonymous else { throw ScreenFailure.unauthorized }
+            return session.accessToken
+        } catch AuthError.sessionMissing { throw ScreenFailure.unauthorized }
+    }
+
     public func signIn(email: String, password: String) async throws -> UUID {
         do {
             if try recovery.read() != nil { try await cancelRecovery() }

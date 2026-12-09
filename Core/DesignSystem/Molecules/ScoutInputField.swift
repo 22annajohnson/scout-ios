@@ -2,6 +2,8 @@ import SwiftUI
 
 /// Native binding stays in the feature; the design system never serializes form state.
 public struct ScoutInputField: View {
+    public enum Input { case text, name, integer }
+    let input: Input
     let style: ScoutComponentStyle
     let label: String
     let placeholder: String
@@ -12,8 +14,8 @@ public struct ScoutInputField: View {
     @State private var revealed = false
     @FocusState private var focused: Bool
     public init(label: String, placeholder: String, helper: String, secure: Bool = false,
-                email: Bool = false, value: Binding<String>, style: ScoutComponentStyle = .init()) {
-        self.style = style; self.label = label; self.placeholder = placeholder; self.helper = helper
+                email: Bool = false, value: Binding<String>, style: ScoutComponentStyle = .init(), input: Input = .text) {
+        self.input = input; self.style = style; self.label = label; self.placeholder = placeholder; self.helper = helper
         self.secure = secure; self.email = email; self._value = value
     }
     public var body: some View {
@@ -25,14 +27,14 @@ public struct ScoutInputField: View {
                         SecureField(placeholder, text: $value, prompt: Text(placeholder).foregroundColor(style.secondaryForeground ?? ScoutTheme.secondary)).textContentType(.password)
                     } else {
                         TextField(placeholder, text: $value, prompt: Text(placeholder).foregroundColor(style.secondaryForeground ?? ScoutTheme.secondary))
-                            .keyboardType(email ? .emailAddress : .default)
-                            .textContentType(email ? .emailAddress : (secure ? .password : .name))
+                            .keyboardType(email ? .emailAddress : (input == .integer ? .numberPad : .default))
+                            .textContentType(email ? .emailAddress : (secure ? .password : (input == .integer ? nil : .name)))
                     }
                 }
                 .focused($focused)
                 .submitLabel(.done)
                 .onSubmit { focused = false }
-                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .textInputAutocapitalization(input == .name ? .words : .never).autocorrectionDisabled()
                 .tint(style.accent ?? ScoutTheme.cyan)
                 .multilineTextAlignment(style.textAlignment)
                 .accessibilityLabel(label).accessibilityIdentifier("field.\(label)")

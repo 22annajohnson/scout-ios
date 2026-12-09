@@ -7,10 +7,13 @@ public struct NativeComponentFactory: View {
     let node: ScreenNode
     @Bindable var form: NativeFormState
     let legal: LegalConfiguration?
+    let onboarding: OnboardingFormState?
+    let actionsEnabled: Bool
+    let blockedActions: [ScreenAction]
     let dispatch: (ScreenAction) -> Void
     private var style: ScoutComponentStyle { node.presentation.nativeStyle }
-    public init(node: ScreenNode, form: NativeFormState, legal: LegalConfiguration? = nil, dispatch: @escaping (ScreenAction) -> Void) {
-        self.node = node; self.form = form; self.legal = legal; self.dispatch = dispatch
+    public init(node: ScreenNode, form: NativeFormState, legal: LegalConfiguration? = nil, onboarding: OnboardingFormState? = nil, actionsEnabled: Bool = true, blockedActions: [ScreenAction] = [], dispatch: @escaping (ScreenAction) -> Void) {
+        self.actionsEnabled = actionsEnabled; self.blockedActions = blockedActions; self.onboarding = onboarding; self.node = node; self.form = form; self.legal = legal; self.dispatch = dispatch
     }
     public var body: some View {
         switch node.content {
@@ -20,6 +23,45 @@ public struct NativeComponentFactory: View {
             } actions: {
                 ForEach(node.children.filter(\.isFooter)) { child in render(child) }
             }
+        case let .onboardingNavigation(back, caption):
+            ScoutNavigationHeader(logoSize: .onboarding, caption: caption,
+                backLabel: back ? "Back" : nil, enabled: actionsEnabled, style: style) {
+                    dispatch(.submit(.back))
+                }
+        case let .navigationHeader(size, caption, backLabel, action):
+            ScoutNavigationHeader(logoSize: size == "compact" ? .onboarding : .authentication,
+                caption: caption, backLabel: backLabel, enabled: actionsEnabled, style: style) {
+                    if let action { dispatch(action) }
+                }
+        case .profileForm:
+            ScoutPanel(style: style) {
+                VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? ScoutTheme.stackGap) {
+                    ForEach(node.children) { child in render(child) }
+                }
+            }
+        case let .profileField(field, label, placeholder, helper):
+            ScoutInputField(label: label, placeholder: placeholder, helper: helper,
+                value: Binding(get: { field == .firstName ? onboarding?.firstName ?? "" : onboarding?.age ?? "" }, set: {
+                    if field == .firstName { onboarding?.firstName = $0 } else { onboarding?.age = $0 }
+                }), style: style, input: field == .firstName ? .name : .integer)
+                .disabled(onboarding == nil || !actionsEnabled)
+        case let .choice(value, title, detail, status, selected, available):
+            ScoutChoiceCard(title: title, detail: detail, status: status,
+                selected: onboarding?.sportID.map { $0 == value } ?? selected, available: available && actionsEnabled, style: style) { onboarding?.sportID = value }
+        case let .photoStarter(title, detail, available):
+            ScoutPhotoPickerCard(image: onboarding?.photoData.flatMap { UIImage(data: $0) }.map { Image(uiImage: $0) },
+                title: title, detail: detail, accessibilityText: title, style: style)
+                .contentShape(Rectangle())
+                .onTapGesture { if available && actionsEnabled { dispatch(.device(.choosePhoto)) } }
+                .accessibilityAddTraits(available ? .isButton : [])
+                .accessibilityAction { if available && actionsEnabled { dispatch(.device(.choosePhoto)) } }
+        case let .text(text, role):
+            Text(text).font(ScoutTheme.font(role == "headline" ? .headline : role == "label" ? .label : role == "body" ? .body : .caption))
+                .foregroundStyle(style.foreground ?? ScoutTheme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(style.padding ?? EdgeInsets())
+                .frame(maxWidth: .infinity, alignment: style.frameAlignment)
+                .background(style.background ?? .clear)
         case let .stack(spacing):
             VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? (spacing == .compact ? 8 : ScoutTheme.stackGap)) {
                 ForEach(node.children) { child in render(child) }
@@ -27,7 +69,8 @@ public struct NativeComponentFactory: View {
             .padding(style.padding ?? EdgeInsets())
             .frame(maxWidth: .infinity, alignment: style.frameAlignment)
             .foregroundStyle(style.foreground ?? ScoutTheme.primary)
-            .background(style.background ?? .clear)
+            .background(style.background ?? .clear, in: RoundedRectangle(cornerRadius: style.border == nil ? 0 : ScoutTheme.panelRadius))
+            .overlay(RoundedRectangle(cornerRadius: ScoutTheme.panelRadius).stroke(style.border ?? .clear, lineWidth: 1))
         case let .progress(label, accessibilityLabel, current, total):
             ScoutStepProgress(label: label, accessibilityText: accessibilityLabel, current: current, total: total, style: style)
         case let .notice(title, detail, tone):
@@ -98,13 +141,13 @@ public struct NativeComponentFactory: View {
         }
     }
     private func render(_ child: ScreenNode) -> AnyView {
-        AnyView(NativeComponentFactory(node: child, form: form, legal: legal, dispatch: dispatch).id(child.id))
+        AnyView(NativeComponentFactory(node: child, form: form, legal: legal, onboarding: onboarding, actionsEnabled: actionsEnabled, blockedActions: blockedActions, dispatch: dispatch).id(child.id))
     }
     @ViewBuilder private func button(_ descriptor: ScreenButton, primary: Bool) -> some View {
         if primary {
-            Button(descriptor.label) { dispatch(descriptor.action) }.disabled(descriptor.action == .native(.signUp) && legal?.allowsAccountCreation != true).buttonStyle(ScoutPrimaryButtonStyle(style: descriptor.presentation.nativeStyle))
+            Button(descriptor.label) { dispatch(descriptor.action) }.disabled(!actionsEnabled || blockedActions.contains(descriptor.action) || descriptor.action == .native(.signUp) && legal?.allowsAccountCreation != true).buttonStyle(ScoutPrimaryButtonStyle(style: descriptor.presentation.nativeStyle))
         } else {
-            Button(descriptor.label) { dispatch(descriptor.action) }.disabled(descriptor.action == .native(.signUp) && legal?.allowsAccountCreation != true).buttonStyle(ScoutTextButtonStyle(style: descriptor.presentation.nativeStyle))
+            Button(descriptor.label) { dispatch(descriptor.action) }.disabled(!actionsEnabled || blockedActions.contains(descriptor.action) || descriptor.action == .native(.signUp) && legal?.allowsAccountCreation != true).buttonStyle(ScoutTextButtonStyle(style: descriptor.presentation.nativeStyle))
         }
     }
 }

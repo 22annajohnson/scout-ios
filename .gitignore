@@ -49,3 +49,8 @@ Secrets.xcconfig
 /fastlane/Preview.html
 /fastlane/screenshots/
 /fastlane/test_output/
+
+# Verified backend contract artifact and generated Debug-only fixtures
+/.cache/contracts/
+/Resources/ContractCache/
+/Resources/.contract-stage-*/

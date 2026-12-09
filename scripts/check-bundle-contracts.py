@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check built artifacts, not just Xcode settings: Debug retains mirrors; Release excludes them."""
 import hashlib
-import json
+import importlib.util
 from pathlib import Path
 import sys
 
@@ -34,9 +34,11 @@ if __name__ == '__main__':
         if len(sys.argv) != 3:
             raise ValueError('usage: check-bundle-contracts.py Debug|Release PATH_TO_APP')
         root = Path(__file__).resolve().parents[1]
-        manifest = json.loads((root / 'Configuration/contract-source.json').read_text())
-        mappings = [entry for contract in manifest['contracts'] for entry in contract['files']]
+        spec = importlib.util.spec_from_file_location('artifact', root / 'scripts/contract-artifact.py')
+        artifact = importlib.util.module_from_spec(spec); spec.loader.exec_module(artifact)
+        fixtures = artifact.load(root) if sys.argv[1] == 'Debug' else {}
+        mappings = [{'local': name, 'sha256': hashlib.sha256(data).hexdigest()} for name, data in fixtures.items()]
         check(sys.argv[1], Path(sys.argv[2]), mappings)
-        print(f'{sys.argv[1]} contract resource packaging passed ({len(mappings)} mirrors)')
+        print(f'{sys.argv[1]} contract resource packaging passed ({len(mappings)} fixtures)')
     except (ValueError, OSError, KeyError) as error:
         sys.exit(f'Resource packaging failed: {error}')

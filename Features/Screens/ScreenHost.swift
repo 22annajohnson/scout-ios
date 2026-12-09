@@ -6,9 +6,15 @@ public struct ScreenHost: View {
     @State private var model: ScreenHostModel
     @State private var form = NativeFormState()
     @State private var authentication: AuthenticationModel
+    private let onboardingProvider: (any OnboardingProviding)?
+    private let location: (any OnboardingLocationProviding)?
+    private let photos: (any OnboardingPhotoPreparing)?
     private let legal: LegalConfiguration?
     @Environment(\.scenePhase) private var scenePhase
-    public init(model: ScreenHostModel, authentication: AuthenticationModel, legal: LegalConfiguration? = nil) {
+    public init(model: ScreenHostModel, authentication: AuthenticationModel, legal: LegalConfiguration? = nil,
+                onboardingProvider: (any OnboardingProviding)? = nil,
+                location: (any OnboardingLocationProviding)? = nil, photos: (any OnboardingPhotoPreparing)? = nil) {
+        self.onboardingProvider = onboardingProvider; self.location = location; self.photos = photos
         self.legal = legal
         self._model = State(initialValue: model)
         self._authentication = State(initialValue: authentication)
@@ -24,6 +30,11 @@ public struct ScreenHost: View {
     public var body: some View {
         Group {
             if let userID = authentication.verifiedUserID, !rendersVerifiedComposition {
+                if let onboardingProvider, let location, let photos {
+                    OnboardingHost(userID: userID, model: OnboardingModel(provider: onboardingProvider), location: location, photos: photos) {
+                        form.clear(); await authentication.signOut(); await model.load(.login)
+                    }.id(userID)
+                } else {
                 ContentUnavailableView {
                     Label("Session verified", systemImage: "checkmark.shield")
                 } description: {
@@ -33,16 +44,18 @@ public struct ScreenHost: View {
                     Button("Sign out") { form.clear(); Task { await authentication.signOut(); await model.load(.login) } }
                 }
                 .background(ScoutAtmosphere())
+                }
             } else {
             switch model.state {
             case .idle, .loading:
-                ProgressView("Loading Scout…").frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(ScoutAtmosphere()).foregroundStyle(ScoutTheme.primary)
+                ScoutLoadingScreen()
             case .loaded(let document) where !document.permitsRendering(sessionVerified: authentication.verifiedUserID != nil, confirmationPending: authentication.confirmationPending, recoveryState: authentication.recoveryState):
                 ContentUnavailableView("Sign in required", systemImage: "lock", description: Text("Verify your session before viewing this screen."))
             case .loaded(let document):
                 NativeComponentFactory(node: document.root, form: form, legal: legal) { action in
                     switch action {
+                    case .submit, .device: authentication.unavailableDestination()
+                    case .native(.signOut): form.clear(); Task { await authentication.signOut(); await model.load(.login) }
                     case .native(.signIn): Task { await authentication.signIn(form: form) }
                     case .native(.signUp): Task { await authentication.signUp(form: form, legalConfigured: legal?.allowsAccountCreation == true) }
                     case .native(.resendConfirmation): Task { await authentication.resendConfirmation() }
@@ -54,7 +67,7 @@ public struct ScreenHost: View {
                     }
                 }
                 .disabled(authentication.isBusy)
-                .overlay { if authentication.isBusy { ProgressView("Please wait…").padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16)) } }
+                .overlay { if authentication.isBusy { ScoutLoadingIndicator("Connecting securely").padding().background(ScoutTheme.canvas, in: Capsule()) } }
             case .failed(let error):
                 ContentUnavailableView {
                     Label(error == .unsupported ? "Update required" : "Unable to load Scout", systemImage: "exclamationmark.triangle")
