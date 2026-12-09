@@ -168,6 +168,7 @@ public actor SupabaseSessionAuthenticator: AccountCreating, PasswordRecovering {
         if let known = error as? AuthenticationFailure { return known }
         if case AuthError.sessionMissing = error { return .expired }
         if let authError = error as? AuthError {
+            if authError.errorCode == .samePassword { return .samePassword }
             if authError.errorCode == .weakPassword { return .weakPassword }
             if [.overEmailSendRateLimit, .overRequestRateLimit].contains(authError.errorCode) { return .rateLimited }
             if [.signupDisabled, .emailProviderDisabled].contains(authError.errorCode) { return .signupUnavailable }

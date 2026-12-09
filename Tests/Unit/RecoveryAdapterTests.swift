@@ -3,6 +3,7 @@ import CryptoKit
 import Foundation
 @testable import ScoutData
 import ScoutDomain
+import ScoutFeatures
 import XCTest
 
 final class RecoveryAdapterTests: XCTestCase {
@@ -71,6 +72,31 @@ final class RecoveryAdapterTests: XCTestCase {
         let calls = await transport.updateRequests
         XCTAssertEqual(calls, 0)
     }
+    @MainActor func testSamePasswordProviderErrorShowsPolicyMessageAndAllowsRetry() async throws {
+        let transport = RecoveryTransport(); let storage = MemoryRecoveryStorage()
+        let store = RecoveryIntentStore(storage: storage, key: "intent")
+        let adapter = make(transport, storage, store, verifiedID: transport.id)
+        try await adapter.requestPasswordReset(email: "player@example.com")
+        _ = try await adapter.callbackFlow(callback)
+        let model = AuthenticationModel(service: adapter)
+        await model.restore()
+        await transport.setSamePassword(true)
+        let form = NativeFormState()
+        form.password = "offline-old-password"; form.passwordConfirmation = form.password
+        await model.updatePassword(form: form)
+        XCTAssertEqual(model.message, .weakPassword)
+        let document = try ScreenDocument.decode(ContractTestSupport.fixture("recovery-new-password"), capability: .recovery)
+        XCTAssertEqual(document.authMessages[.weakPassword], "Choose a strong password that is different from your current password.")
+        XCTAssertEqual(model.recoveryState, .passwordRecovery)
+        XCTAssertNil(model.verifiedUserID)
+        XCTAssertEqual(form.password, "")
+        XCTAssertEqual(form.passwordConfirmation, "")
+        await transport.setSamePassword(false)
+        form.password = "offline-different-password"; form.passwordConfirmation = form.password
+        await model.updatePassword(form: form)
+        XCTAssertEqual(model.recoveryState, .passwordUpdated)
+        XCTAssertNil(model.message)
+    }
     private func make(_ transport: RecoveryTransport, _ storage: MemoryRecoveryStorage, _ store: RecoveryIntentStore, verifiedID: UUID) -> SupabaseSessionAuthenticator {
         let client = AuthClient(configuration: .init(url: URL(string: "https://offline.invalid/auth/v1")!, flowType: .pkce,
             redirectToURL: AuthCallback.url, storageKey: "offline.auth", localStorage: storage,
@@ -83,6 +109,8 @@ private actor RecoveryTransport {
     var challenge: String?
     var tokenRequests = 0
     var updateRequests = 0
+    var samePassword = false
+    func setSamePassword(_ value: Bool) { samePassword = value }
     var updateFailure = false
     var logoutFailure = false
     func setUpdateFailure(_ value: Bool) { updateFailure = value }
@@ -109,6 +137,10 @@ private actor RecoveryTransport {
                 "expires_at": Date().addingTimeInterval(3600).timeIntervalSince1970, "user": user]
         } else if url.lastPathComponent == "user" {
             updateRequests += 1
+            if samePassword {
+                return (Data(#"{"code":"same_password","msg":"New password should be different from the old password."}"#.utf8),
+                    HTTPURLResponse(url: url, statusCode: 422, httpVersion: nil, headerFields: ["Content-Type": "application/json", "X-Supabase-Api-Version": "2024-01-01"])!)
+            }
             if updateFailure { throw URLError(.notConnectedToInternet) }
             object = user
         } else if url.lastPathComponent == "logout", logoutFailure { throw URLError(.notConnectedToInternet) }

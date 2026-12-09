@@ -156,7 +156,7 @@ public final class AuthenticationModel {
                 state = .recoveryExpired; message = .recoveryExpired
             } else {
                 state = .passwordRecovery
-                message = (error as? AuthenticationFailure) == .weakPassword ? .weakPassword : .passwordUpdateFailed
+                message = [.weakPassword, .samePassword].contains(error as? AuthenticationFailure) ? .weakPassword : .passwordUpdateFailed
             }
         }
     }
