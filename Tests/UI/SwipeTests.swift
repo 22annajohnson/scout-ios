@@ -94,6 +94,8 @@ final class SwipeTests: XCTestCase {
         for label in ["Friendliness", "Competitiveness", "Playfulness", "Development example · not real reviews"] {
             XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", label)).firstMatch.exists)
         }
+        XCTAssertTrue(app.buttons["swipe.like"].isHittable)
+        XCTAssertTrue(app.buttons["tab.profile"].isHittable)
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "Fractional match vibe from code-derived example"
         screenshot.lifetime = .keepAlways; add(screenshot)

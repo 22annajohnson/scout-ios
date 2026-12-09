@@ -32,6 +32,7 @@ struct SwipeHost: View {
                             .offset(x: reduceMotion ? 0 : offset.width, y: reduceMotion ? 0 : offset.height * 0.08)
                             .rotationEffect(.degrees(reduceMotion ? 0 : Double(offset.width / geometry.size.width) * 8))
                             .opacity(reduceMotion && isExiting ? 0 : 1)
+                            .animation(.easeOut(duration: 0.15), value: reduceMotion && isExiting)
                     }.clipped()
                     Text(model.text(.hint)).font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary)
                     if let message = model.message {
@@ -94,7 +95,8 @@ struct SwipeHost: View {
                     if case .gallery = node.content {
                         SwipeComponentFactory(node: node, candidateID: candidate.id, model: model)
                     } else {
-                        SwipePanSurface(enabled: model.canDecide, changed: { value in
+                        SwipeComponentFactory(node: node, candidateID: candidate.id, model: model)
+                        .overlay { SwipePanSurface(enabled: model.canDecide, changed: { value in
                             offset = CGSize(width: value.width, height: value.height)
                             let reached = SwipeGesturePolicy.progress(x: value.width, width: width) >= 1
                             if reached && !crossedThreshold { UIImpactFeedbackGenerator(style: .soft).impactOccurred() }
@@ -102,9 +104,7 @@ struct SwipeHost: View {
                         }, ended: { value, velocity, cancelled in
                             guard !cancelled, let decision = SwipeGesturePolicy.decision(x: value.width, y: value.height, velocityX: velocity, width: width) else { reset(); return }
                             commit(decision)
-                        }) {
-                            SwipeComponentFactory(node: node, candidateID: candidate.id, model: model)
-                        }
+                        }).accessibilityHidden(true) }
                     }
                 }
             }.padding(style.padding ?? EdgeInsets()).foregroundStyle(style.foreground ?? ScoutTheme.primary).tint(style.accent ?? ScoutTheme.mint).background(style.background ?? ScoutTheme.canvas)

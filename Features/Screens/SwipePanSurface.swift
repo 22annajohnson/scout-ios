@@ -2,40 +2,32 @@ import ScoutDomain
 import SwiftUI
 import UIKit
 
-/// The recognizer is attached only to profile-body content, never the photo gallery.
-/// Vertical pans fail before recognition, leaving the surrounding UIScrollView in control.
-struct SwipePanSurface<Content: View>: UIViewRepresentable {
+/// Transparent gesture-only overlay. SwiftUI retains ownership of profile layout/rendering.
+/// Attached only below the gallery; vertical pans fail before recognition so the ancestor
+/// UIScrollView keeps scrolling. No nested hosting controller or independent layout tree.
+struct SwipePanSurface: UIViewRepresentable {
     var enabled: Bool
     var changed: (CGSize) -> Void
     var ended: (CGSize, CGFloat, Bool) -> Void
-    @ViewBuilder var content: () -> Content
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeUIView(context: Context) -> UIView {
-        let host = UIHostingController(rootView: content())
-        host.view.backgroundColor = .clear
-        host.sizingOptions = .intrinsicContentSize
-        context.coordinator.host = host
+        let view = UIView()
+        view.backgroundColor = .clear
+        view.isAccessibilityElement = false
         let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pan(_:)))
         pan.delegate = context.coordinator
         pan.cancelsTouchesInView = false
-        host.view.addGestureRecognizer(pan)
+        view.addGestureRecognizer(pan)
         context.coordinator.recognizer = pan
-        return host.view
+        return view
     }
     func updateUIView(_ view: UIView, context: Context) {
         context.coordinator.parent = self
-        context.coordinator.host?.rootView = content()
         context.coordinator.recognizer?.isEnabled = enabled
-        view.invalidateIntrinsicContentSize()
-    }
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIView, context: Context) -> CGSize? {
-        guard let width = proposal.width else { return nil }
-        return context.coordinator.host?.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude))
     }
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var parent: SwipePanSurface
-        var host: UIHostingController<Content>?
         weak var recognizer: UIPanGestureRecognizer?
         init(_ parent: SwipePanSurface) { self.parent = parent }
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
