@@ -6,6 +6,7 @@ import SwiftUI
 public struct OnboardingHost: View {
     @State private var model: OnboardingModel
     @State private var unusedAuthForm = NativeFormState()
+    @State private var photoProcessing = false
     @State private var pickerPresented = false
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var deviceTask: Task<Void, Never>?
@@ -23,7 +24,7 @@ public struct OnboardingHost: View {
         Group {
             if let snapshot = model.snapshot {
                 NativeComponentFactory(node: snapshot.screen.root, form: unusedAuthForm, onboarding: model.form, dispatch: dispatch)
-                    .disabled(model.isBusy || deviceTask != nil)
+                    .disabled(model.isBusy || deviceTask != nil || photoProcessing)
             } else {
                 ContentUnavailableView {
                     Label(model.isBusy ? "Loading your setup…" : "Your setup is unavailable", systemImage: "person.crop.circle")
@@ -34,11 +35,13 @@ public struct OnboardingHost: View {
                 }.background(ScoutAtmosphere())
             }
         }
-        .overlay { if model.isBusy || deviceTask != nil { ProgressView("Please wait…").padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16)) } }
+        .overlay { if model.isBusy || deviceTask != nil || photoProcessing { ProgressView("Please wait…").padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16)) } }
         .task(id: userID) { await model.load(userID: userID) }
         .photosPicker(isPresented: $pickerPresented, selection: $selectedPhoto, matching: .images, preferredItemEncoding: .compatible)
         .task(id: selectedPhoto) {
             guard let item = selectedPhoto else { return }
+            photoProcessing = true
+            defer { photoProcessing = false }
             do {
                 guard let data = try await item.loadTransferable(type: Data.self) else { throw OnboardingDeviceFailure.invalidPhoto }
                 let jpeg = try await photos.prepare(data)

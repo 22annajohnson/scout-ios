@@ -34,9 +34,9 @@ public actor SupabaseSessionAuthenticator: AccountCreating, PasswordRecovering {
         }
     }
 
-    private func onboardingToken(userID: UUID) async throws -> String {
+    func onboardingToken(userID: UUID) async throws -> String {
         // A recovery-only session must never become an authenticated onboarding session.
-        guard try recovery.read() == nil else { throw ScreenFailure.unauthorized }
+        if let intent = try recovery.read(), intent.phase != .cancelled { throw ScreenFailure.unauthorized }
         do {
             let session = try await auth.session
             guard session.user.id == userID, session.user.emailConfirmedAt != nil, !session.user.isAnonymous else { throw ScreenFailure.unauthorized }
