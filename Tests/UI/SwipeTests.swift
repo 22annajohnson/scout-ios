@@ -84,4 +84,19 @@ final class SwipeTests: XCTestCase {
         waitForExpectations(timeout: 5)
     }
 
+    @MainActor func testFractionalMatchVibePreviewUsesSuppliedLabels() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--swipe-fixture", "--swipe-traits"]
+        app.launch()
+        XCTAssertTrue(app.buttons["swipe.like"].waitForExistence(timeout: 10))
+        let card = app.scrollViews["swipe.card"]
+        card.swipeUp()
+        for label in ["Friendliness", "Competitiveness", "Playfulness", "Development example · not real reviews"] {
+            XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", label)).firstMatch.exists)
+        }
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Fractional match vibe from code-derived example"
+        screenshot.lifetime = .keepAlways; add(screenshot)
+    }
+
 }

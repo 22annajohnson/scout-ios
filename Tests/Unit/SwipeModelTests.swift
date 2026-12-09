@@ -31,7 +31,11 @@ import ScoutDomain
         let model = SwipeModel(provider: provider)
         await model.load(userID: userID)
         let send = Task { await model.decide(.pass) }
-        while await !provider.waiting { await Task.yield() }
+        for _ in 0..<1000 {
+            if await provider.waiting { break }
+            await Task.yield()
+        }
+        guard await provider.waiting else { send.cancel(); return XCTFail("Submission did not reach the paused provider") }
         XCTAssertEqual(model.phase, .submitting)
         await model.decide(.like)
         model.clear()

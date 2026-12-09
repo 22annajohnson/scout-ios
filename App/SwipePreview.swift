@@ -40,6 +40,26 @@ private actor SwipePreviewProvider: SwipeProviding {
                 }
                 gallery["parameters"] = galleryParameters; children[galleryIndex] = gallery
             }
+            if ProcessInfo.processInfo.arguments.contains("--swipe-traits"),
+               let bodyIndex = children.firstIndex(where: { $0["item"] as? String == "Stack" }) {
+                var body = children[bodyIndex]
+                var bodyChildren = body["components"] as! [[String: Any]]
+                if let vibeIndex = bodyChildren.firstIndex(where: { $0["item"] as? String == "MatchVibe" }) {
+                    var vibe = bodyChildren[vibeIndex]
+                    var values = vibe["parameters"] as! [String: Any]
+                    values["title"] = "Similar vibe"
+                    values["detail"] = "Fictional trait values for visual testing."
+                    values["traitsHeading"] = "HOW PLAYERS DESCRIBE THIS EXAMPLE"
+                    values["traits"] = [
+                        ["label": "Friendliness", "descriptor": "Warm", "value": 4.8, "accent": "mint"],
+                        ["label": "Competitiveness", "descriptor": "Balanced", "value": 3.2, "accent": "blue"],
+                        ["label": "Playfulness", "descriptor": "Playful", "value": 4.6, "accent": "violet"]
+                    ]
+                    values["basis"] = "Development example · not real reviews"
+                    vibe["parameters"] = values; bodyChildren[vibeIndex] = vibe
+                }
+                body["components"] = bodyChildren; children[bodyIndex] = body
+            }
             root["components"] = children
             screen["components"] = [root]; candidate["screen"] = screen; candidates.append(candidate)
         }
