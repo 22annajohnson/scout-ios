@@ -20,6 +20,10 @@ struct AppDependencies {
 extension AppDependencies {
     @MainActor func makeScreenHost() -> ScreenHost {
         #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--recovery-fixture") {
+            return ScreenHost(model: ScreenHostModel(provider: FixtureScreenProvider(resourceName: "recovery-new-password", capability: .recovery)),
+                              authentication: AuthenticationModel(service: RecoveryPreviewAuthentication()))
+        }
         if ProcessInfo.processInfo.arguments.contains("--signup-fixture") || ProcessInfo.processInfo.arguments.contains("--signup-mock-fixture") {
             let mock = ProcessInfo.processInfo.arguments.contains("--signup-mock-fixture")
             return ScreenHost(model: ScreenHostModel(provider: FixtureScreenProvider(resourceName: mock ? "auth-messages-create-account" : "auth-flow-create-account", capability: mock ? .authMessages : .authFlow)),
@@ -46,7 +50,7 @@ extension AppDependencies {
         backendURL = URL(string: "https://unconfigured.invalid")!
         #endif
         do {
-            let screenProvider = try BFFScreenProvider(baseURL: backendURL, capability: .authMessages)
+            let screenProvider = try BFFScreenProvider(baseURL: backendURL, capability: .recovery)
             let service = try SupabaseSessionAuthenticator(
                 projectURL: URL(string: "https://lrcpifrphqymisfdltue.supabase.co")!,
                 publishableKey: "sb_publishable_JvxJ6b5ZUWTqmr5Bo3Zaqw_uJNC7jd7",
@@ -64,6 +68,10 @@ extension AppDependencies {
 private struct FixtureScreenProvider: ScreenProviding {
     var resourceName = "auth-login"
     var capability: ScreenCapability = .legacyAuth
+    func screen(_ route: AuthScreenRoute) async throws -> ScreenDocument {
+        guard route == .login || (capability == .recovery && route == .newPassword) else { throw ScreenFailure.unsupported }
+        return try await loginScreen()
+    }
     func loginScreen() async throws -> ScreenDocument {
         guard let url = Bundle.main.url(forResource: resourceName, withExtension: "json") else {
             throw ScreenFailure.configuration
@@ -82,3 +90,18 @@ private struct UnconfiguredAuthentication: SessionAuthenticating {
     func handleCallback(_ url: URL) async throws -> UUID { throw AuthenticationFailure.invalidCallback }
     func signOut() async throws {}
 }
+
+#if DEBUG
+/// Offline rendering only; this service never exchanges credentials or changes a password.
+private struct RecoveryPreviewAuthentication: PasswordRecovering {
+    func restoreFlow() async throws -> NativeAuthSession { .passwordRecovery }
+    func callbackFlow(_ url: URL) async throws -> NativeAuthSession { throw AuthenticationFailure.invalidCallback }
+    func requestPasswordReset(email: String) async throws { throw AuthenticationFailure.unavailable }
+    func updatePassword(_ password: String) async throws { throw AuthenticationFailure.unavailable }
+    func cancelRecovery() async throws {}
+    func signIn(email: String, password: String) async throws -> UUID { throw AuthenticationFailure.unavailable }
+    func restore() async throws -> UUID? { nil }
+    func handleCallback(_ url: URL) async throws -> UUID { throw AuthenticationFailure.invalidCallback }
+    func signOut() async throws {}
+}
+#endif

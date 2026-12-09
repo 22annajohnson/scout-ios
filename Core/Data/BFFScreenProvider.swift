@@ -26,6 +26,7 @@ public struct BFFScreenProvider: ScreenProviding {
     }
     public func screen(_ route: AuthScreenRoute) async throws -> ScreenDocument {
         guard route == .login || capability.supportsAuthFlow else { throw ScreenFailure.unsupported }
+        if [.forgotPassword, .resetRequested, .newPassword, .passwordUpdated, .recoveryExpired].contains(route), capability != .recovery { throw ScreenFailure.unsupported }
         var request = URLRequest(url: baseURL.appending(path: "v1/screens/auth/\(route.rawValue)"))
         request.setValue(capability.rawValue, forHTTPHeaderField: "X-Scout-Capabilities")
         request.setValue("application/json", forHTTPHeaderField: "Accept")

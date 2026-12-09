@@ -66,3 +66,11 @@ For an isolated BFF on port 8081, the optional UI navigation test uses a local
 `/private/tmp/scout-live-screen-check` marker; remove it after the run. It submits no credentials.
 
 Review follow-up: authentication uses one mutually exclusive state enum. Auth-flow-v2 carries a closed 15-key message catalog; native outcomes select keys and never infer success from copy. The host reads messages only from the current validated document, with three bounded offline fallback strings when unavailable. Backend PR #19 must be deployed before this native revision selects auth-flow-v2; older capabilities remain supported.
+
+## Password recovery increment
+
+Signup/email verification was accepted on December 8 after backend #19 deployment. Recovery now uses `auth-recovery-v1`; deploy backend #20 before installing this revision against Render. The same `scout://auth/callback` redirect applies. No database or production deployment is included.
+
+A native reset request persists only email, expiry and phase in Keychain; Supabase owns the PKCE verifier and tokens. The pinned SDK emits signed-in for a PKCE exchange, so recovery requires a pending local reset intent, successful SDK exchange, matching confirmed account email and BFF-verified UUID. A normal session does not unlock password update. Recovery intent expires after one hour, survives interruption, and is cancelled on account changes. Successful update clears the local SDK session before showing completion; other-device revocation is not claimed. Cancelled intent is retained as a tombstone so old reset callbacks cannot fall through as ordinary sign-in.
+
+Recovery UI previews and stub tests do not prove email delivery or a real password change. Those remain manual acceptance checks after paired deployment. Onboarding remains the next milestone.

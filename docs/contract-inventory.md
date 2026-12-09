@@ -82,3 +82,5 @@ Backend clean verify: 84 passed, one PostgreSQL integration check skipped locall
 The 40-case state matrix and 24 mutation cases replace snapshot growth.
 
 Auth-flow-v2 adds two mirrors: `AuthMessageFixtures/auth-messages-screen.schema.json` and `auth-messages-create-account.json`. The schema and single signup example protect the closed, typed message catalog. AuthFlowContractTests covers compatibility, bounded Unicode values and native authority with mutations; LaunchTests verifies server-provided missing-credentials copy. Existing supported versions remain.
+
+Auth-recovery-v1 adds three pinned mirrors under `RecoveryFixtures`: its schema, a new-password rendering example, and an independently authored public-update rejection. `RecoveryContractTests` covers gate/form/catalog compatibility with mutations; `LaunchTests` uses the positive example with an offline Debug-only recovery service that cannot change passwords. All older contracts remain supported.

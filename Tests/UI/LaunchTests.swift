@@ -1,6 +1,27 @@
 import XCTest
 
 final class LaunchTests: XCTestCase {
+    @MainActor func testRecoveryFormFitsAndUsesNativeValidation() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--recovery-fixture"]
+        app.launch()
+        let password = app.secureTextFields["field.New password"]
+        XCTAssertTrue(password.waitForExistence(timeout: 10))
+        password.tap(); password.typeText("test-only-password")
+        password.typeText("\n")
+        let save = app.buttons["Save new password"]
+        for _ in 0..<4 where !save.isHittable { app.scrollViews["screen.overflow"].swipeUp() }
+        XCTAssertTrue(save.isHittable)
+        save.tap()
+        XCTAssertTrue(app.alerts.staticTexts["Your passwords don’t match."].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.otherElements["session.verifiedUserID"].exists)
+        app.alerts.buttons["OK"].tap()
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Recovery form after keyboard dismissal"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+    }
+
     @MainActor func testDevelopmentMockPoliciesEnableSignupWithVisibleNotice() {
         let app = XCUIApplication()
         app.launchArguments = ["--signup-mock-fixture"]

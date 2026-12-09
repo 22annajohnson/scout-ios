@@ -143,6 +143,29 @@
           "sha256": "299f98f292823157943c715164d67b7cdd658575abfb22d783b2bfc6d0beb81f"
         }
       ]
+    },
+    {
+      "id": "auth-recovery-v1",
+      "capability": "auth-recovery-v1",
+      "repository": "22annajohnson/scout-backend",
+      "commit": "bee6e87b25f03c19ed119e6da27bf90b400d1044",
+      "files": [
+        {
+          "source": "contracts/auth-recovery-v1/screen.schema.json",
+          "local": "Resources/RecoveryFixtures/recovery-screen.schema.json",
+          "sha256": "7edbcdee7db47eaf6055ac57a759cfe3e4e8a542e80b6d25e1e12532c7820ba2"
+        },
+        {
+          "source": "contracts/auth-recovery-v1/fixtures/new-password.json",
+          "local": "Resources/RecoveryFixtures/recovery-new-password.json",
+          "sha256": "bb5a08c54c6c28f7680ee312ac8f8b9fb18a952495190901d4a2dd4ea3a9e63c"
+        },
+        {
+          "source": "contracts/auth-recovery-v1/fixtures/invalid/public-password-update.json",
+          "local": "Resources/RecoveryFixtures/recovery-invalid-public-password-update.json",
+          "sha256": "0a520782a208eb165d85de2f35654de757145286e1d381cc91006c650d247d0f"
+        }
+      ]
     }
   ]
 }

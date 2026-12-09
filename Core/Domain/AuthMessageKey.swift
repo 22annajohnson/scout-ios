@@ -4,6 +4,10 @@ public enum AuthMessageKey: String, CaseIterable, Sendable {
     case confirmationRequired, confirmationResent, resendFailed, invalidCallback, signOutFailed
     case unavailableFlow, invalidCredentials, weakPassword, rateLimited, sessionExpired, verificationFailed
 
+    case missingEmail, missingPassword, resetRequestFailed, passwordUpdateFailed, recoveryExpired
+
+    public static var authFlowKeys: [Self] { allCases.filter { ![.missingEmail, .missingPassword, .resetRequestFailed, .passwordUpdateFailed, .recoveryExpired].contains($0) } }
+
     /// Used only when no validated server catalog is available (including older capabilities).
     public var offlineFallback: String {
         switch self {
