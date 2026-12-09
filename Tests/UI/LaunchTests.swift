@@ -9,7 +9,9 @@ final class LaunchTests: XCTestCase {
         app.launchEnvironment["SCOUT_BFF_URL"] = "http://127.0.0.1:8081"
         app.launch()
         let create = app.buttons["New here? Create an account"]
-        XCTAssertTrue(create.waitForExistence(timeout: 20)); create.tap()
+        XCTAssertTrue(create.waitForExistence(timeout: 20))
+        XCTAssertFalse(app.scrollViews["screen.overflow"].exists, "The normal login should remain fixed when it fits.")
+        create.tap()
         XCTAssertTrue(app.secureTextFields["field.Confirm password"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["Create account"].isEnabled)
         XCTAssertTrue(app.descendants(matching: .any)["legal.terms"].exists)
@@ -30,6 +32,9 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(email.isHittable)
         app.buttons["keyboard.dismiss.Email address"].tap()
         let confirmation = app.secureTextFields["field.Confirm password"]
+        for _ in 0..<3 where !confirmation.isHittable {
+            app.scrollViews["screen.overflow"].swipeUp()
+        }
         XCTAssertTrue(confirmation.isHittable)
         confirmation.tap(); confirmation.typeText("test-only-password")
         app.buttons["keyboard.dismiss.Confirm password"].tap()
