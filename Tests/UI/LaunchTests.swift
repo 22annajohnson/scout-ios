@@ -26,7 +26,9 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(app.secureTextFields["field.Confirm password"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Create account"].isEnabled)
         XCTAssertTrue(app.descendants(matching: .any)["legal.terms"].exists)
-        app.buttons["Back to sign in"].tap()
+        let back = app.buttons["Back to sign in"]
+        for _ in 0..<4 where !back.isHittable { app.scrollViews["screen.overflow"].swipeUp() }
+        back.tap()
         XCTAssertTrue(app.buttons["Sign in"].waitForExistence(timeout: 10))
     }
 
@@ -37,7 +39,6 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(app.secureTextFields["field.Confirm password"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["Create account"].isEnabled)
         XCTAssertTrue(app.descendants(matching: .any)["legal.privacy"].exists)
-        XCTAssertTrue(app.buttons["Back to sign in"].isHittable)
         let email = app.textFields["field.Email address"]
         email.tap(); email.typeText("player@example.com")
         XCTAssertTrue(email.isHittable)
@@ -49,7 +50,14 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(confirmation.isHittable)
         confirmation.tap(); confirmation.typeText("test-only-password")
         app.buttons["keyboard.dismiss.Confirm password"].tap()
-        XCTAssertTrue(app.buttons["Back to sign in"].isHittable)
+        let back = app.buttons["Back to sign in"]
+        for _ in 0..<4 where !back.isHittable {
+            app.scrollViews["screen.overflow"].swipeUp()
+        }
+        XCTAssertTrue(back.isHittable)
+        XCTAssertGreaterThan(app.buttons["Create account"].frame.minY,
+                             app.descendants(matching: .any)["legal.privacy"].frame.maxY,
+                             "Actions follow the complete form and legal content instead of covering them.")
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "Signup keyboard and unapproved legal gate"
         screenshot.lifetime = .keepAlways

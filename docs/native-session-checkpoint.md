@@ -41,7 +41,7 @@ The durable service runs from `/Users/anna/scout-backend`. No database work was 
 
 ## User refinements
 
-Login uses a fixed, non-scrollable shell and omits both email and password helper captions.
+Fitting login uses a fixed, non-scrollable shell and omits both email and password helper captions. Following the December 8 signup layout feedback, compact or keyboard-constrained screens scroll the complete composition, including actions, rather than clipping the form above a pinned footer. The explicit footer remains after body content; contract bytes and action ordering are unchanged. Older backend README descriptions of an always-pinned/non-scrollable shell will be reconciled in the next backend change.
 The revised composition contract supplies empty helper captions; native renders its supplied parameters.
 Legacy fixtures remain unchanged for compatibility.
 Hosted manual login acceptance is recorded above.
