@@ -8,7 +8,7 @@ public actor SupabaseSessionAuthenticator: AccountCreating, PasswordRecovering {
     private let recovery: RecoveryIntentStore
     private let verifyToken: @Sendable (String) async throws -> UUID
     public init(projectURL: URL, publishableKey: String, backendURL: URL) throws {
-        recovery = RecoveryIntentStore(storage: KeychainLocalStorage(service: "com.scout.v2.auth.development"),
+        recovery = RecoveryIntentStore(storage: RecoveryKeychainStorage(),
                                        key: "scout.dev.\(projectURL.host ?? "unknown").recovery")
         let verifier = try BFFSessionVerifier(baseURL: backendURL)
         verifyToken = { try await verifier.verify(accessToken: $0) }

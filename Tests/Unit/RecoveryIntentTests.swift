@@ -4,6 +4,23 @@ import Foundation
 import XCTest
 
 final class RecoveryIntentTests: XCTestCase {
+    func testRealKeychainMissingReadAndDeleteAreNormalAndFreshStoreRestores() throws {
+        let key = "test." + UUID().uuidString
+        let storage = RecoveryKeychainStorage()
+        defer { try? storage.remove(key: key) }
+        let first = RecoveryIntentStore(storage: storage, key: key)
+        XCTAssertNil(try first.read())
+        try first.cancel()
+        try first.remove()
+        try first.write(RecoveryIntent(phase: .requested, email: "test@example.com", expiresAt: .distantFuture))
+        let fresh = RecoveryIntentStore(storage: RecoveryKeychainStorage(), key: key)
+        XCTAssertEqual(try fresh.read()?.phase, .requested)
+        try fresh.cancel()
+        XCTAssertEqual(try first.read()?.phase, .cancelled)
+        try first.remove()
+        XCTAssertNil(try fresh.read())
+    }
+
     func testFreshStoreRestoresCorrelationAndCancellationLeavesTombstone() throws {
         let storage = MemoryRecoveryStorage()
         let first = RecoveryIntentStore(storage: storage, key: "project.recovery")

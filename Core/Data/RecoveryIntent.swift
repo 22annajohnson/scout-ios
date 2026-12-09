@@ -28,3 +28,40 @@ struct RecoveryIntentStore: Sendable {
         try write(intent)
     }
 }
+
+import Security
+
+/// Unlike the SDK wrapper, distinguishes an absent item from a genuine Keychain failure.
+struct RecoveryKeychainStorage: AuthLocalStorage {
+    let service = "com.scout.v2.recovery.development"
+    private func query(_ key: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: key]
+    }
+    func retrieve(key: String) throws -> Data? {
+        var attributes = query(key)
+        attributes[kSecReturnData as String] = true
+        attributes[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(attributes as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        try check(status)
+        guard let data = result as? Data else { throw AuthenticationFailure.unavailable }
+        return data
+    }
+    func store(key: String, value: Data) throws {
+        var attributes = query(key)
+        attributes[kSecValueData as String] = value
+        attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        let status = SecItemAdd(attributes as CFDictionary, nil)
+        if status == errSecDuplicateItem {
+            try check(SecItemUpdate(query(key) as CFDictionary, [kSecValueData as String: value] as CFDictionary))
+        } else { try check(status) }
+    }
+    func remove(key: String) throws {
+        let status = SecItemDelete(query(key) as CFDictionary)
+        if status != errSecItemNotFound { try check(status) }
+    }
+    private func check(_ status: OSStatus) throws {
+        guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
+    }
+}
