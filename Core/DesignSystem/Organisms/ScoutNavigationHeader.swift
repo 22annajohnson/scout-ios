@@ -25,6 +25,7 @@ public struct ScoutNavigationHeader: View {
             } else {
                 Text(caption).font(ScoutTheme.font(.label))
                     .foregroundStyle(style.foreground ?? ScoutTheme.cyan)
+                    .multilineTextAlignment(style.textAlignment)
             }
         }
         .frame(minHeight: 44).padding(style.padding ?? EdgeInsets())

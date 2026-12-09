@@ -32,7 +32,8 @@ accessible image label. See [branding provenance and placement](../../docs/brand
 
 `ScoutNavigationHeader` owns the branded horizontal header layout and accessible minimum
 hit targets. Its factory adapter supplies logo size, caption or Back accessibility text,
-typed action and presentation from the negotiated contract. Choice/photo cards are reusable
+typed action and presentation from the negotiated contract. The brand remains leading and
+the content slot trailing; alignment controls wrapped caption text, not slot order. Choice/photo cards are reusable
 visual components; permission requests and account state stay in their native feature.
 Onboarding-v2 supplies the semantic feedback catalog. Native outcomes select keys; copy never
 changes authorization, completion, or retry safety. Before a validated document exists (or for
