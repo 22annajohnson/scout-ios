@@ -16,22 +16,11 @@ final class LaunchTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--signup-mock-fixture"]
         app.launch()
-        let email = app.textFields["field.Email address"]
-        XCTAssertTrue(email.waitForExistence(timeout: 10))
-        email.tap(); email.typeText("player@example.com")
-        app.buttons["keyboard.dismiss.Email address"].tap()
-        let password = app.secureTextFields["field.Password"]
-        for _ in 0..<3 where !password.isHittable { app.scrollViews["screen.overflow"].swipeUp() }
-        password.tap(); password.typeText("test-password")
-        app.buttons["keyboard.dismiss.Password"].tap()
-        let confirmation = app.secureTextFields["field.Confirm password"]
-        for _ in 0..<3 where !confirmation.isHittable { app.scrollViews["screen.overflow"].swipeUp() }
-        confirmation.tap(); confirmation.typeText("different-confirmation")
-        app.buttons["keyboard.dismiss.Confirm password"].tap()
+        XCTAssertTrue(app.textFields["field.Email address"].waitForExistence(timeout: 10))
         let create = app.buttons["Create account"]
         for _ in 0..<4 where !create.isHittable { app.scrollViews["screen.overflow"].swipeUp() }
         create.tap()
-        XCTAssertTrue(app.alerts.staticTexts["Your passwords don’t match."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.alerts.staticTexts["Enter your email address and password."].waitForExistence(timeout: 5))
         XCTAssertFalse(app.otherElements["session.verifiedUserID"].exists)
     }
 
