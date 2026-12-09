@@ -40,7 +40,7 @@ public struct ScreenHost: View {
                 NativeComponentFactory(node: document.root, form: form, legal: legal) { action in
                     switch action {
                     case .native(.signIn): Task { await authentication.signIn(form: form) }
-                    case .native(.signUp): Task { await authentication.signUp(form: form, legalConfigured: legal?.policiesApproved == true) }
+                    case .native(.signUp): Task { await authentication.signUp(form: form, legalConfigured: legal?.allowsAccountCreation == true) }
                     case .native(.resendConfirmation): Task { await authentication.resendConfirmation() }
                     case .navigate(.login): form.clear(); authentication.leaveConfirmation(); Task { await model.load(.login) }
                     case .navigate(.createAccount): form.clear(); authentication.leaveConfirmation(); Task { await model.load(.createAccount) }

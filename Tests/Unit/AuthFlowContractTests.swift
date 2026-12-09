@@ -42,10 +42,18 @@ final class AuthFlowContractTests: XCTestCase {
     }
 
     func testLegalURLsDoNotImplyApproval() throws {
-        let configuration = LegalConfiguration.development
+        let configuration = LegalConfiguration.unapproved
         XCTAssertEqual(configuration.termsURL.absoluteString, "https://scoutsports.app/terms/")
         XCTAssertEqual(configuration.privacyURL.absoluteString, "https://scoutsports.app/privacy/")
         XCTAssertFalse(configuration.policiesApproved)
+        XCTAssertFalse(configuration.allowsAccountCreation)
+        XCTAssertFalse(LegalConfiguration.development.policiesApproved)
+        #if DEBUG
+        XCTAssertTrue(LegalConfiguration.development.usesMockPolicies)
+        XCTAssertTrue(LegalConfiguration.development.allowsAccountCreation)
+        #else
+        XCTAssertFalse(LegalConfiguration.development.allowsAccountCreation)
+        #endif
         XCTAssertThrowsError(try LegalConfiguration(termsURL: URL(string: "http://example.com")!, privacyURL: configuration.privacyURL, policiesApproved: true))
     }
 }

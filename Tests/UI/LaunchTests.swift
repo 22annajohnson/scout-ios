@@ -1,7 +1,18 @@
 import XCTest
 
 final class LaunchTests: XCTestCase {
-    @MainActor func testOptInLiveSignupNavigationKeepsLegalGateClosed() throws {
+    @MainActor func testDevelopmentMockPoliciesEnableSignupWithVisibleNotice() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--signup-mock-fixture"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Create account"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Create account"].isEnabled)
+        let notice = app.staticTexts["Development testing uses mock Terms and Privacy policies."]
+        for _ in 0..<3 where !notice.isHittable { app.scrollViews["screen.overflow"].swipeUp() }
+        XCTAssertTrue(notice.isHittable)
+    }
+
+    @MainActor func testOptInLiveSignupNavigationUsesDevelopmentGate() throws {
         guard FileManager.default.fileExists(atPath: "/private/tmp/scout-live-screen-check") else {
             throw XCTSkip("Isolated local BFF navigation check not requested.")
         }
@@ -13,7 +24,7 @@ final class LaunchTests: XCTestCase {
         XCTAssertFalse(app.scrollViews["screen.overflow"].exists, "The normal login should remain fixed when it fits.")
         create.tap()
         XCTAssertTrue(app.secureTextFields["field.Confirm password"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["Create account"].isEnabled)
+        XCTAssertTrue(app.buttons["Create account"].isEnabled)
         XCTAssertTrue(app.descendants(matching: .any)["legal.terms"].exists)
         app.buttons["Back to sign in"].tap()
         XCTAssertTrue(app.buttons["Sign in"].waitForExistence(timeout: 10))

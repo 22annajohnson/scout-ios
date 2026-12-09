@@ -20,9 +20,9 @@ struct AppDependencies {
 extension AppDependencies {
     @MainActor func makeScreenHost() -> ScreenHost {
         #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("--signup-fixture") {
+        if ProcessInfo.processInfo.arguments.contains("--signup-fixture") || ProcessInfo.processInfo.arguments.contains("--signup-mock-fixture") {
             return ScreenHost(model: ScreenHostModel(provider: FixtureScreenProvider(resourceName: "auth-flow-create-account", capability: .authFlow)),
-                              authentication: AuthenticationModel(service: UnconfiguredAuthentication()), legal: .development)
+                              authentication: AuthenticationModel(service: UnconfiguredAuthentication()), legal: ProcessInfo.processInfo.arguments.contains("--signup-mock-fixture") ? .development : .unapproved)
         }
         if ProcessInfo.processInfo.arguments.contains("--presentation-fixture") {
             return ScreenHost(model: ScreenHostModel(provider: FixtureScreenProvider(resourceName: "presentation-alternate", capability: .styledComposition)),

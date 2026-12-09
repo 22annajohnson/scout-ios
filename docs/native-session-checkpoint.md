@@ -48,7 +48,7 @@ Hosted manual login acceptance is recorded above.
 
 ## Remaining scope
 
-Signup/confirmation/resend implementation below awaits legal approval and real email verification. Recovery/update, full callback outcomes, refresh failure UX, onboarding
+Signup/confirmation/resend uses the user-authorized development mock-policy exception below and awaits real email verification. Recovery/update, full callback outcomes, refresh failure UX, onboarding
 routing/persistence, optional location/photo, comprehensive accessibility and small-screen keyboard
 coverage remain follow-ups. The successful session diagnostic does not claim a completed onboarding flow.
 Terms/Privacy URLs are configured below but their placeholder content is unapproved. Photo/location policy remains unresolved. Minimum age is 18 per user decision.
@@ -57,8 +57,10 @@ for ownership and dependency state.
 
 Account creation (pending acceptance): `auth-flow-v1` adds signup and confirmation presentation;
 credentials, pending email, resend and PKCE exchange remain native. `LegalConfiguration.development`
-links to `https://scoutsports.app/terms/` and `/privacy/` but sets `policiesApproved: false`.
-URL reachability is not approval. Do not change this gate until the user confirms final policies.
+links to `https://scoutsports.app/terms/` and `/privacy/` and keeps `policiesApproved: false`.
+On 2026-12-08 the user authorized mock policies for development signup: Debug explicitly enables
+`usesMockPolicies` and displays a notice. Release ignores that exception and remains disabled.
+URL reachability is not approval; do not mark the policies approved without explicit confirmation.
 Backend #5 must be deployed before using this capability against Render. No PostgreSQL change is needed.
 For an isolated BFF on port 8081, the optional UI navigation test uses a local
 `/private/tmp/scout-live-screen-check` marker; remove it after the run. It submits no credentials.

@@ -64,7 +64,10 @@ public struct NativeComponentFactory: View {
                     }
                     .font(ScoutTheme.font(.body)).foregroundStyle(style.accent ?? ScoutTheme.cyan)
                 }
-                if legal?.policiesApproved != true {
+                if legal?.usesMockPolicies == true {
+                    Text("Development testing uses mock Terms and Privacy policies.")
+                        .font(ScoutTheme.font(.caption)).foregroundStyle(style.foreground ?? ScoutTheme.secondary).fixedSize(horizontal: false, vertical: true)
+                } else if legal?.allowsAccountCreation != true {
                     Text("Account creation is awaiting approved legal policies.")
                         .font(ScoutTheme.font(.caption)).foregroundStyle(style.foreground ?? ScoutTheme.secondary).fixedSize(horizontal: false, vertical: true)
                 }
@@ -99,9 +102,9 @@ public struct NativeComponentFactory: View {
     }
     @ViewBuilder private func button(_ descriptor: ScreenButton, primary: Bool) -> some View {
         if primary {
-            Button(descriptor.label) { dispatch(descriptor.action) }.disabled(descriptor.action == .native(.signUp) && legal?.policiesApproved != true).buttonStyle(ScoutPrimaryButtonStyle(style: descriptor.presentation.nativeStyle))
+            Button(descriptor.label) { dispatch(descriptor.action) }.disabled(descriptor.action == .native(.signUp) && legal?.allowsAccountCreation != true).buttonStyle(ScoutPrimaryButtonStyle(style: descriptor.presentation.nativeStyle))
         } else {
-            Button(descriptor.label) { dispatch(descriptor.action) }.disabled(descriptor.action == .native(.signUp) && legal?.policiesApproved != true).buttonStyle(ScoutTextButtonStyle(style: descriptor.presentation.nativeStyle))
+            Button(descriptor.label) { dispatch(descriptor.action) }.disabled(descriptor.action == .native(.signUp) && legal?.allowsAccountCreation != true).buttonStyle(ScoutTextButtonStyle(style: descriptor.presentation.nativeStyle))
         }
     }
 }
