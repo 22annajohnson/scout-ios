@@ -4,6 +4,8 @@ import ScoutDomain
 import SwiftUI
 
 public struct OnboardingHost: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var showActivity = false
     @State private var model: OnboardingModel
     @State private var unusedAuthForm = NativeFormState()
     @State private var photoProcessing = false
@@ -23,11 +25,13 @@ public struct OnboardingHost: View {
     public var body: some View {
         Group {
             if let snapshot = model.snapshot {
-                NativeComponentFactory(node: snapshot.screen.root, form: unusedAuthForm, onboarding: model.form, dispatch: dispatch)
-                    .disabled(model.isBusy || deviceTask != nil || photoProcessing)
+                NativeComponentFactory(node: snapshot.screen.root, form: unusedAuthForm, onboarding: model.form, actionsEnabled: !working, blockedActions: model.hasPendingPhoto ? [.submit(.savePhoto)] : [], dispatch: dispatch)
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: model.snapshot?.currentStep)
+            } else if model.isBusy || !model.hasAttemptedLoad {
+                ScoutLoadingScreen("Getting your setup ready")
             } else {
                 ContentUnavailableView {
-                    Label(model.isBusy ? "Loading your setup…" : "Your setup is unavailable", systemImage: "person.crop.circle")
+                    Label("Your setup is unavailable", systemImage: "person.crop.circle")
                 } description: { Text(model.message ?? "Your progress will appear here once it is loaded.") }
                 actions: {
                     Button("Try again") { Task { await model.load(userID: userID) } }.disabled(model.isBusy)
@@ -35,7 +39,25 @@ public struct OnboardingHost: View {
                 }.background(ScoutAtmosphere())
             }
         }
-        .overlay { if model.isBusy || deviceTask != nil || photoProcessing { ProgressView("Please wait…").padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16)) } }
+        .overlay(alignment: .bottom) {
+            if model.canRetryPhoto && model.snapshot != nil {
+                Button("Photo not saved · Retry") { Task { await model.retryPhoto() } }
+                    .font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.cyan)
+                    .padding(12).background(ScoutTheme.canvas, in: Capsule()).padding(.bottom, 8)
+            } else if showActivity && model.snapshot != nil {
+                ScoutLoadingIndicator(activityTitle)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(ScoutTheme.canvas.opacity(0.95), in: Capsule())
+                    .padding(.bottom, 8).allowsHitTesting(false)
+                    .accessibilityIdentifier("onboarding.activity")
+            }
+        }
+        .task(id: working) {
+            showActivity = false
+            guard working else { return }
+            do { try await Task.sleep(for: .milliseconds(300)); try Task.checkCancellation(); showActivity = true }
+            catch { }
+        }
         .task(id: userID) { await model.load(userID: userID) }
         .photosPicker(isPresented: $pickerPresented, selection: $selectedPhoto, matching: .images, preferredItemEncoding: .compatible)
         .task(id: selectedPhoto) {
@@ -55,10 +77,18 @@ public struct OnboardingHost: View {
         }
         .onDisappear { deviceTask?.cancel(); deviceTask = nil; model.clear(); unusedAuthForm.clear() }
         .alert("Scout", isPresented: Binding(get: { model.snapshot != nil && model.message != nil }, set: { if !$0 { model.dismissMessage() } })) {
+            if model.canRetryPhoto { Button("Retry photo") { Task { await model.retryPhoto() } } }
             Button("OK") { model.dismissMessage() }
         } message: {
             Text(([model.message].compactMap { $0 } + model.fieldErrors.sorted { $0.key < $1.key }.map(\.value)).joined(separator: "\n"))
         }
+    }
+    private var working: Bool { model.isBusy || deviceTask != nil || photoProcessing }
+    private var activityTitle: String {
+        if deviceTask != nil { return "Finding your approximate area" }
+        if model.activity == .uploading { return "Uploading your photo" }
+        if photoProcessing { return "Preparing your photo" }
+        return model.activity?.rawValue ?? "Saving your progress"
     }
     private func dispatch(_ action: ScreenAction) {
         switch action {

@@ -48,8 +48,7 @@ public struct ScreenHost: View {
             } else {
             switch model.state {
             case .idle, .loading:
-                ProgressView("Loading Scout…").frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(ScoutAtmosphere()).foregroundStyle(ScoutTheme.primary)
+                ScoutLoadingScreen()
             case .loaded(let document) where !document.permitsRendering(sessionVerified: authentication.verifiedUserID != nil, confirmationPending: authentication.confirmationPending, recoveryState: authentication.recoveryState):
                 ContentUnavailableView("Sign in required", systemImage: "lock", description: Text("Verify your session before viewing this screen."))
             case .loaded(let document):
@@ -68,7 +67,7 @@ public struct ScreenHost: View {
                     }
                 }
                 .disabled(authentication.isBusy)
-                .overlay { if authentication.isBusy { ProgressView("Please wait…").padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16)) } }
+                .overlay { if authentication.isBusy { ScoutLoadingIndicator("Connecting securely").padding().background(ScoutTheme.canvas, in: Capsule()) } }
             case .failed(let error):
                 ContentUnavailableView {
                     Label(error == .unsupported ? "Update required" : "Unable to load Scout", systemImage: "exclamationmark.triangle")

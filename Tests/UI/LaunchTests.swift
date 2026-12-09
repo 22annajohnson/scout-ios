@@ -1,6 +1,26 @@
 import XCTest
 
 final class LaunchTests: XCTestCase {
+    @MainActor func testSlowOnboardingKeepsScreenVisibleAndUsesBrandedLoading() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--onboarding-fixture", "--slow-onboarding-fixture"]
+        app.launch()
+        XCTAssertTrue(app.otherElements["scout.loading"].waitForExistence(timeout: 5))
+        let name = app.textFields["field.First name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        name.tap(); name.typeText("Alex"); app.buttons["keyboard.dismiss.First name"].tap()
+        let age = app.textFields["field.Age"]
+        for _ in 0..<4 where !age.isHittable { app.scrollViews["screen.overflow"].swipeUp() }
+        age.tap(); age.typeText("25"); app.buttons["keyboard.dismiss.Age"].tap()
+        let next = app.buttons["Next up"]
+        for _ in 0..<4 where !next.isHittable { app.scrollViews["screen.overflow"].swipeUp() }
+        next.tap()
+        XCTAssertTrue(app.otherElements["onboarding.activity"].waitForExistence(timeout: 1))
+        XCTAssertTrue(name.exists, "Saving keeps the current composition mounted")
+        XCTAssertFalse(app.otherElements["scout.loading"].exists, "Intermediate saves must not replace the screen")
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 5))
+    }
+
     @MainActor func testOnboardingBasicsRetainsEditingAndKeepsActionsReachable() {
         let app = XCUIApplication()
         app.launchArguments = ["--onboarding-fixture"]

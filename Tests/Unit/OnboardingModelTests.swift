@@ -1,5 +1,5 @@
 import Foundation
-import ScoutDomain
+@testable import ScoutDomain
 import ScoutFeatures
 import XCTest
 
@@ -7,6 +7,41 @@ import XCTest
     private func snapshot(_ name: String = "onboarding-basics") throws -> OnboardingSnapshot {
         let url = try XCTUnwrap(Bundle.main.url(forResource: name, withExtension: "json"))
         return try .decode(Data(contentsOf: url), expectedUserID: UUID(uuidString: "11111111-1111-4111-8111-111111111111")!)
+    }
+    func testPhotoPreviewIsImmediateButFailedReplacementCannotCompleteWithOldPhoto() async throws {
+        let state = try snapshot("onboarding-saved-photo")
+        let provider = PendingPhotoProvider(state: state)
+        let model = OnboardingModel(provider: provider)
+        await model.load(userID: state.userID)
+        let jpeg = Data([4, 5, 6])
+        let task = Task { await model.upload(jpeg) }
+        await provider.waitForUpload()
+        XCTAssertEqual(model.form.photoData, jpeg)
+        XCTAssertEqual(model.snapshot?.photoID, state.photoID)
+        XCTAssertTrue(model.hasPendingPhoto)
+        await provider.finishUpload()
+        await task.value
+        XCTAssertTrue(model.canRetryPhoto)
+        await model.submit(.savePhoto, values: .photo(try XCTUnwrap(state.photoID)))
+        let calls = await provider.submissions
+        XCTAssertEqual(calls, 0, "A failed replacement must not finish using the previous saved photo")
+        model.clear()
+        XCTAssertNil(model.form.photoData)
+        XCTAssertFalse(model.hasPendingPhoto)
+    }
+    func testMatchingPhotoReceiptKeepsPreviewWithoutDownloadingItAgain() async throws {
+        let state = try snapshot("onboarding-saved-photo")
+        let provider = PendingPhotoProvider(state: state, succeeds: true)
+        let model = OnboardingModel(provider: provider)
+        await model.load(userID: state.userID)
+        let jpeg = Data([4, 5, 6])
+        let task = Task { await model.upload(jpeg) }
+        await provider.waitForUpload(); await provider.finishUpload(); await task.value
+        XCTAssertEqual(model.form.photoData, jpeg)
+        XCTAssertFalse(model.hasPendingPhoto)
+        let reads = await provider.photoReads
+        XCTAssertEqual(reads, 1, "Only the original saved image is downloaded; the matching upload uses local preview bytes")
+        XCTAssertFalse(try XCTUnwrap(model.snapshot).completed)
     }
     func testUncertainSubmissionRetryReusesKeyButChangedValuesUseNewKey() async throws {
         let state = try snapshot()
@@ -99,4 +134,35 @@ private actor OnboardingModelStub: OnboardingProviding {
     }
     func upload(_ jpeg: Data, revision: Int, idempotencyKey: UUID, userID: UUID) async throws -> OnboardingPhotoReceipt { throw ScreenFailure.unavailable }
     func photo(_ photoID: UUID, userID: UUID) async throws -> Data { photoReads += 1; return Data([1, 2, 3]) }
+}
+
+private actor PendingPhotoProvider: OnboardingProviding {
+    var state: OnboardingSnapshot
+    let succeeds: Bool
+    var submissions = 0
+    var photoReads = 0
+    private var uploadContinuation: CheckedContinuation<Void, Never>?
+    private var startedContinuation: CheckedContinuation<Void, Never>?
+    private var started = false
+    init(state: OnboardingSnapshot, succeeds: Bool = false) { self.state = state; self.succeeds = succeeds }
+    func waitForUpload() async {
+        if started { return }
+        await withCheckedContinuation { startedContinuation = $0 }
+    }
+    func finishUpload() { uploadContinuation?.resume(); uploadContinuation = nil }
+    func load(userID: UUID) async throws -> OnboardingSnapshot { state }
+    func submit(_ mutation: OnboardingMutation, userID: UUID) async throws -> OnboardingSnapshot { submissions += 1; return state }
+    func photo(_ photoID: UUID, userID: UUID) async throws -> Data { photoReads += 1; return Data([1, 2, 3]) }
+    func upload(_ jpeg: Data, revision: Int, idempotencyKey: UUID, userID: UUID) async throws -> OnboardingPhotoReceipt {
+        started = true
+        await withCheckedContinuation { continuation in
+            uploadContinuation = continuation; startedContinuation?.resume(); startedContinuation = nil
+        }
+        guard succeeds else { throw ScreenFailure.unavailable }
+        state = OnboardingSnapshot(userID: state.userID, revision: revision + 1, currentStep: state.currentStep,
+            reachedStep: state.reachedStep, completed: false, firstName: state.firstName, age: state.age,
+            sportID: state.sportID, locationStatus: state.locationStatus, latitude: state.latitude,
+            longitude: state.longitude, photoStatus: .saved, photoID: idempotencyKey, screen: state.screen)
+        return OnboardingPhotoReceipt(userID: userID, photoID: idempotencyKey, revision: revision + 1)
+    }
 }

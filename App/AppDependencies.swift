@@ -117,12 +117,16 @@ private struct RecoveryPreviewAuthentication: PasswordRecovering {
 /// Offline component preview only; this provider cannot persist any onboarding values.
 private struct OnboardingPreviewProvider: OnboardingProviding {
     func load(userID: UUID) async throws -> OnboardingSnapshot {
+        if ProcessInfo.processInfo.arguments.contains("--slow-onboarding-fixture") { try await Task.sleep(for: .seconds(5)) }
         let name = ProcessInfo.processInfo.environment["SCOUT_ONBOARDING_FIXTURE"] ?? "onboarding-basics"
         guard ["onboarding-basics", "onboarding-sport-choice", "onboarding-saved-photo"].contains(name),
               let url = Bundle.main.url(forResource: name, withExtension: "json") else { throw ScreenFailure.configuration }
         return try .decode(Data(contentsOf: url), expectedUserID: userID)
     }
-    func submit(_ mutation: OnboardingMutation, userID: UUID) async throws -> OnboardingSnapshot { throw ScreenFailure.unavailable }
+    func submit(_ mutation: OnboardingMutation, userID: UUID) async throws -> OnboardingSnapshot {
+        if ProcessInfo.processInfo.arguments.contains("--slow-onboarding-fixture") { try await Task.sleep(for: .seconds(5)) }
+        throw ScreenFailure.unavailable
+    }
     func upload(_ jpeg: Data, revision: Int, idempotencyKey: UUID, userID: UUID) async throws -> OnboardingPhotoReceipt { throw ScreenFailure.unavailable }
     func photo(_ photoID: UUID, userID: UUID) async throws -> Data { throw ScreenFailure.unavailable }
 }
