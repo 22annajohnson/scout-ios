@@ -57,6 +57,31 @@ final class AuthenticationModelTests: XCTestCase {
         XCTAssertNil(model.verifiedUserID)
     }
 
+    @MainActor func testFailedCallbackRetainsPendingConfirmationWithoutIdentity() async {
+        let model = AuthenticationModel(service: SignupStub())
+        let form = NativeFormState()
+        form.email = "player@example.com"; form.password = "test-password"; form.passwordConfirmation = form.password
+        await model.signUp(form: form, legalConfigured: true)
+        await model.callback(URL(string: "scout://auth/callback?code=expired-test-code")!)
+        XCTAssertTrue(model.confirmationPending)
+        XCTAssertFalse(model.isBusy)
+        XCTAssertNil(model.verifiedUserID)
+        XCTAssertNotNil(model.message)
+        model.leaveConfirmation()
+        XCTAssertFalse(model.confirmationPending)
+    }
+
+    @MainActor func testLeavingConfirmationCannotClearVerifiedIdentity() async {
+        let identity = UUID()
+        let model = AuthenticationModel(service: StubAuthentication(identity: identity))
+        await model.restore()
+        model.leaveConfirmation()
+        await model.resendConfirmation()
+        XCTAssertEqual(model.verifiedUserID, identity)
+        XCTAssertFalse(model.confirmationPending)
+        XCTAssertFalse(model.isBusy)
+    }
+
     @MainActor func testConfirmationCallbackWaitsForStartupRestore() async {
         let started = expectation(description: "restore started")
         let handled = expectation(description: "callback handled")
@@ -65,6 +90,9 @@ final class AuthenticationModelTests: XCTestCase {
         let model = AuthenticationModel(service: service)
         let restore = Task { await model.restore() }
         await fulfillment(of: [started], timeout: 2)
+        XCTAssertTrue(model.isBusy)
+        XCTAssertFalse(model.confirmationPending)
+        XCTAssertNil(model.verifiedUserID)
         await model.callback(URL(string: "scout://auth/callback?code=test-code")!)
         XCTAssertNil(model.verifiedUserID)
         await service.resume()
@@ -82,6 +110,9 @@ final class AuthenticationModelTests: XCTestCase {
         XCTAssertNotNil(model.verifiedUserID)
         let signout = Task { await model.signOut() }
         await fulfillment(of: [started], timeout: 2)
+        XCTAssertTrue(model.isBusy)
+        XCTAssertFalse(model.confirmationPending)
+        XCTAssertNil(model.verifiedUserID)
         await model.callback(URL(string: "scout://auth/callback?code=test-code")!)
         await service.resume()
         await signout.value
