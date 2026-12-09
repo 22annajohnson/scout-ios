@@ -5,6 +5,7 @@ public struct ScoutSwipeIcon: View {
     public enum Kind: String, CaseIterable {
         case feed = "SwipeNavFeed", messages = "SwipeNavMessages", swipe = "SwipeNavSwipe"
         case discover = "SwipeNavDiscover", profile = "SwipeNavProfile"
+        case menu = "SwipeMenu", menuClose = "SwipeMenuClose"
         case pass = "SwipePass", like = "SwipeHeart", bolt = "SwipeBolt"
         var size: CGSize {
             switch self {

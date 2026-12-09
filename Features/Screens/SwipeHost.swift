@@ -7,6 +7,7 @@ struct SwipeHost: View {
     let model: SwipeModel
     let signOut: () async -> Void
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    var navigationClearance: CGFloat = 216
     var forceReduceMotion = false
     private var reduceMotion: Bool { systemReduceMotion || forceReduceMotion }
     @State private var offset = CGSize.zero
@@ -16,6 +17,14 @@ struct SwipeHost: View {
         GeometryReader { geometry in
             VStack(spacing: 12) {
                 Text(model.text(.title)).font(ScoutTheme.font(.headline)).frame(maxWidth: .infinity, alignment: .leading)
+                if model.current != nil, let message = model.message {
+                    VStack(spacing: 4) {
+                        Text(message).font(ScoutTheme.font(.caption)).accessibilityIdentifier("swipe.error")
+                        Button(model.text(.retry)) { Task { await model.retry() } }.disabled(model.phase == .submitting)
+                    }.foregroundStyle(ScoutTheme.cyan).padding(12)
+                } else if model.phase == .submitting {
+                    ScoutLoadingIndicator(model.text(.saving))
+                }
                 if let candidate = model.current {
                     card(candidate, width: geometry.size.width)
                         .offset(x: reduceMotion ? 0 : offset.width, y: reduceMotion ? 0 : offset.height * 0.08)
@@ -37,21 +46,6 @@ struct SwipeHost: View {
                                 }
                             }.allowsHitTesting(false).accessibilityHidden(true)
                         }.clipped()
-                    Text(model.text(.hint)).font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary)
-                    if let message = model.message {
-                        VStack(spacing: 4) {
-                            Text(message).font(ScoutTheme.font(.caption)).accessibilityIdentifier("swipe.error")
-                            Button(model.text(.retry)) { Task { await model.retry() } }.disabled(model.phase == .submitting)
-                        }.foregroundStyle(ScoutTheme.cyan)
-                    } else if model.phase == .submitting {
-                        ScoutLoadingIndicator(model.text(.saving))
-                    }
-                    HStack(spacing: 24) {
-                        decisionButton(.pass, icon: .pass)
-                        Button {} label: { ScoutSwipeIcon(.bolt).frame(width: 52, height: 52) }
-                            .disabled(true).foregroundStyle(ScoutTheme.secondary.opacity(0.4)).accessibilityLabel(model.text(.boostUnavailable))
-                        decisionButton(.like, icon: .like)
-                    }.padding(6).frame(maxWidth: .infinity).background(ScoutTheme.panel, in: RoundedRectangle(cornerRadius: 24))
                 } else if model.phase == .idle || model.phase == .loading {
                     Spacer(); ScoutLoadingIndicator(model.text(.loading)); Spacer()
                 } else {
@@ -60,7 +54,7 @@ struct SwipeHost: View {
                     } description: { Text(model.message ?? model.text(.emptyDetail)) }
                     actions: { Button(model.text(.retry)) { Task { await model.retry() } } }
                 }
-            }.padding(16).background(ScoutTheme.canvas).foregroundStyle(ScoutTheme.primary)
+            }.padding(.horizontal, 16).padding(.top, 16).background(ScoutTheme.canvas).foregroundStyle(ScoutTheme.primary)
                 .onChange(of: model.phase) { _, phase in
                     if case .saved(let decision) = phase, let id = model.current?.id {
                         exitTask?.cancel()
@@ -104,6 +98,8 @@ struct SwipeHost: View {
                         }, ended: { endDrag($0, velocity: $1, cancelled: $2, width: width) }).accessibilityHidden(true) }
                     }
                 }
+                Text(model.text(.hint)).font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary).padding(.horizontal, 12)
+                Color.clear.frame(height: navigationClearance).accessibilityHidden(true)
             }.padding(style.padding ?? EdgeInsets()).foregroundStyle(style.foreground ?? ScoutTheme.primary).tint(style.accent ?? ScoutTheme.mint).background(style.background ?? ScoutTheme.canvas)
         }.scrollIndicators(.hidden).id(candidate.id)
             .clipShape(RoundedRectangle(cornerRadius: 34))
@@ -129,12 +125,6 @@ struct SwipeHost: View {
         guard !cancelled, let decision = SwipeGesturePolicy.decision(x: value.width, y: value.height, velocityX: velocity, width: width) else { reset(); return }
         commit(decision)
     }
-    private func decisionButton(_ decision: SwipeDecision, icon: ScoutSwipeIcon.Kind) -> some View {
-        Button { commit(decision) } label: { ScoutSwipeIcon(icon).frame(width: 52, height: 52) }
-            .foregroundStyle(decision == .like ? ScoutTheme.mint : ScoutTheme.primary)
-            .disabled(!model.canDecide).accessibilityLabel(model.text(decision == .like ? .like : .pass))
-            .accessibilityIdentifier("swipe." + decision.rawValue)
-    }
     private func commit(_ decision: SwipeDecision) {
         guard model.canDecide else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -155,28 +145,33 @@ public struct ScoutMainTabs: View {
     let userID: UUID
     let signOut: () async -> Void
     let forceReduceMotion: Bool
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @State private var expanded = false
     @State private var selected = Tab.swipe
     @State private var model: SwipeModel
     public init(userID: UUID, provider: any SwipeProviding, forceReduceMotion: Bool = false, signOut: @escaping () async -> Void) {
         self.userID = userID; self.signOut = signOut; self.forceReduceMotion = forceReduceMotion; _model = State(initialValue: SwipeModel(provider: provider))
     }
     public var body: some View {
-        VStack(spacing: 0) {
-            if selected == .swipe { SwipeHost(userID: userID, model: model, signOut: signOut, forceReduceMotion: forceReduceMotion) }
-            else {
-                ContentUnavailableView(selected.rawValue, systemImage: selected == .profile ? "person.crop.circle" : "clock", description: Text("This part of Scout is coming next."))
-                if selected == .profile { Button("Sign out") { Task { model.clear(); await signOut() } }.padding() }
+        GeometryReader { geometry in
+            ZStack(alignment: .bottom) {
+                Group {
+                    if selected == .swipe {
+                        SwipeHost(userID: userID, model: model, signOut: signOut, navigationClearance: geometry.size.width - 32 < 376 ? 280 : 216, forceReduceMotion: forceReduceMotion)
+                    } else {
+                        VStack {
+                            ContentUnavailableView(selected.rawValue, systemImage: selected == .profile ? "person.crop.circle" : "clock", description: Text("This part of Scout is coming next."))
+                            if selected == .profile { Button("Sign out") { Task { model.clear(); await signOut() } }.padding() }
+                        }.padding(.bottom, 88)
+                    }
+                }.frame(maxWidth: .infinity, maxHeight: .infinity).ignoresSafeArea(edges: .bottom)
+                ScoutFloatingNavigation(selected: $selected, expanded: $expanded, width: geometry.size.width - 32,
+                                        reduceMotion: systemReduceMotion || forceReduceMotion, model: model) { decision in
+                    guard model.canDecide else { return }
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    Task { await model.decide(decision) }
+                }.padding(.bottom, 12)
             }
-            HStack(spacing: 4) {
-                ForEach(Tab.allCases, id: \.self) { tab in
-                    Button { selected = tab } label: {
-                        ScoutSwipeIcon(tab.icon).frame(maxWidth: .infinity).frame(height: 48)
-                            .background(selected == tab ? ScoutTheme.mint : .clear, in: RoundedRectangle(cornerRadius: 16))
-                    }.foregroundStyle(selected == tab ? ScoutTheme.inverse : ScoutTheme.secondary)
-                        .accessibilityLabel(tab.rawValue).accessibilityAddTraits(selected == tab ? .isSelected : [])
-                        .accessibilityIdentifier("tab." + tab.rawValue.lowercased())
-                }
-            }.padding(8).background(ScoutTheme.panel, in: RoundedRectangle(cornerRadius: 24)).padding(.horizontal, 16).padding(.bottom, 8)
         }.background(ScoutTheme.canvas).foregroundStyle(ScoutTheme.primary)
             .onDisappear { model.clear() }
     }

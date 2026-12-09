@@ -70,3 +70,5 @@ publication is opt-in on the backend; private onboarding photos are not automati
 The backend-owned `swipe-deck` example is the only new mobile fixture. Decoder mutations,
 model tests and `--swipe-fixture` UI cases reuse it; preview decisions never reach the service.
 The pinned artifact carries the schema; Release still excludes all contract test assets.
+
+The floating navigation follows Scout V2 40:1870 / 338:8729: a collapsed action tray and menu morph into a left action dock and five icon tabs over 300 ms ease-in/out. The card viewport extends behind this native organism; trailing scroll clearance keeps the last content reachable above it. Narrow screens place the expanded dock above the full-width tabs to preserve 44pt targets. Reduce Motion switches layouts without travel. Other tabs show only navigation; the unsupported bolt remains disabled.

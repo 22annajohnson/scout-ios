@@ -18,6 +18,7 @@ final class SwipeTests: XCTestCase {
         expectation(for: changed, evaluatedWith: nil)
         waitForExpectations(timeout: 5)
         app.buttons["swipe.pass"].tap()
+        toggleNavigation(app)
         XCTAssertTrue(app.buttons["tab.feed"].exists)
         app.buttons["tab.feed"].tap()
         XCTAssertFalse(app.buttons["swipe.like"].exists)
@@ -58,6 +59,10 @@ final class SwipeTests: XCTestCase {
         app.launchArguments = ["--swipe-fixture", "--swipe-reduce-motion"]
         app.launch()
         XCTAssertTrue(app.buttons["swipe.like"].waitForExistence(timeout: 10))
+        toggleNavigation(app)
+        XCTAssertTrue(app.buttons["tab.profile"].isHittable)
+        toggleNavigation(app)
+        XCTAssertFalse(app.buttons["tab.profile"].exists)
         let card = app.scrollViews["swipe.card"]
         for direction: CGFloat in [1, -1] {
             let original = card.value as? String
@@ -98,7 +103,9 @@ final class SwipeTests: XCTestCase {
         XCTAssertTrue(app.buttons["swipe.like"].waitForExistence(timeout: 10))
         let card = app.scrollViews["swipe.card"]
         let original = card.value as? String
+        toggleNavigation(app)
         app.buttons["swipe.like"].tap()
+        XCTAssertFalse(app.buttons["swipe.like"].isEnabled)
         app.buttons["tab.feed"].tap()
         // Leave the host absent until its provider receipt has arrived.
         let ready = expectation(description: "Delayed receipt")
@@ -107,6 +114,45 @@ final class SwipeTests: XCTestCase {
         app.buttons["tab.swipe"].tap()
         expectation(for: NSPredicate { _, _ in card.value as? String != original && app.buttons["swipe.like"].isEnabled }, evaluatedWith: nil)
         waitForExpectations(timeout: 5)
+    }
+
+    @MainActor func testFloatingNavigationOverlaysScrollAndMorphsWithoutMovingCard() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--swipe-fixture", "--swipe-traits"]
+        app.launch()
+        let toggle = app.buttons["navigation.toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        let card = app.scrollViews["swipe.card"]
+        let initialFrame = card.frame
+        XCTAssertGreaterThan(card.frame.maxY, toggle.frame.maxY)
+        XCTAssertFalse(app.buttons["tab.feed"].exists)
+        toggle.tap()
+        XCTAssertTrue(app.buttons["tab.profile"].waitForExistence(timeout: 5))
+        XCTAssertEqual(card.frame.minY, initialFrame.minY, accuracy: 0.5)
+        XCTAssertEqual(card.frame.height, initialFrame.height, accuracy: 0.5)
+        XCTAssertLessThan(app.buttons["swipe.pass"].frame.midY, app.buttons["swipe.like"].frame.midY)
+        let positions = ["feed", "messages", "swipe", "discover", "profile"].map { app.buttons["tab." + $0].frame.midX }
+        XCTAssertEqual(positions, positions.sorted())
+        for name in ["feed", "messages", "swipe", "discover", "profile"] {
+            XCTAssertGreaterThanOrEqual(app.buttons["tab." + name].frame.width, 44)
+        }
+        let bodyTitle = app.staticTexts["Similar vibe"]
+        let beforeScroll = bodyTitle.frame.minY
+        let clearArea = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: card.frame.midX, dy: app.buttons["swipe.pass"].frame.midY))
+        clearArea.press(forDuration: 0.1, thenDragTo: clearArea.withOffset(CGVector(dx: 0, dy: -160)))
+        XCTAssertLessThan(bodyTitle.frame.minY, beforeScroll)
+        card.swipeUp()
+        XCTAssertEqual(card.frame.minY, initialFrame.minY, accuracy: 0.5)
+        XCTAssertEqual(card.frame.height, initialFrame.height, accuracy: 0.5)
+        XCTAssertTrue(app.buttons["swipe.like"].isHittable)
+        let expanded = XCTAttachment(screenshot: app.screenshot()); expanded.name = "Floating navigation expanded over scrolled card"; expanded.lifetime = .keepAlways; add(expanded)
+        toggle.tap()
+        XCTAssertFalse(app.buttons["tab.feed"].exists)
+        expectation(for: NSPredicate { _, _ in abs(app.buttons["swipe.pass"].frame.midY - app.buttons["swipe.like"].frame.midY) < 1 }, evaluatedWith: nil)
+        waitForExpectations(timeout: 3)
+        XCTAssertEqual(card.frame.minY, initialFrame.minY, accuracy: 0.5)
+        XCTAssertEqual(card.frame.height, initialFrame.height, accuracy: 0.5)
+        let collapsed = XCTAttachment(screenshot: app.screenshot()); collapsed.name = "Floating navigation collapsed over scrolled card"; collapsed.lifetime = .keepAlways; add(collapsed)
     }
 
     @MainActor func testFractionalMatchVibePreviewUsesSuppliedLabels() {
@@ -120,10 +166,21 @@ final class SwipeTests: XCTestCase {
             XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", label)).firstMatch.exists)
         }
         XCTAssertTrue(app.buttons["swipe.like"].isHittable)
+        toggleNavigation(app)
         XCTAssertTrue(app.buttons["tab.profile"].isHittable)
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "Fractional match vibe from code-derived example"
         screenshot.lifetime = .keepAlways; add(screenshot)
+    }
+
+    @MainActor private func toggleNavigation(_ app: XCUIApplication) {
+        let expanded = app.buttons["navigation.toggle"].value as? String == "Expanded"
+        app.buttons["navigation.toggle"].tap()
+        expectation(for: NSPredicate { _, _ in
+            let gap = app.buttons["swipe.like"].frame.midY - app.buttons["swipe.pass"].frame.midY
+            return abs(gap - (expanded ? 0 : 108)) < 1
+        }, evaluatedWith: nil)
+        waitForExpectations(timeout: 3)
     }
 
 }
