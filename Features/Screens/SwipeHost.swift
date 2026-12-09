@@ -17,23 +17,26 @@ struct SwipeHost: View {
             VStack(spacing: 12) {
                 Text(model.text(.title)).font(ScoutTheme.font(.headline)).frame(maxWidth: .infinity, alignment: .leading)
                 if let candidate = model.current {
-                    ZStack {
-                        if model.candidates.count > 1 {
-                            let next = model.candidates[1]
-                            ScrollView {
-                                SwipeComponentFactory(node: next.root, candidateID: next.id, model: model)
-                            }.scrollDisabled(true).clipShape(RoundedRectangle(cornerRadius: 34))
-                                .scaleEffect(reduceMotion ? 1 : 0.98 + 0.02 * SwipeGesturePolicy.progress(x: offset.width, width: geometry.size.width))
-                                .allowsHitTesting(false).accessibilityHidden(true)
-                        } else {
-                            RoundedRectangle(cornerRadius: 34).fill(ScoutTheme.panel)
-                        }
-                        card(candidate, width: geometry.size.width)
-                            .offset(x: reduceMotion ? 0 : offset.width, y: reduceMotion ? 0 : offset.height * 0.08)
-                            .rotationEffect(.degrees(reduceMotion ? 0 : Double(offset.width / geometry.size.width) * 8))
-                            .opacity(reduceMotion && isExiting ? 0 : 1)
-                            .animation(.easeOut(duration: 0.15), value: reduceMotion && isExiting)
-                    }.clipped()
+                    card(candidate, width: geometry.size.width)
+                        .offset(x: reduceMotion ? 0 : offset.width, y: reduceMotion ? 0 : offset.height * 0.08)
+                        .rotationEffect(.degrees(reduceMotion ? 0 : Double(offset.width / geometry.size.width) * 8))
+                        .opacity(reduceMotion && isExiting ? 0 : 1)
+                        .animation(.easeOut(duration: 0.15), value: reduceMotion && isExiting)
+                        .background {
+                            GeometryReader { viewport in
+                                if model.candidates.count > 1 {
+                                    let next = model.candidates[1]
+                                    ScrollView {
+                                        SwipeComponentFactory(node: next.root, candidateID: next.id, model: model)
+                                    }
+                                    .frame(width: viewport.size.width, height: viewport.size.height)
+                                    .scrollDisabled(true).clipShape(RoundedRectangle(cornerRadius: 34))
+                                    .scaleEffect(reduceMotion ? 1 : 0.98 + 0.02 * SwipeGesturePolicy.progress(x: offset.width, width: geometry.size.width))
+                                } else {
+                                    RoundedRectangle(cornerRadius: 34).fill(ScoutTheme.panel)
+                                }
+                            }.allowsHitTesting(false).accessibilityHidden(true)
+                        }.clipped()
                     Text(model.text(.hint)).font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary)
                     if let message = model.message {
                         VStack(spacing: 4) {
