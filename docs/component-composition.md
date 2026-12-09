@@ -51,3 +51,22 @@ capability negotiation, parsed overrides, rejection cases and rendered supplied 
 Visual inspection of the alternate fixture confirmed a centered cyan title, changed padding,
 solid blue primary button and supplied progress label. Actual styled default login rendered
 from the isolated BFF on port 8081. Credentials were not needed for these presentation tests.
+
+## Swipe vertical slice
+
+`swipe-v1` uses the current Scout V2 frames 40:1632, 40:1870, 124:7183 and
+338:8729. The separate typed swipe factory renders the ordered BFF tree (Gallery,
+Identity, Stack, MatchVibe and Text), rather than inferring layouts from candidate IDs.
+The gallery owns horizontal photo gestures; horizontal drags on profile content decide
+pass/like, while vertical intent remains with the profile scroll view. Accessible buttons
+provide the same decisions. Reduce Motion replaces travel/rotation with a fade.
+
+A matching saved receipt is required before removing a card. Pending retries preserve the
+same request key and decision; account changes clear private images, copy and pending work.
+Server-declared terminal failures offer an explicit reload. No mutual matches or boosts are
+claimed. Other tabs are placeholders, with swipe controls confined to Swipe. Development
+publication is opt-in on the backend; private onboarding photos are not automatically shared.
+
+The backend-owned `swipe-deck` example is the only new mobile fixture. Decoder mutations,
+model tests and `--swipe-fixture` UI cases reuse it; preview decisions never reach the service.
+The pinned artifact carries the schema; Release still excludes all contract test assets.

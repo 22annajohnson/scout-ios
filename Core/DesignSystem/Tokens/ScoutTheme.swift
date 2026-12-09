@@ -10,6 +10,9 @@ public enum ScoutTheme {
     public static let mint = Color("scout-accent-mint", bundle: .module)
     public static let cyan = Color("scout-accent-cyan", bundle: .module)
     public static let blue = Color("scout-accent-blue", bundle: .module)
+    public static let violet = Color("scout-accent-violet", bundle: .module)
+    public static let panel = Color("scout-surface-panel", bundle: .module)
+    public static let disabled = Color("scout-surface-disabled", bundle: .module)
     public static let glass = Color("scout-surface-glass", bundle: .module)
     public static let elevated = Color("scout-surface-glass-elevated", bundle: .module)
     public static let subtle = Color("scout-surface-glass-subtle", bundle: .module)
@@ -38,4 +41,9 @@ public enum ScoutTheme {
         }
     }
     public enum TextRole { case display, headline, body, label, caption }
+
+    public static func swipeFont(size: CGFloat, weight: Font.Weight) -> Font {
+        _ = registerFont
+        return .custom("Inter", size: size, relativeTo: size >= 23 ? .title : .body).weight(weight)
+    }
 }

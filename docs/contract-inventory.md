@@ -37,3 +37,11 @@ is still retained. Only native PR20 is active; older local branches are historic
 No runtime capability is retired in this maintenance change. No experimental auth-v2 consumer
 exists in the current native or backend implementation. Removing supported decoding later requires
 an explicit consumer/rollout decision, not deleting tests to manufacture an unused version.
+
+## Swipe addition
+
+`swipe-v1` adds one mobile example, `swipe-deck.json`, consumed by
+`SwipeContractTests`, `SwipeModelTests` and the Debug-only swipe preview/UI tests.
+It covers a photo identity overlay, nested body, empty feedback and development disclosure.
+The response/action schemas remain artifact cache only. Repetitive invalid cases and preview
+candidate variations are code mutations. Existing compatibility consumers remain unchanged.

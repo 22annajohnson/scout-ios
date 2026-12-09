@@ -16,15 +16,19 @@ public struct OnboardingHost: View {
     private let location: any OnboardingLocationProviding
     private let photos: any OnboardingPhotoPreparing
     private let signOut: () async -> Void
+    private let swipeProvider: (any SwipeProviding)?
 
     public init(userID: UUID, model: OnboardingModel, location: any OnboardingLocationProviding,
-                photos: any OnboardingPhotoPreparing, signOut: @escaping () async -> Void) {
+                photos: any OnboardingPhotoPreparing, swipeProvider: (any SwipeProviding)? = nil, signOut: @escaping () async -> Void) {
         self.userID = userID; self._model = State(initialValue: model)
         self.location = location; self.photos = photos; self.signOut = signOut
+        self.swipeProvider = swipeProvider
     }
     public var body: some View {
         Group {
-            if let snapshot = model.snapshot {
+            if model.snapshot?.completed == true, let swipeProvider {
+                ScoutMainTabs(userID: userID, provider: swipeProvider, signOut: signOut)
+            } else if let snapshot = model.snapshot {
                 NativeComponentFactory(node: snapshot.screen.root, form: unusedAuthForm, onboarding: model.form, actionsEnabled: !working, blockedActions: model.hasPendingPhoto ? [.submit(.savePhoto)] : [], dispatch: dispatch)
                     .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: model.snapshot?.currentStep)
             } else if model.isBusy || !model.hasAttemptedLoad {
