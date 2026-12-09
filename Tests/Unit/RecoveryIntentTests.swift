@@ -31,7 +31,7 @@ final class RecoveryIntentTests: XCTestCase {
         XCTAssertNil(try store.read())
     }
 }
-private final class MemoryRecoveryStorage: AuthLocalStorage, @unchecked Sendable {
+final class MemoryRecoveryStorage: AuthLocalStorage, @unchecked Sendable {
     private let lock = NSLock()
     private var values: [String: Data] = [:]
     func store(key: String, value: Data) throws { lock.lock(); defer { lock.unlock() }; values[key] = value }

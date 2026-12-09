@@ -6,11 +6,12 @@ import ScoutDomain
 public actor SupabaseSessionAuthenticator: AccountCreating, PasswordRecovering {
     private let auth: AuthClient
     private let recovery: RecoveryIntentStore
-    private let verifier: BFFSessionVerifier
+    private let verifyToken: @Sendable (String) async throws -> UUID
     public init(projectURL: URL, publishableKey: String, backendURL: URL) throws {
         recovery = RecoveryIntentStore(storage: KeychainLocalStorage(service: "com.scout.v2.auth.development"),
                                        key: "scout.dev.\(projectURL.host ?? "unknown").recovery")
-        verifier = try BFFSessionVerifier(baseURL: backendURL)
+        let verifier = try BFFSessionVerifier(baseURL: backendURL)
+        verifyToken = { try await verifier.verify(accessToken: $0) }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
         configuration.timeoutIntervalForRequest = 20
@@ -21,6 +22,10 @@ public actor SupabaseSessionAuthenticator: AccountCreating, PasswordRecovering {
             storageKey: "scout.dev.\(projectURL.host ?? "unknown").auth",
             localStorage: KeychainLocalStorage(service: "com.scout.v2.auth.development"),
             logger: nil, fetch: { try await transport.data(for: $0) }, autoRefreshToken: true))
+    }
+
+    init(auth: AuthClient, recovery: RecoveryIntentStore, verifyToken: @escaping @Sendable (String) async throws -> UUID) {
+        self.auth = auth; self.recovery = recovery; self.verifyToken = verifyToken
     }
 
     public func signIn(email: String, password: String) async throws -> UUID {
@@ -154,7 +159,7 @@ public actor SupabaseSessionAuthenticator: AccountCreating, PasswordRecovering {
         guard session.user.emailConfirmedAt != nil, !session.user.isAnonymous else {
             throw AuthenticationFailure.confirmationRequired
         }
-        let userID = try await verifier.verify(accessToken: session.accessToken)
+        let userID = try await verifyToken(session.accessToken)
         guard userID == session.user.id else { throw AuthenticationFailure.identityMismatch }
         return userID
     }
