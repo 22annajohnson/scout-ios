@@ -1,7 +1,7 @@
 import Foundation
 
 public enum AuthenticationFailure: Error, Equatable, Sendable {
-    case invalidCredentials, confirmationRequired, unavailable, invalidCallback, identityMismatch, expired, weakPassword, rateLimited, signupUnavailable
+    case invalidCredentials, confirmationRequired, unavailable, invalidCallback, identityMismatch, expired, weakPassword, samePassword, rateLimited, signupUnavailable
 }
 
 /// Native operations only. Tokens never enter the component tree or generic action payloads.
@@ -34,3 +34,17 @@ public enum AuthCallback {
         return true
     }
 }
+
+/// Recovery authority is established by native PKCE correlation, never a screen or URL flag.
+public enum NativeAuthSession: Equatable, Sendable {
+    case signedOut, verified(UUID), resetRequested(email: String), passwordRecovery, passwordUpdated, recoveryExpired
+}
+public protocol PasswordRecovering: SessionAuthenticating {
+    func requestPasswordReset(email: String) async throws
+    func restoreFlow() async throws -> NativeAuthSession
+    func callbackFlow(_ url: URL) async throws -> NativeAuthSession
+    func updatePassword(_ password: String) async throws
+    func cancelRecovery() async throws
+}
+
+public enum RecoveryState: Equatable, Sendable { case none, resetRequested, passwordRecovery, passwordUpdated, recoveryExpired }

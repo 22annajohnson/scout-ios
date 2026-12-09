@@ -38,7 +38,7 @@ public struct ScreenHost: View {
             case .idle, .loading:
                 ProgressView("Loading Scout…").frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(ScoutAtmosphere()).foregroundStyle(ScoutTheme.primary)
-            case .loaded(let document) where !document.permitsRendering(sessionVerified: authentication.verifiedUserID != nil, confirmationPending: authentication.confirmationPending):
+            case .loaded(let document) where !document.permitsRendering(sessionVerified: authentication.verifiedUserID != nil, confirmationPending: authentication.confirmationPending, recoveryState: authentication.recoveryState):
                 ContentUnavailableView("Sign in required", systemImage: "lock", description: Text("Verify your session before viewing this screen."))
             case .loaded(let document):
                 NativeComponentFactory(node: document.root, form: form, legal: legal) { action in
@@ -46,9 +46,11 @@ public struct ScreenHost: View {
                     case .native(.signIn): Task { await authentication.signIn(form: form) }
                     case .native(.signUp): Task { await authentication.signUp(form: form, legalConfigured: legal?.allowsAccountCreation == true) }
                     case .native(.resendConfirmation): Task { await authentication.resendConfirmation() }
-                    case .navigate(.login): form.clear(); authentication.leaveConfirmation(); Task { await model.load(.login) }
-                    case .navigate(.createAccount): form.clear(); authentication.leaveConfirmation(); Task { await model.load(.createAccount) }
-                    case .navigate(.forgotPassword): form.clearPasswords(); authentication.unavailableDestination()
+                    case .native(.sendPasswordReset): Task { await authentication.sendPasswordReset(form: form) }
+                    case .native(.updatePassword): Task { await authentication.updatePassword(form: form) }
+                    case .navigate(.login): form.clear(); authentication.leaveConfirmation(); Task { await authentication.leaveRecovery(); await model.load(.login) }
+                    case .navigate(.createAccount): form.clear(); authentication.leaveConfirmation(); Task { await authentication.leaveRecovery(); await model.load(.createAccount) }
+                    case .navigate(.forgotPassword): form.clearPasswords(); Task { await authentication.leaveRecovery(); await model.load(.forgotPassword) }
                     }
                 }
                 .disabled(authentication.isBusy)
@@ -70,10 +72,21 @@ public struct ScreenHost: View {
         .onChange(of: authentication.confirmationPending) { _, pending in
             if pending { Task { await model.load(.verifyEmail) } }
         }
+        .onChange(of: authentication.recoveryState) { _, state in
+            let route: AuthScreenRoute?
+            switch state {
+            case .none: route = nil
+            case .resetRequested: route = .resetRequested
+            case .passwordRecovery: route = .newPassword
+            case .passwordUpdated: route = .passwordUpdated
+            case .recoveryExpired: route = .recoveryExpired
+            }
+            if let route { Task { await model.load(route) } }
+        }
         .onOpenURL { url in form.clear(); Task { await authentication.callback(url) } }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { form.clearPasswords() }
-            if phase == .active && authentication.verifiedUserID != nil { Task { await authentication.restore() } }
+            if phase == .active && (authentication.verifiedUserID != nil || authentication.recoveryState != .none) { Task { await authentication.restore() } }
         }
         .onDisappear { model.reset(); form.clear() }
         .alert("Scout", isPresented: Binding(get: { authentication.message != nil }, set: { if !$0 { authentication.dismissMessage() } })) {

@@ -10,11 +10,12 @@ public enum ScreenCapability: String, Sendable {
     case styledComposition = "auth-composition-v2"
     case authFlow = "auth-flow-v1"
     case authMessages = "auth-flow-v2"
-    public var supportsAuthFlow: Bool { self == .authFlow || self == .authMessages }
+    case recovery = "auth-recovery-v1"
+    public var supportsAuthFlow: Bool { self == .authFlow || self == .authMessages || self == .recovery }
     var supportsPresentation: Bool { self == .styledComposition || supportsAuthFlow }
 }
-public enum NativeScreenState: String, Sendable { case `public`, sessionVerified, confirmationPending }
-public enum NativeAuthOperation: String, Decodable, Sendable { case signIn = "auth.signIn", signUp = "auth.signUp", resendConfirmation = "auth.resendConfirmation" }
+public enum NativeScreenState: String, Sendable { case `public`, sessionVerified, confirmationPending, resetRequested, passwordRecovery, passwordUpdated, recoveryExpired }
+public enum NativeAuthOperation: String, Decodable, Sendable { case signIn = "auth.signIn", signUp = "auth.signUp", resendConfirmation = "auth.resendConfirmation", sendPasswordReset = "auth.sendPasswordReset", updatePassword = "auth.updatePassword" }
 public enum AuthDestination: String, Decodable, Sendable {
     case login = "auth.login", createAccount = "auth.createAccount", forgotPassword = "auth.forgotPassword"
 }
@@ -61,12 +62,16 @@ public struct ScreenDocument: Equatable, Sendable {
         if case .authScreen(_, .sessionVerified) = root.content { return true }
         return false
     }
-    public func permitsRendering(sessionVerified: Bool, confirmationPending: Bool = false) -> Bool {
+    public func permitsRendering(sessionVerified: Bool, confirmationPending: Bool = false, recoveryState: RecoveryState = .none) -> Bool {
         guard case let .authScreen(_, state) = root.content else { return false }
         switch state {
         case .public: return true
         case .sessionVerified: return sessionVerified
         case .confirmationPending: return confirmationPending && !sessionVerified
+        case .resetRequested: return recoveryState == .resetRequested && !sessionVerified
+        case .passwordRecovery: return recoveryState == .passwordRecovery && !sessionVerified
+        case .passwordUpdated: return recoveryState == .passwordUpdated && !sessionVerified
+        case .recoveryExpired: return recoveryState == .recoveryExpired && !sessionVerified
         }
     }
 
@@ -104,7 +109,8 @@ public struct ScreenDocument: Equatable, Sendable {
             }
             let legalCount = nodes.filter { if case .legal = $0.content { return true }; return false }.count
             guard case let .authScreen(_, state) = root.content, legalCount <= 1 else { throw ScreenFailure.invalidResponse }
-            if !modes.isEmpty && state != .public { throw ScreenFailure.invalidResponse }
+            if !modes.isEmpty && state != .public && !(capability == .recovery && modes == ["updatePassword"] && state == .passwordRecovery) { throw ScreenFailure.invalidResponse }
+            if modes == ["updatePassword"] && state != .passwordRecovery { throw ScreenFailure.invalidResponse }
             if modes.contains("signUp") && legalCount != 1 { throw ScreenFailure.invalidResponse }
             for node in nodes {
                 let buttons: [ScreenButton]
@@ -117,6 +123,10 @@ public struct ScreenDocument: Equatable, Sendable {
                     switch button.action {
                     case .native(.signIn): guard modes == ["signIn"], state == .public else { throw ScreenFailure.invalidResponse }
                     case .native(.signUp): guard modes == ["signUp"], state == .public, legalCount == 1 else { throw ScreenFailure.invalidResponse }
+                    case .native(.sendPasswordReset):
+                        guard capability == .recovery, (modes == ["passwordReset"] && state == .public) || (modes.isEmpty && state == .resetRequested) else { throw ScreenFailure.invalidResponse }
+                    case .native(.updatePassword):
+                        guard capability == .recovery, modes == ["updatePassword"], state == .passwordRecovery else { throw ScreenFailure.invalidResponse }
                     case .native(.resendConfirmation): guard state == .confirmationPending, modes.isEmpty else { throw ScreenFailure.invalidResponse }
                     default: break
                     }
@@ -124,11 +134,12 @@ public struct ScreenDocument: Equatable, Sendable {
             }
         }
         var messages: [AuthMessageKey: String] = [:]
-        if capability == .authMessages {
+        if capability == .authMessages || capability == .recovery {
+            let messageKeys = capability == .recovery ? AuthMessageKey.allCases : AuthMessageKey.authFlowKeys
             guard let parameters = roots[0]["parameters"] as? [String: Any],
                   let catalog = parameters["messages"] as? [String: Any],
-                  Set(catalog.keys) == Set(AuthMessageKey.allCases.map(\.rawValue)) else { throw ScreenFailure.invalidResponse }
-            for key in AuthMessageKey.allCases {
+                  Set(catalog.keys) == Set(messageKeys.map(\.rawValue)) else { throw ScreenFailure.invalidResponse }
+            for key in messageKeys {
                 guard let value = catalog[key.rawValue] as? String,
                       (1...240).contains(value.unicodeScalars.count) else { throw ScreenFailure.invalidResponse }
                 messages[key] = value
@@ -171,11 +182,12 @@ public struct ScreenDocument: Equatable, Sendable {
         let content: ScreenNode.Content
         switch item {
         case "AuthScreen":
-            try keys(p, required: capability == .authMessages ? ["screenId", "requiredNativeState", "messages"] : capability != .legacyAuth ? ["screenId", "requiredNativeState"] : ["screenId"])
+            try keys(p, required: (capability == .authMessages || capability == .recovery) ? ["screenId", "requiredNativeState", "messages"] : capability != .legacyAuth ? ["screenId", "requiredNativeState"] : ["screenId"])
             let state: NativeScreenState
             if capability != .legacyAuth {
                 guard let parsed = NativeScreenState(rawValue: try string(p, "requiredNativeState")) else { throw ScreenFailure.unsupported }
                 guard parsed != .confirmationPending || capability.supportsAuthFlow else { throw ScreenFailure.unsupported }
+                if [.resetRequested, .passwordRecovery, .passwordUpdated, .recoveryExpired].contains(parsed) && capability != .recovery { throw ScreenFailure.unsupported }
                 state = parsed
             } else { state = .public }
             guard children.filter(\.isFooter).count <= 1, children.filter({ if case .navigation = $0.content { return true }; return false }).count <= 1 else { throw ScreenFailure.invalidResponse }
@@ -211,8 +223,15 @@ public struct ScreenDocument: Equatable, Sendable {
                 return nil
             }
             let mode = try string(p, "mode")
-            let expected: Set<AuthField> = mode == "signUp" && capability.supportsAuthFlow ? [.email, .password, .passwordConfirmation] : [.email, .password]
-            guard forms <= 1, mode == "signIn" || (mode == "signUp" && capability.supportsAuthFlow),
+            let expected: Set<AuthField>
+            switch mode {
+            case "passwordReset" where capability == .recovery: expected = [.email]
+            case "updatePassword" where capability == .recovery: expected = [.password, .passwordConfirmation]
+            case "signUp" where capability.supportsAuthFlow: expected = [.email, .password, .passwordConfirmation]
+            case "signIn": expected = [.email, .password]
+            default: throw ScreenFailure.invalidResponse
+            }
+            guard forms <= 1,
                   fields.count == expected.count, Set(fields) == expected,
                   children.count - fields.count <= 1 else { throw ScreenFailure.invalidResponse }
             content = .authForm(mode: mode, secondary: try optionalButton(p["secondary"], capability: capability))
@@ -243,11 +262,12 @@ public struct ScreenDocument: Equatable, Sendable {
             try keys(action, required: ["kind", "operation"])
             guard let operation = NativeAuthOperation(rawValue: try string(action, "operation")) else { throw ScreenFailure.unsupported }
             guard operation == .signIn || capability.supportsAuthFlow else { throw ScreenFailure.unsupported }
+            if [.sendPasswordReset, .updatePassword].contains(operation) && capability != .recovery { throw ScreenFailure.unsupported }
             intent = .native(operation)
         case "navigate":
             try keys(action, required: ["kind", "destination"])
             guard let destination = AuthDestination(rawValue: try string(action, "destination")) else { throw ScreenFailure.unsupported }
-            guard capability.supportsAuthFlow ? destination != .forgotPassword : destination != .login else { throw ScreenFailure.unsupported }
+            guard capability.supportsAuthFlow ? (destination != .forgotPassword || capability == .recovery) : destination != .login else { throw ScreenFailure.unsupported }
             intent = .navigate(destination)
         default: throw ScreenFailure.unsupported
         }
@@ -275,7 +295,7 @@ public struct ScreenDocument: Equatable, Sendable {
         guard required.isSubset(of: actual), actual.isSubset(of: required.union(optional)) else { throw ScreenFailure.invalidResponse }
     }
 }
-public enum AuthScreenRoute: String, Sendable { case login, createAccount, verifyEmail }
+public enum AuthScreenRoute: String, Sendable { case login, createAccount, verifyEmail, forgotPassword, resetRequested, newPassword, passwordUpdated, recoveryExpired }
 public protocol ScreenProviding: Sendable {
     func loginScreen() async throws -> ScreenDocument
     func screen(_ route: AuthScreenRoute) async throws -> ScreenDocument
