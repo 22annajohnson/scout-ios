@@ -171,7 +171,7 @@
       "id": "onboarding-v1",
       "capability": "onboarding-v1",
       "repository": "22annajohnson/scout-backend",
-      "commit": "4cfc72f2d3e0015350771d1c8bf1daf8c5d64f82",
+      "commit": "0922a2f0e2c794b787d3b51e9104ea901375645f",
       "files": [
         {
           "source": "contracts/onboarding-v1/response.schema.json",
@@ -186,17 +186,17 @@
         {
           "source": "contracts/onboarding-v1/fixtures/basics.json",
           "local": "Resources/OnboardingFixtures/onboarding-basics.json",
-          "sha256": "56ce24ebe1ab184478b2d18ca610342d335ed62ed552ef554e91119c678fc4cb"
+          "sha256": "93751d67b8eb9b61314de887f18c81afffe77d0646da661243cc4b5ef55e1fdc"
         },
         {
           "source": "contracts/onboarding-v1/fixtures/sport-choice.json",
           "local": "Resources/OnboardingFixtures/onboarding-sport-choice.json",
-          "sha256": "1db253c053a7b0ec94ad295ac838542f7053a3ac40f4bd926bd9e5da98bf52f8"
+          "sha256": "ff6edc048abe7a23fa818fc456c336db3b790f7c4d793b15210612d659d369bf"
         },
         {
           "source": "contracts/onboarding-v1/fixtures/saved-photo.json",
           "local": "Resources/OnboardingFixtures/onboarding-saved-photo.json",
-          "sha256": "f0dbfaaccd381353c98c13c31a8f30481d0ad22ad4182900188a69568b3e1afc"
+          "sha256": "7aacb0409d6c121cf59a710acd460b025f521a4416e5fc8528a685f6601d393d"
         }
       ]
     }
