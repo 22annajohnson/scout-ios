@@ -96,18 +96,12 @@ struct SwipeHost: View {
             VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? 16) {
                 ForEach(candidate.root.children) { node in
                     if case .gallery = node.content {
-                        SwipeComponentFactory(node: node, candidateID: candidate.id, model: model)
+                        SwipeComponentFactory(node: node, candidateID: candidate.id, model: model, swipeChanged: { value in updateDrag(value, width: width) }, swipeEnded: { endDrag($0, velocity: $1, cancelled: $2, width: width) })
                     } else {
                         SwipeComponentFactory(node: node, candidateID: candidate.id, model: model)
                         .overlay { SwipePanSurface(enabled: model.canDecide, changed: { value in
-                            offset = CGSize(width: value.width, height: value.height)
-                            let reached = SwipeGesturePolicy.progress(x: value.width, width: width) >= 1
-                            if reached && !crossedThreshold { UIImpactFeedbackGenerator(style: .soft).impactOccurred() }
-                            crossedThreshold = reached
-                        }, ended: { value, velocity, cancelled in
-                            guard !cancelled, let decision = SwipeGesturePolicy.decision(x: value.width, y: value.height, velocityX: velocity, width: width) else { reset(); return }
-                            commit(decision)
-                        }).accessibilityHidden(true) }
+                            updateDrag(value, width: width)
+                        }, ended: { endDrag($0, velocity: $1, cancelled: $2, width: width) }).accessibilityHidden(true) }
                     }
                 }
             }.padding(style.padding ?? EdgeInsets()).foregroundStyle(style.foreground ?? ScoutTheme.primary).tint(style.accent ?? ScoutTheme.mint).background(style.background ?? ScoutTheme.canvas)
@@ -124,6 +118,16 @@ struct SwipeHost: View {
                         .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }.accessibilityIdentifier("swipe.card").accessibilityValue(candidate.id.uuidString.lowercased())
+    }
+    private func updateDrag(_ value: CGSize, width: CGFloat) {
+        offset = value
+        let reached = SwipeGesturePolicy.progress(x: value.width, width: width) >= 1
+        if reached && !crossedThreshold { UIImpactFeedbackGenerator(style: .soft).impactOccurred() }
+        crossedThreshold = reached
+    }
+    private func endDrag(_ value: CGSize, velocity: CGFloat, cancelled: Bool, width: CGFloat) {
+        guard !cancelled, let decision = SwipeGesturePolicy.decision(x: value.width, y: value.height, velocityX: velocity, width: width) else { reset(); return }
+        commit(decision)
     }
     private func decisionButton(_ decision: SwipeDecision, icon: ScoutSwipeIcon.Kind) -> some View {
         Button { commit(decision) } label: { ScoutSwipeIcon(icon).frame(width: 52, height: 52) }

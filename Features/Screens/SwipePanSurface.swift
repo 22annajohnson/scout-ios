@@ -3,10 +3,11 @@ import SwiftUI
 import UIKit
 
 /// Transparent gesture-only overlay. SwiftUI retains ownership of profile layout/rendering.
-/// Attached only below the gallery; vertical pans fail before recognition so the ancestor
+/// Vertical pans fail before recognition so the ancestor
 /// UIScrollView keeps scrolling. No nested hosting controller or independent layout tree.
 struct SwipePanSurface: UIViewRepresentable {
     var enabled: Bool
+    var tapped: ((Bool) -> Void)? = nil
     var changed: (CGSize) -> Void
     var ended: (CGSize, CGFloat, Bool) -> Void
 
@@ -19,6 +20,9 @@ struct SwipePanSurface: UIViewRepresentable {
         pan.delegate = context.coordinator
         pan.cancelsTouchesInView = false
         view.addGestureRecognizer(pan)
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap(_:)))
+        tap.require(toFail: pan)
+        view.addGestureRecognizer(tap)
         context.coordinator.recognizer = pan
         return view
     }
@@ -37,6 +41,10 @@ struct SwipePanSurface: UIViewRepresentable {
         }
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
             other.view is UIScrollView
+        }
+        @objc func tap(_ tap: UITapGestureRecognizer) {
+            guard parent.enabled, let view = tap.view else { return }
+            parent.tapped?(tap.location(in: view).x >= view.bounds.midX)
         }
         @objc func pan(_ pan: UIPanGestureRecognizer) {
             let point = pan.translation(in: pan.view)

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "repository": "22annajohnson/scout-backend",
-  "commit": "18b92b13e29d9e368822db135520e9431a48ff12",
+  "commit": "7e096012a27c16ed7b638f377a745c93c315b004",
   "artifact": "contracts/dist/scout-mobile-contracts.zip",
-  "sha256": "a299341d3fcc282c4e6d0d89f9c95b36ea717d8524a2a6cf67bdc7679cbb3490"
+  "sha256": "14ccca5e70282ef2b32d753000039b75327392973ad294f423b060dbe940ac6c"
 }

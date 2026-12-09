@@ -57,7 +57,7 @@ from the isolated BFF on port 8081. Credentials were not needed for these presen
 `swipe-v1` uses the current Scout V2 frames 40:1632, 40:1870, 124:7183 and
 338:8729. The separate typed swipe factory renders the ordered BFF tree (Gallery,
 Identity, Stack, MatchVibe and Text), rather than inferring layouts from candidate IDs.
-The gallery owns horizontal photo gestures; horizontal drags on profile content decide
+Tapping the left/right photo region browses photos; horizontal drags anywhere on the card decide
 pass/like, while vertical intent remains with the profile scroll view. Accessible buttons
 provide the same decisions. Reduce Motion replaces travel/rotation with a fade.
 

@@ -7,7 +7,7 @@ public enum SwipeMessage: String, CaseIterable, Sendable {
     public var fallback: String {
         switch self {
         case .title: "Find your next player"
-        case .hint: "Swipe photos ↔ · Scroll for profile details ↓"
+        case .hint: "Tap photos to browse. Scroll for details. Swipe left to pass or right to like."
         case .loading: "Finding players"
         case .emptyTitle: "You're all caught up"
         case .emptyDetail: "Check back for more players."

@@ -7,6 +7,8 @@ struct SwipeComponentFactory: View {
     let node: SwipeNode
     let candidateID: UUID
     let model: SwipeModel
+    var swipeChanged: ((CGSize) -> Void)? = nil
+    var swipeEnded: ((CGSize, CGFloat, Bool) -> Void)? = nil
     var style: ScoutComponentStyle { node.presentation.nativeStyle }
     var body: some View {
         switch node.content {
@@ -22,7 +24,7 @@ struct SwipeComponentFactory: View {
                 .padding(style.padding ?? EdgeInsets()).foregroundStyle(style.foreground ?? ScoutTheme.primary).background(style.background ?? .clear, in: RoundedRectangle(cornerRadius: 22))
                 .overlay(RoundedRectangle(cornerRadius: 22).stroke(style.border ?? .clear, lineWidth: 1))
         case .gallery(let photos, let distance):
-            SwipePhotoGallery(photos: photos, distance: distance, identity: node.children.first, candidateID: candidateID, model: model, style: style)
+            SwipePhotoGallery(photos: photos, distance: distance, identity: node.children.first, candidateID: candidateID, model: model, style: style, swipeChanged: swipeChanged, swipeEnded: swipeEnded)
         case .identity(let identity): identityView(identity)
         case .vibe(let vibe):
             ScoutMatchVibe(eyebrow: vibe.eyebrow, title: vibe.title, detail: vibe.detail, traitsHeading: vibe.traitsHeading, basis: vibe.basis,
@@ -57,28 +59,25 @@ private struct SwipePhotoGallery: View {
     let candidateID: UUID
     let model: SwipeModel
     let style: ScoutComponentStyle
+    var swipeChanged: ((CGSize) -> Void)?
+    var swipeEnded: ((CGSize, CGFloat, Bool) -> Void)?
     @State private var selected = 0
     @Environment(\.dynamicTypeSize) private var dynamicType
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            TabView(selection: $selected) {
-                ForEach(Array(photos.enumerated()), id: \.element.id) { index, photo in
-                    ZStack {
-                        ScoutTheme.panel
-                        if let data = model.imageData(photoID: photo.id, candidateID: candidateID), let image = UIImage(data: data) {
-                            Image(uiImage: image).resizable().scaledToFill()
-                        } else {
-                            VStack(spacing: 8) {
-                                Image(systemName: "person.crop.rectangle")
-                                Text(model.text(.photoUnavailable)).font(ScoutTheme.font(.caption))
-                                Button(model.text(.retry)) { Task { await model.photo(photo, candidateID: candidateID) } }
-                            }.foregroundStyle(style.secondaryForeground ?? ScoutTheme.secondary)
-                        }
-                    }.clipped().tag(index).accessibilityLabel(photo.accessibilityLabel)
-                        .task { await model.photo(photo, candidateID: candidateID) }
+            let photo = photos[selected]
+            ZStack {
+                ScoutTheme.panel
+                if let data = model.imageData(photoID: photo.id, candidateID: candidateID), let image = UIImage(data: data) {
+                    Image(uiImage: image).resizable().scaledToFill()
+                } else {
+                    VStack(spacing: 8) {
+                        Image(systemName: "person.crop.rectangle")
+                        Text(model.text(.photoUnavailable)).font(ScoutTheme.font(.caption))
+                    }.foregroundStyle(style.secondaryForeground ?? ScoutTheme.secondary)
                 }
-            }.tabViewStyle(.page(indexDisplayMode: .never))
-                .accessibilityIdentifier("swipe.photos")
+            }.clipped().accessibilityLabel(photo.accessibilityLabel)
+                .task(id: photo.id) { await model.photo(photo, candidateID: candidateID) }
             LinearGradient(stops: [.init(color: ScoutTheme.canvas.opacity(0.05), location: 0.35), .init(color: ScoutTheme.canvas.opacity(0.7), location: 0.7), .init(color: ScoutTheme.canvas, location: 1)], startPoint: .top, endPoint: .bottom).allowsHitTesting(false)
             if let identity {
                 SwipeComponentFactory(node: identity, candidateID: candidateID, model: model)
@@ -93,6 +92,17 @@ private struct SwipePhotoGallery: View {
             }.padding(24).allowsHitTesting(false)
         }
         .frame(height: dynamicType.isAccessibilitySize ? 680 : 556)
+        .overlay {
+            if let swipeChanged, let swipeEnded {
+                SwipePanSurface(enabled: model.canDecide, tapped: { forward in
+                    selected = min(photos.count - 1, max(0, selected + (forward ? 1 : -1)))
+                    Task { await model.photo(photos[selected], candidateID: candidateID) }
+                }, changed: swipeChanged, ended: swipeEnded).accessibilityHidden(true)
+            }
+        }
+        .accessibilityIdentifier("swipe.photos")
+        .accessibilityValue(photos[selected].id.uuidString.lowercased())
+        .accessibilityAction(named: model.text(.retry)) { Task { await model.photo(photos[selected], candidateID: candidateID) } }
         .clipped().foregroundStyle(style.foreground ?? ScoutTheme.primary)
         .padding(style.padding ?? EdgeInsets()).background(style.background ?? .clear)
         .accessibilityAction(named: model.text(.previousPhoto)) { selected = max(0, selected - 1) }

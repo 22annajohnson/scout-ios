@@ -27,15 +27,21 @@ final class SwipeTests: XCTestCase {
         XCTAssertTrue(like.waitForExistence(timeout: 5))
     }
 
-    @MainActor func testPhotoAndVerticalBrowsingAndPartialDragDoNotSubmit() {
+    @MainActor func testPhotoTapsAndVerticalBrowsingAndPartialDragDoNotSubmit() {
         let app = XCUIApplication()
         app.launchArguments = ["--swipe-fixture"]
         app.launch()
         XCTAssertTrue(app.buttons["swipe.like"].waitForExistence(timeout: 10))
         let card = app.scrollViews["swipe.card"]
         let original = card.value as? String
-        let photoStart = card.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.25))
-        photoStart.press(forDuration: 0.05, thenDragTo: card.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.25)))
+        let gallery = app.descendants(matching: .any).matching(identifier: "swipe.photos").firstMatch
+        let firstPhoto = gallery.value as? String
+        XCTAssertNotNil(firstPhoto)
+        card.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.25)).tap()
+        XCTAssertNotEqual(gallery.value as? String, firstPhoto)
+        XCTAssertEqual(card.value as? String, original)
+        card.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.25)).tap()
+        XCTAssertEqual(gallery.value as? String, firstPhoto)
         XCTAssertEqual(card.value as? String, original)
         card.swipeUp()
         XCTAssertEqual(card.value as? String, original)
@@ -60,6 +66,25 @@ final class SwipeTests: XCTestCase {
             let title = app.staticTexts["A new player to discover"]
             XCTAssertTrue(title.isHittable)
             let start = title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: direction * 170, dy: 0)))
+            expectation(for: NSPredicate { _, _ in card.value as? String != original }, evaluatedWith: nil)
+            waitForExpectations(timeout: 5)
+        }
+    }
+
+    @MainActor func testPhotoAreaSwipesDecideCardsBothWays() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--swipe-fixture"]
+        app.launch()
+        XCTAssertTrue(app.buttons["swipe.like"].waitForExistence(timeout: 10))
+        let card = app.scrollViews["swipe.card"]
+        let partial = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+        let first = card.value as? String
+        partial.press(forDuration: 0.1, thenDragTo: partial.withOffset(CGVector(dx: 15, dy: 0)))
+        XCTAssertEqual(card.value as? String, first)
+        for direction: CGFloat in [-1, 1] {
+            let original = card.value as? String
+            let start = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
             start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: direction * 170, dy: 0)))
             expectation(for: NSPredicate { _, _ in card.value as? String != original }, evaluatedWith: nil)
             waitForExpectations(timeout: 5)
