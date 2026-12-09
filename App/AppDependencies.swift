@@ -119,9 +119,9 @@ private struct OnboardingPreviewProvider: OnboardingProviding {
     func load(userID: UUID) async throws -> OnboardingSnapshot {
         if ProcessInfo.processInfo.arguments.contains("--slow-onboarding-fixture") { try await Task.sleep(for: .seconds(5)) }
         let name = ProcessInfo.processInfo.environment["SCOUT_ONBOARDING_FIXTURE"] ?? "onboarding-basics"
-        guard ["onboarding-basics", "onboarding-sport-choice", "onboarding-saved-photo"].contains(name),
+        guard ["onboarding-basics", "onboarding-sport-choice", "onboarding-saved-photo", "onboarding-v2-basics"].contains(name),
               let url = Bundle.main.url(forResource: name, withExtension: "json") else { throw ScreenFailure.configuration }
-        return try .decode(Data(contentsOf: url), expectedUserID: userID)
+        return try .decode(Data(contentsOf: url), expectedUserID: userID, capability: name == "onboarding-v2-basics" ? .onboardingPresentation : .onboarding)
     }
     func submit(_ mutation: OnboardingMutation, userID: UUID) async throws -> OnboardingSnapshot {
         if ProcessInfo.processInfo.arguments.contains("--slow-onboarding-fixture") { try await Task.sleep(for: .seconds(5)) }

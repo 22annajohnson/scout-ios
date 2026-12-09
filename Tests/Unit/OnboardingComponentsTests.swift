@@ -6,10 +6,10 @@ import XCTest
 final class OnboardingComponentsTests: XCTestCase {
     @MainActor func testOnboardingComponentsRenderAtCompactWidthAndLargeType() throws {
         let content = VStack(spacing: 20) {
-            ScoutLogo(size: .onboarding)
+            ScoutNavigationHeader(logoSize: .onboarding, caption: "", backLabel: "Previous step") {}
             ScoutChoiceCard(title: "Pickleball", detail: "Start here. Find your next good game.", status: "SELECTED ✓", selected: true, available: true) {}
             ScoutChoiceCard(title: "Tennis", detail: "Next up. We’ll keep you posted.", status: "COMING SOON", selected: false, available: false) {}
-            ScoutPhotoStarter(title: "A face to the name.", detail: "One photo is plenty to start. Or skip it for now.", accessibilityText: "No photo selected")
+            ScoutPhotoPickerCard(title: "A face to the name.", detail: "One photo is plenty to start. Or skip it for now.", accessibilityText: "No photo selected")
         }.padding(24).frame(width: 375).background(ScoutTheme.canvas).environment(\.dynamicTypeSize, .accessibility1)
         let renderer = ImageRenderer(content: content)
         let image = try XCTUnwrap(renderer.uiImage)

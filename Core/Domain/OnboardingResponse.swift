@@ -17,7 +17,8 @@ public struct OnboardingSnapshot: Equatable, Sendable {
     public let photoID: UUID?
     public let screen: ScreenDocument
 
-    public static func decode(_ data: Data, expectedUserID: UUID) throws -> Self {
+    public static func decode(_ data: Data, expectedUserID: UUID, capability: ScreenCapability = .onboarding) throws -> Self {
+        guard capability == .onboarding || capability == .onboardingPresentation else { throw ScreenFailure.unsupported }
         let result = try OnboardingJSON.result(data)
         try OnboardingJSON.keys(result, ["userId", "revision", "currentStep", "reachedStep", "completed", "firstName", "age", "sportId", "locationStatus", "latitude", "longitude", "photoStatus", "photoId", "screen"])
         let userID = try OnboardingJSON.uuid(result["userId"])
@@ -42,7 +43,7 @@ public struct OnboardingSnapshot: Equatable, Sendable {
               completed == (currentStep == .ready), completed == (reachedStep == .ready),
               !completed || (firstName != nil && age != nil && sportID != nil && locationStatus != .unset && photoStatus != .unset),
               let screenObject = result["screen"] as? [String: Any] else { throw ScreenFailure.invalidResponse }
-        let screen = try ScreenDocument.decode(JSONSerialization.data(withJSONObject: screenObject), capability: .onboarding)
+        let screen = try ScreenDocument.decode(JSONSerialization.data(withJSONObject: screenObject), capability: capability)
         return .init(userID: userID, revision: revision, currentStep: currentStep, reachedStep: reachedStep, completed: completed,
                      firstName: firstName, age: age, sportID: sportID, locationStatus: locationStatus, latitude: latitude,
                      longitude: longitude, photoStatus: photoStatus, photoID: photoID, screen: screen)

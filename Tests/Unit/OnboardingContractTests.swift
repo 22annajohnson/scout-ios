@@ -22,11 +22,83 @@ final class OnboardingContractTests: XCTestCase {
     }
     private func data(_ value: [String: Any]) throws -> Data { try JSONSerialization.data(withJSONObject: value) }
 
+    private func presentationEnvelope() -> [String: Any] {
+        var value = envelope()
+        var result = value["result"] as! [String: Any]
+        var screen = result["screen"] as! [String: Any]
+        var roots = screen["components"] as! [[String: Any]]
+        var parameters = roots[0]["parameters"] as! [String: Any]
+        parameters["messages"] = Dictionary(uniqueKeysWithValues: OnboardingMessageKey.allCases.map { ($0.rawValue, "Server " + $0.rawValue) })
+        roots[0]["parameters"] = parameters
+        var children = roots[0]["components"] as! [[String: Any]]
+        children.insert(node("OnboardingNavigation", "header", ["brand": "SCOUT", "brandSize": "regular", "trailing": ["kind": "button", "icon": "back", "accessibilityLabel": "Previous step", "action": ["kind": "submit", "operation": "back"]]]), at: 0)
+        roots[0]["components"] = children; screen["components"] = roots; result["screen"] = screen; value["result"] = result
+        return value
+    }
+    func testPresentationCatalogAndHeaderAreSuppliedWithoutChangingAuthorization() throws {
+        let value = presentationEnvelope()
+        let decoded = try OnboardingSnapshot.decode(data(value), expectedUserID: actorID, capability: .onboardingPresentation)
+        XCTAssertEqual(decoded.screen.onboardingMessages[.locationDenied], "Server locationDenied")
+        guard case let .navigationHeader(size, caption, label, action) = decoded.screen.root.children[0].content else { return XCTFail("Expected reusable header") }
+        XCTAssertEqual(size, "regular"); XCTAssertEqual(caption, ""); XCTAssertEqual(label, "Previous step")
+        XCTAssertEqual(action, .submit(.back))
+        XCTAssertFalse(decoded.screen.permitsRendering(sessionVerified: false))
+        XCTAssertThrowsError(try OnboardingSnapshot.decode(data(value), expectedUserID: actorID)) {
+            XCTAssertEqual($0 as? ScreenFailure, .invalidResponse)
+        }
+    }
+    func testHeaderVariantsAndUnsafeActionMutations() throws {
+        let mutations: [(String, (inout [String: Any]) -> Void, ScreenFailure?)] = [
+            ("caption", { $0["trailing"] = ["kind": "caption", "text": "Profile"] }, nil),
+            ("unsupported size", { $0["brandSize"] = "huge" }, .invalidResponse),
+            ("unsafe target", { $0["trailing"] = ["kind": "button", "icon": "back", "accessibilityLabel": "Back", "action": ["kind": "submit", "operation": "skipPhoto"]] }, .invalidResponse),
+            ("unknown field", { $0["url"] = "https://example.com" }, .invalidResponse),
+            ("empty accessibility", { $0["trailing"] = ["kind": "button", "icon": "back", "accessibilityLabel": "", "action": ["kind": "submit", "operation": "back"]] }, .invalidResponse)
+        ]
+        for (name, mutate, expected) in mutations {
+            var value = presentationEnvelope(); var result = value["result"] as! [String: Any]
+            var screen = result["screen"] as! [String: Any]; var roots = screen["components"] as! [[String: Any]]
+            var children = roots[0]["components"] as! [[String: Any]]
+            var parameters = children[0]["parameters"] as! [String: Any]
+            mutate(&parameters); children[0]["parameters"] = parameters; children[0]["presentation"] = ["spacing": 24]
+            roots[0]["components"] = children; screen["components"] = roots; result["screen"] = screen; value["result"] = result
+            if let expected {
+                XCTAssertThrowsError(try OnboardingSnapshot.decode(data(value), expectedUserID: actorID, capability: .onboardingPresentation), name) {
+                    XCTAssertEqual($0 as? ScreenFailure, expected, name)
+                }
+            } else {
+                let decoded = try OnboardingSnapshot.decode(data(value), expectedUserID: actorID, capability: .onboardingPresentation)
+                XCTAssertEqual(decoded.screen.root.children[0].presentation.spacing, 24)
+                guard case .navigationHeader(_, "Profile", nil, nil) = decoded.screen.root.children[0].content else { return XCTFail(name) }
+            }
+        }
+    }
+
+    func testPresentationCatalogMutationsRejectSpecificFailures() throws {
+        let cases: [(String, (inout [String: Any]) -> Void)] = [
+            ("missing", { $0.removeValue(forKey: "loading") }),
+            ("unknown", { $0["execute"] = "savePhoto" }),
+            ("empty", { $0["saving"] = "" }),
+            ("oversized", { $0["saving"] = String(repeating: "x", count: 241) }),
+            ("wrong type", { $0["saving"] = true })
+        ]
+        for (name, mutate) in cases {
+            var value = presentationEnvelope(); var result = value["result"] as! [String: Any]
+            var screen = result["screen"] as! [String: Any]; var roots = screen["components"] as! [[String: Any]]
+            var parameters = roots[0]["parameters"] as! [String: Any]; var messages = parameters["messages"] as! [String: Any]
+            mutate(&messages); parameters["messages"] = messages; roots[0]["parameters"] = parameters
+            screen["components"] = roots; result["screen"] = screen; value["result"] = result
+            XCTAssertThrowsError(try OnboardingSnapshot.decode(data(value), expectedUserID: actorID, capability: .onboardingPresentation), name) {
+                XCTAssertEqual($0 as? ScreenFailure, .invalidResponse, name)
+            }
+        }
+    }
+
     func testPinnedCanonicalExamplesDecodeAndPreserveSavedPhoto() throws {
         let expected = UUID(uuidString: "11111111-1111-4111-8111-111111111111")!
-        for name in ["onboarding-basics", "onboarding-sport-choice", "onboarding-saved-photo"] {
+        for name in ["onboarding-basics", "onboarding-sport-choice", "onboarding-saved-photo", "onboarding-v2-basics"] {
             let url = try XCTUnwrap(Bundle.main.url(forResource: name, withExtension: "json"))
-            let snapshot = try OnboardingSnapshot.decode(Data(contentsOf: url), expectedUserID: expected)
+            let snapshot = try OnboardingSnapshot.decode(Data(contentsOf: url), expectedUserID: expected, capability: name == "onboarding-v2-basics" ? .onboardingPresentation : .onboarding)
             XCTAssertEqual(snapshot.userID, expected)
             XCTAssertTrue(snapshot.screen.requiresVerifiedSession)
             if name == "onboarding-saved-photo" {

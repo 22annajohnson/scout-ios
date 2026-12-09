@@ -12,8 +12,10 @@ public enum ScreenCapability: String, Sendable {
     case authMessages = "auth-flow-v2"
     case recovery = "auth-recovery-v1"
     case onboarding = "onboarding-v1"
+    case onboardingPresentation = "onboarding-v2"
+    var supportsOnboarding: Bool { self == .onboarding || self == .onboardingPresentation }
     public var supportsAuthFlow: Bool { self == .authFlow || self == .authMessages || self == .recovery }
-    var supportsPresentation: Bool { self == .onboarding || self == .styledComposition || supportsAuthFlow }
+    var supportsPresentation: Bool { supportsOnboarding || self == .styledComposition || supportsAuthFlow }
 }
 public enum NativeScreenState: String, Sendable { case `public`, sessionVerified, confirmationPending, resetRequested, passwordRecovery, passwordUpdated, recoveryExpired }
 public enum NativeAuthOperation: String, Decodable, Sendable { case signOut = "auth.signOut", signIn = "auth.signIn", signUp = "auth.signUp", resendConfirmation = "auth.resendConfirmation", sendPasswordReset = "auth.sendPasswordReset", updatePassword = "auth.updatePassword" }
@@ -47,6 +49,7 @@ public struct ScreenNode: Identifiable, Equatable, Sendable {
     public enum Content: Equatable, Sendable {
         case authScreen(screenID: String, requiredState: NativeScreenState)
         case onboardingNavigation(back: Bool, caption: String)
+        case navigationHeader(brandSize: String, caption: String, backLabel: String?, action: ScreenAction?)
         case profileForm
         case profileField(field: ProfileField, label: String, placeholder: String, helper: String)
         case choice(value: String, title: String, detail: String, status: String, selected: Bool, available: Bool)
@@ -66,6 +69,7 @@ public struct ScreenNode: Identifiable, Equatable, Sendable {
 public struct ScreenDocument: Equatable, Sendable {
     public let requestID: String
     public let authMessages: [AuthMessageKey: String]
+    public var onboardingMessages: [OnboardingMessageKey: String] = [:]
     public let root: ScreenNode
     public var requiresVerifiedSession: Bool {
         if case .authScreen(_, .sessionVerified) = root.content { return true }
@@ -154,7 +158,16 @@ public struct ScreenDocument: Equatable, Sendable {
                 messages[key] = value
             }
         }
-        return ScreenDocument(requestID: requestID, authMessages: messages, root: root)
+        var onboardingMessages: [OnboardingMessageKey: String] = [:]
+        if capability == .onboardingPresentation {
+            guard let parameters = roots[0]["parameters"] as? [String: Any],
+                  let catalog = parameters["messages"] as? [String: Any],
+                  Set(catalog.keys) == Set(OnboardingMessageKey.allCases.map(\.rawValue)) else { throw ScreenFailure.invalidResponse }
+            for key in OnboardingMessageKey.allCases {
+                onboardingMessages[key] = try string(catalog, key.rawValue, max: 240)
+            }
+        }
+        return ScreenDocument(requestID: requestID, authMessages: messages, onboardingMessages: onboardingMessages, root: root)
     }
 
     private static func decodeNode(_ node: [String: Any], parent: String?, depth: Int,
@@ -163,13 +176,13 @@ public struct ScreenDocument: Equatable, Sendable {
         let item = try string(node, "item", max: 80)
         let authSupported: Set<String> = ["AuthScreen", "AuthStack", "AuthNavigation", "AuthIntroduction", "AuthNotice", "AuthForm", "AuthField", "AuthActions", "AuthProgress", "AuthLegal"]
         let onboardingSupported: Set<String> = ["OnboardingScreen", "OnboardingNavigation", "AuthStack", "AuthIntroduction", "AuthNotice", "AuthProgress", "ProfileForm", "ProfileField", "ChoiceCard", "PhotoStarter", "Text", "OnboardingActions"]
-        let supported = capability == .onboarding ? onboardingSupported : authSupported
+        let supported = capability.supportsOnboarding ? onboardingSupported : authSupported
         guard supported.contains(item) else { throw ScreenFailure.unsupported }
         if capability == .legacyAuth && ["AuthStack", "AuthNotice"].contains(item) { throw ScreenFailure.unsupported }
         if item == "AuthLegal" && !capability.supportsAuthFlow { throw ScreenFailure.unsupported }
         if item == "AuthProgress" && !capability.supportsPresentation { throw ScreenFailure.unsupported }
         let permitted: Set<String>
-        if capability == .onboarding {
+        if capability.supportsOnboarding {
             switch parent {
             case nil: permitted = ["OnboardingScreen"]
             case "OnboardingScreen": permitted = onboardingSupported.subtracting(["OnboardingScreen", "ProfileField"])
@@ -177,13 +190,14 @@ public struct ScreenDocument: Equatable, Sendable {
             case "ProfileForm": permitted = ["ProfileField"]
             default: permitted = []
             }
-        } else { switch parent {
-        case nil: permitted = ["AuthScreen"]
-        case "AuthScreen": permitted = ["AuthStack", "AuthNavigation", "AuthIntroduction", "AuthNotice", "AuthForm", "AuthActions", "AuthProgress", "AuthLegal"]
-        case "AuthStack": permitted = ["AuthStack", "AuthIntroduction", "AuthNotice", "AuthForm", "AuthActions", "AuthProgress", "AuthLegal"]
-        case "AuthForm": permitted = ["AuthField", "AuthNotice"]
-        default: permitted = []
-        }
+        } else {
+            switch parent {
+            case nil: permitted = ["AuthScreen"]
+            case "AuthScreen": permitted = ["AuthStack", "AuthNavigation", "AuthIntroduction", "AuthNotice", "AuthForm", "AuthActions", "AuthProgress", "AuthLegal"]
+            case "AuthStack": permitted = ["AuthStack", "AuthIntroduction", "AuthNotice", "AuthForm", "AuthActions", "AuthProgress", "AuthLegal"]
+            case "AuthForm": permitted = ["AuthField", "AuthNotice"]
+            default: permitted = []
+            }
         }
         guard permitted.contains(item) else { throw ScreenFailure.invalidResponse }
         let container = ["AuthScreen", "OnboardingScreen", "AuthStack", "AuthForm", "ProfileForm"].contains(item)
@@ -202,15 +216,35 @@ public struct ScreenDocument: Equatable, Sendable {
         let content: ScreenNode.Content
         switch item {
         case "OnboardingScreen":
-            try keys(p, required: ["screenId", "requiredNativeState"])
+            try keys(p, required: capability == .onboardingPresentation ? ["screenId", "requiredNativeState", "messages"] : ["screenId", "requiredNativeState"])
             guard try string(p, "requiredNativeState") == "sessionVerified",
                   children.filter(\.isFooter).count <= 1,
-                  children.filter({ if case .onboardingNavigation = $0.content { return true }; return false }).count <= 1 else { throw ScreenFailure.invalidResponse }
+                  children.filter({ switch $0.content { case .onboardingNavigation, .navigationHeader: return true; default: return false } }).count <= 1 else { throw ScreenFailure.invalidResponse }
             content = .authScreen(screenID: try string(p, "screenId", max: 80), requiredState: .sessionVerified)
         case "OnboardingNavigation":
-            try keys(p, required: ["brand", "back", "caption"])
-            guard try string(p, "brand") == "SCOUT" else { throw ScreenFailure.unsupported }
-            content = .onboardingNavigation(back: try boolean(p["back"]), caption: try string(p, "caption", max: 80, allowEmpty: true))
+            if capability == .onboardingPresentation {
+                try keys(p, required: ["brand", "brandSize", "trailing"])
+                guard try string(p, "brand") == "SCOUT" else { throw ScreenFailure.unsupported }
+                let size = try string(p, "brandSize")
+                guard ["compact", "regular"].contains(size), let trailing = p["trailing"] as? [String: Any] else { throw ScreenFailure.invalidResponse }
+                switch try string(trailing, "kind") {
+                case "caption":
+                    try keys(trailing, required: ["kind", "text"])
+                    content = .navigationHeader(brandSize: size, caption: try string(trailing, "text", max: 80, allowEmpty: true), backLabel: nil, action: nil)
+                case "button":
+                    try keys(trailing, required: ["kind", "icon", "accessibilityLabel", "action"])
+                    guard try string(trailing, "icon") == "back", let action = trailing["action"] as? [String: Any] else { throw ScreenFailure.invalidResponse }
+                    try keys(action, required: ["kind", "operation"])
+                    guard try string(action, "kind") == "submit", try string(action, "operation") == "back" else { throw ScreenFailure.invalidResponse }
+                    let decodedAction = ScreenAction.submit(.back)
+                    content = .navigationHeader(brandSize: size, caption: "", backLabel: try string(trailing, "accessibilityLabel", max: 80), action: decodedAction)
+                default: throw ScreenFailure.unsupported
+                }
+            } else {
+                try keys(p, required: ["brand", "back", "caption"])
+                guard try string(p, "brand") == "SCOUT" else { throw ScreenFailure.unsupported }
+                content = .onboardingNavigation(back: try boolean(p["back"]), caption: try string(p, "caption", max: 80, allowEmpty: true))
+            }
         case "ProfileForm":
             try keys(p, required: ["mode"])
             guard try string(p, "mode") == "basics" else { throw ScreenFailure.unsupported }
@@ -263,7 +297,7 @@ public struct ScreenDocument: Equatable, Sendable {
             content = .navigation(brand: try string(p, "brand", max: 80), back: back)
         case "AuthIntroduction":
             try keys(p, required: ["eyebrow", "title", "detail"])
-            content = .introduction(eyebrow: try string(p, "eyebrow", max: 80, allowEmpty: capability == .onboarding), title: try string(p, "title", max: 120), detail: try string(p, "detail", max: 240))
+            content = .introduction(eyebrow: try string(p, "eyebrow", max: 80, allowEmpty: capability.supportsOnboarding), title: try string(p, "title", max: 120), detail: try string(p, "detail", max: 240))
         case "AuthLegal":
             try keys(p, required: ["detail", "termsLabel", "privacyLabel"])
             content = .legal(detail: try string(p, "detail", max: 240), termsLabel: try string(p, "termsLabel", max: 80), privacyLabel: try string(p, "privacyLabel", max: 80))
@@ -306,7 +340,7 @@ public struct ScreenDocument: Equatable, Sendable {
             content = .actions(primary: primary, secondary: try optionalButton(p["secondary"], capability: capability), placement: placement)
         default: throw ScreenFailure.unsupported
         }
-        return ScreenNode(id: id, content: content, children: children, presentation: try ComponentPresentation.decode(node["presentation"], component: item, onboarding: capability == .onboarding))
+        return ScreenNode(id: id, content: content, children: children, presentation: try ComponentPresentation.decode(node["presentation"], component: item, onboarding: capability.supportsOnboarding, navigationSpacing: capability == .onboardingPresentation))
     }
     private static func optionalButton(_ value: Any?, capability: ScreenCapability) throws -> ScreenButton? {
         guard let value else { return nil }
@@ -314,11 +348,11 @@ public struct ScreenDocument: Equatable, Sendable {
         try keys(button, required: ["label", "action"], optional: capability.supportsPresentation ? ["presentation"] : [])
         let intent: ScreenAction
         switch try string(action, "kind") {
-        case "submit" where capability == .onboarding:
+        case "submit" where capability.supportsOnboarding:
             try keys(action, required: ["kind", "operation"])
             guard let operation = OnboardingOperation(rawValue: try string(action, "operation")) else { throw ScreenFailure.unsupported }
             intent = .submit(operation)
-        case "native" where capability == .onboarding:
+        case "native" where capability.supportsOnboarding:
             try keys(action, required: ["kind", "operation"])
             let name = try string(action, "operation")
             if name == NativeAuthOperation.signOut.rawValue { intent = .native(.signOut) }
@@ -331,7 +365,7 @@ public struct ScreenDocument: Equatable, Sendable {
             guard operation == .signIn || capability.supportsAuthFlow else { throw ScreenFailure.unsupported }
             if [.sendPasswordReset, .updatePassword].contains(operation) && capability != .recovery { throw ScreenFailure.unsupported }
             intent = .native(operation)
-        case "navigate" where capability != .onboarding:
+        case "navigate" where !capability.supportsOnboarding:
             try keys(action, required: ["kind", "destination"])
             guard let destination = AuthDestination(rawValue: try string(action, "destination")) else { throw ScreenFailure.unsupported }
             guard capability.supportsAuthFlow ? (destination != .forgotPassword || capability == .recovery) : destination != .login else { throw ScreenFailure.unsupported }

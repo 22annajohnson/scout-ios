@@ -4,14 +4,18 @@ import ScoutDomain
 /// Only allowlisted, actor-scoped requests leave this adapter. Tokens never enter view state.
 public struct BFFOnboardingProvider: OnboardingProviding {
     private let baseURL: URL
+    private let capability: ScreenCapability
     private let session: URLSession
     private let token: @Sendable (UUID) async throws -> String
 
-    init(baseURL: URL, session: URLSession? = nil, token: @escaping @Sendable (UUID) async throws -> String) throws {
+    init(baseURL: URL, session: URLSession? = nil, capability: ScreenCapability = .onboardingPresentation, token: @escaping @Sendable (UUID) async throws -> String) throws {
+        // Bearer tokens require HTTPS; loopback HTTP supports local simulator integration only.
         let loopback = ["127.0.0.1", "localhost", "::1"].contains(baseURL.host ?? "")
         guard baseURL.scheme == "https" || (baseURL.scheme == "http" && loopback),
               baseURL.host != nil, baseURL.user == nil, baseURL.password == nil,
               baseURL.query == nil, baseURL.fragment == nil else { throw ScreenFailure.configuration }
+        guard capability == .onboarding || capability == .onboardingPresentation else { throw ScreenFailure.configuration }
+        self.capability = capability
         self.baseURL = baseURL
         self.token = token
         let config = URLSessionConfiguration.ephemeral
@@ -21,11 +25,11 @@ public struct BFFOnboardingProvider: OnboardingProviding {
         self.session = session ?? URLSession(configuration: config, delegate: OnboardingNoRedirects(), delegateQueue: nil)
     }
     public func load(userID: UUID) async throws -> OnboardingSnapshot {
-        try await .decode(request(path: "v1/onboarding", userID: userID), expectedUserID: userID)
+        try await .decode(request(path: "v1/onboarding", userID: userID), expectedUserID: userID, capability: capability)
     }
     public func submit(_ mutation: OnboardingMutation, userID: UUID) async throws -> OnboardingSnapshot {
         let data = try await request(path: "v1/onboarding/actions", method: "POST", body: mutation.encoded(), userID: userID)
-        return try .decode(data, expectedUserID: userID)
+        return try .decode(data, expectedUserID: userID, capability: capability)
     }
     public func upload(_ jpeg: Data, revision: Int, idempotencyKey: UUID, userID: UUID) async throws -> OnboardingPhotoReceipt {
         guard !jpeg.isEmpty, jpeg.count <= 2_097_152, revision >= 0 else { throw ScreenFailure.invalidResponse }
@@ -44,7 +48,7 @@ public struct BFFOnboardingProvider: OnboardingProviding {
         request.httpMethod = method; request.httpBody = body
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.setValue(ScreenCapability.onboarding.rawValue, forHTTPHeaderField: "X-Scout-Capabilities")
+        request.setValue(capability.rawValue, forHTTPHeaderField: "X-Scout-Capabilities")
         request.setValue(image ? "image/jpeg" : "application/json", forHTTPHeaderField: "Accept")
         if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         for (key, value) in headers { request.setValue(value, forHTTPHeaderField: key) }

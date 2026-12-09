@@ -28,20 +28,22 @@ public struct OnboardingHost: View {
                 NativeComponentFactory(node: snapshot.screen.root, form: unusedAuthForm, onboarding: model.form, actionsEnabled: !working, blockedActions: model.hasPendingPhoto ? [.submit(.savePhoto)] : [], dispatch: dispatch)
                     .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: model.snapshot?.currentStep)
             } else if model.isBusy || !model.hasAttemptedLoad {
-                ScoutLoadingScreen("Getting your setup ready")
+                ScoutLoadingScreen(model.text(.loading))
             } else {
                 ContentUnavailableView {
-                    Label("Your setup is unavailable", systemImage: "person.crop.circle")
-                } description: { Text(model.message ?? "Your progress will appear here once it is loaded.") }
+                    Label(model.text(.unavailableTitle), systemImage: "person.crop.circle")
+                } description: { Text(model.message ?? model.text(.unavailableDetail)) }
                 actions: {
-                    Button("Try again") { Task { await model.load(userID: userID) } }.disabled(model.isBusy)
-                    Button("Sign out") { Task { model.clear(); await signOut() } }
+                    Button(model.text(.retry)) { Task { await model.load(userID: userID) } }.disabled(model.isBusy)
+                    Button(model.text(.signOut)) { Task { model.clear(); await signOut() } }
                 }.background(ScoutAtmosphere())
             }
         }
         .overlay(alignment: .bottom) {
             if model.canRetryPhoto && !working && model.snapshot != nil {
-                Button("Photo not saved · Retry") { Task { guard !working else { return }; await model.retryPhoto() } }
+                Button { Task { guard !working else { return }; await model.retryPhoto() } } label: {
+                    Text(model.text(.pendingPhoto) + " · " + model.text(.retryPhoto))
+                }
                     .font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.cyan)
                     .padding(12).background(ScoutTheme.canvas, in: Capsule()).padding(.bottom, 8)
             } else if showActivity && model.snapshot != nil {
@@ -76,19 +78,19 @@ public struct OnboardingHost: View {
             if expired { Task { await signOut() } }
         }
         .onDisappear { deviceTask?.cancel(); deviceTask = nil; model.clear(); unusedAuthForm.clear() }
-        .alert("Scout", isPresented: Binding(get: { model.snapshot != nil && model.message != nil }, set: { if !$0 { model.dismissMessage() } })) {
-            if model.canRetryPhoto && !working { Button("Retry photo") { Task { guard !working else { return }; await model.retryPhoto() } } }
-            Button("OK") { model.dismissMessage() }
+        .alert(model.text(.alertTitle), isPresented: Binding(get: { model.snapshot != nil && model.message != nil }, set: { if !$0 { model.dismissMessage() } })) {
+            if model.canRetryPhoto && !working { Button(model.text(.retryPhoto)) { Task { guard !working else { return }; await model.retryPhoto() } } }
+            Button(model.text(.dismiss)) { model.dismissMessage() }
         } message: {
             Text(([model.message].compactMap { $0 } + model.fieldErrors.sorted { $0.key < $1.key }.map(\.value)).joined(separator: "\n"))
         }
     }
     private var working: Bool { model.isBusy || deviceTask != nil || photoProcessing }
     private var activityTitle: String {
-        if deviceTask != nil { return "Finding your approximate area" }
-        if model.activity == .uploading { return "Uploading your photo" }
-        if photoProcessing { return "Preparing your photo" }
-        return model.activity?.rawValue ?? "Saving your progress"
+        if deviceTask != nil { return model.text(.locating) }
+        if model.activity == .uploading { return model.text(.uploading) }
+        if photoProcessing { return model.text(.preparingPhoto) }
+        return model.text(model.activity == .loading ? .loading : .saving)
     }
     private func dispatch(_ action: ScreenAction) {
         switch action {

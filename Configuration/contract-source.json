@@ -199,6 +199,24 @@
           "sha256": "7aacb0409d6c121cf59a710acd460b025f521a4416e5fc8528a685f6601d393d"
         }
       ]
+    },
+    {
+      "id": "onboarding-v2",
+      "capability": "onboarding-v2",
+      "repository": "22annajohnson/scout-backend",
+      "commit": "93b561362847d70377addf4e8f375237604eb22f",
+      "files": [
+        {
+          "source": "contracts/onboarding-v2/response.schema.json",
+          "local": "Resources/OnboardingFixtures/onboarding-v2-response.schema.json",
+          "sha256": "a73b5c2675af1facec61f3609771994721d1543505c43fddbdb575eaab9306b9"
+        },
+        {
+          "source": "contracts/onboarding-v2/fixtures/basics.json",
+          "local": "Resources/OnboardingFixtures/onboarding-v2-basics.json",
+          "sha256": "76ff4cae986a2aff9b62c6965e37fea96c3c50127dd68335eed49ca87caea475"
+        }
+      ]
     }
   ]
 }

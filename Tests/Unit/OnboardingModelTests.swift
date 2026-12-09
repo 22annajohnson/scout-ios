@@ -8,6 +8,26 @@ import XCTest
         let url = try XCTUnwrap(Bundle.main.url(forResource: name, withExtension: "json"))
         return try .decode(Data(contentsOf: url), expectedUserID: UUID(uuidString: "11111111-1111-4111-8111-111111111111")!)
     }
+    func testServerFeedbackIsUsedAndClearedWithAccountState() async throws {
+        let initial = try snapshot()
+        var screen = initial.screen
+        screen.onboardingMessages = [.basicsInvalid: "Server basics validation", .locationDenied: "Server location advice", .saving: "Server saving status"]
+        let state = OnboardingSnapshot(userID: initial.userID, revision: initial.revision, currentStep: initial.currentStep,
+            reachedStep: initial.reachedStep, completed: initial.completed, firstName: initial.firstName, age: initial.age,
+            sportID: initial.sportID, locationStatus: initial.locationStatus, latitude: initial.latitude, longitude: initial.longitude,
+            photoStatus: initial.photoStatus, photoID: initial.photoID, screen: screen)
+        let model = OnboardingModel(provider: OnboardingModelStub(state: state))
+        await model.load(userID: state.userID)
+        await model.saveBasics()
+        XCTAssertEqual(model.message, "Server basics validation")
+        model.deviceFailure(OnboardingDeviceFailure.denied)
+        XCTAssertEqual(model.message, "Server location advice")
+        XCTAssertEqual(model.text(.saving), "Server saving status")
+        model.clear()
+        XCTAssertEqual(model.text(.saving), OnboardingMessageKey.saving.offlineFallback)
+        XCTAssertNil(model.message)
+    }
+
     func testPhotoPreviewIsImmediateButFailedReplacementCannotCompleteWithOldPhoto() async throws {
         let state = try snapshot("onboarding-saved-photo")
         let provider = PendingPhotoProvider(state: state)

@@ -4,7 +4,8 @@ import ScoutDomain
 
 @MainActor @Observable
 public final class OnboardingModel {
-    public enum Activity: String { case loading = "Loading your setup", saving = "Saving your progress", uploading = "Uploading your photo" }
+    public enum Activity { case loading, saving, uploading }
+    public func text(_ key: OnboardingMessageKey) -> String { snapshot?.screen.onboardingMessages[key] ?? key.offlineFallback }
     public private(set) var activity: Activity?
     public var hasPendingPhoto: Bool { pendingUpload != nil }
     public var canRetryPhoto: Bool { pendingUpload != nil && !isBusy }
@@ -43,7 +44,7 @@ public final class OnboardingModel {
     public func submit(_ operation: OnboardingOperation, values: OnboardingValues = .none) async {
         guard !isBusy, let state = snapshot, let userID = accountID, state.userID == userID else { return }
         guard operation != .savePhoto || pendingUpload == nil else {
-            message = "Finish uploading your photo before continuing."; return
+            message = text(.uploadPending); return
         }
         let epoch = generation
         let candidate = OnboardingMutation(expectedRevision: state.revision, action: operation, values: values)
@@ -99,16 +100,16 @@ public final class OnboardingModel {
     public func saveBasics() async {
         let name = form.firstName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (1...80).contains(name.unicodeScalars.count), let age = Int(form.age), (18...150).contains(age) else {
-            message = "Enter your first name and an age of 18 or older."; return
+            message = text(.basicsInvalid); return
         }
         await submit(.saveBasics, values: .basics(firstName: name, age: age))
     }
     public func deviceFailure(_ error: Error) {
         guard accountID != nil else { return }
         switch error as? OnboardingDeviceFailure {
-        case .denied: message = "Location access is off. You can allow it in Settings or skip this step."
-        case .invalidPhoto: message = "Choose a photo that can be opened and is smaller than 20 MB."
-        default: message = "That didn’t work. Please try again, or skip this optional step."
+        case .denied: message = text(.locationDenied)
+        case .invalidPhoto: message = text(.photoInvalid)
+        default: message = text(.deviceFailed)
         }
     }
     private func accept(_ value: OnboardingSnapshot, epoch: UUID, uploadedPhoto: (id: UUID, bytes: Data)? = nil) async throws {
@@ -149,6 +150,6 @@ public final class OnboardingModel {
             clear(); unauthorized = true
         } else if let failure = error as? OnboardingServiceError {
             message = failure.message; fieldErrors = failure.fieldErrors
-        } else { message = "Your setup couldn’t be loaded or saved. Please try again." }
+        } else { message = text(.requestFailed) }
     }
 }

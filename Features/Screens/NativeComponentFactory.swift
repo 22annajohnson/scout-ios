@@ -24,16 +24,15 @@ public struct NativeComponentFactory: View {
                 ForEach(node.children.filter(\.isFooter)) { child in render(child) }
             }
         case let .onboardingNavigation(back, caption):
-            HStack {
-                ScoutLogo(size: .onboarding)
-                Spacer()
-                if back {
-                    Button { dispatch(.submit(.back)) } label: { Text("←").font(ScoutTheme.font(.headline)) }
-                        .frame(width: 44, height: 44).accessibilityLabel("Back").disabled(!actionsEnabled)
-                } else { Text(caption).font(ScoutTheme.font(.label)).foregroundStyle(style.foreground ?? ScoutTheme.cyan) }
-            }.frame(minHeight: 44).padding(style.padding ?? EdgeInsets())
-                .foregroundStyle(style.foreground ?? ScoutTheme.primary)
-                .background(style.background ?? .clear)
+            ScoutNavigationHeader(logoSize: .onboarding, caption: caption,
+                backLabel: back ? "Back" : nil, enabled: actionsEnabled, style: style) {
+                    dispatch(.submit(.back))
+                }
+        case let .navigationHeader(size, caption, backLabel, action):
+            ScoutNavigationHeader(logoSize: size == "compact" ? .onboarding : .authentication,
+                caption: caption, backLabel: backLabel, enabled: actionsEnabled, style: style) {
+                    if let action { dispatch(action) }
+                }
         case .profileForm:
             ScoutPanel(style: style) {
                 VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? ScoutTheme.stackGap) {
@@ -50,7 +49,7 @@ public struct NativeComponentFactory: View {
             ScoutChoiceCard(title: title, detail: detail, status: status,
                 selected: onboarding?.sportID.map { $0 == value } ?? selected, available: available && actionsEnabled, style: style) { onboarding?.sportID = value }
         case let .photoStarter(title, detail, available):
-            ScoutPhotoStarter(image: onboarding?.photoData.flatMap { UIImage(data: $0) }.map { Image(uiImage: $0) },
+            ScoutPhotoPickerCard(image: onboarding?.photoData.flatMap { UIImage(data: $0) }.map { Image(uiImage: $0) },
                 title: title, detail: detail, accessibilityText: title, style: style)
                 .contentShape(Rectangle())
                 .onTapGesture { if available && actionsEnabled { dispatch(.device(.choosePhoto)) } }

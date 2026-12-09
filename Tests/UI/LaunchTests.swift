@@ -1,6 +1,16 @@
 import XCTest
 
 final class LaunchTests: XCTestCase {
+    @MainActor func testBackendPresentationHeaderAndFormRender() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--onboarding-fixture"]
+        app.launchEnvironment["SCOUT_ONBOARDING_FIXTURE"] = "onboarding-v2-basics"
+        app.launch()
+        XCTAssertTrue(app.textFields["field.First name"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Back"].firstMatch.exists)
+        XCTAssertTrue(app.images["brand.scout"].exists)
+    }
+
     @MainActor func testSlowOnboardingKeepsScreenVisibleAndUsesBrandedLoading() {
         let app = XCUIApplication()
         app.launchArguments = ["--onboarding-fixture", "--slow-onboarding-fixture"]
