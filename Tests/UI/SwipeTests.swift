@@ -1,6 +1,27 @@
 import XCTest
 
 final class SwipeTests: XCTestCase {
+    @MainActor func testCardStartsWithoutHeadingAndStopsAtTop() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--swipe-fixture"]
+        app.launch()
+        XCTAssertTrue(app.buttons["swipe.like"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["Find your next game"].exists)
+        let card = app.scrollViews["swipe.card"]
+        let gallery = app.descendants(matching: .any).matching(identifier: "swipe.photos").firstMatch
+        let initialY = gallery.frame.minY
+        XCTAssertEqual(initialY, card.frame.minY, accuracy: 1)
+        card.swipeDown()
+        XCTAssertEqual(gallery.frame.minY, initialY, accuracy: 1)
+        card.swipeUp()
+        XCTAssertLessThan(gallery.frame.minY, initialY)
+        card.swipeDown()
+        card.swipeDown()
+        XCTAssertEqual(gallery.frame.minY, initialY, accuracy: 1)
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Card top without heading or overscroll"; screenshot.lifetime = .keepAlways; add(screenshot)
+    }
+
     @MainActor func testRetryKeepsCardAndButtonsSaveBothDecisions() {
         let app = XCUIApplication()
         app.launchArguments = ["--swipe-fixture", "--swipe-failure"]

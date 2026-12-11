@@ -16,7 +16,6 @@ struct SwipeHost: View {
     var body: some View {
         GeometryReader { geometry in
             VStack(spacing: 12) {
-                Text(model.text(.title)).font(ScoutTheme.font(.headline)).frame(maxWidth: .infinity, alignment: .leading)
                 if model.current != nil, let message = model.message {
                     VStack(spacing: 4) {
                         Text(message).font(ScoutTheme.font(.caption)).accessibilityIdentifier("swipe.error")
@@ -100,7 +99,8 @@ struct SwipeHost: View {
                 }
                 Text(model.text(.hint)).font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary).padding(.horizontal, 12)
                 Color.clear.frame(height: navigationClearance).accessibilityHidden(true)
-            }.padding(style.padding ?? EdgeInsets()).foregroundStyle(style.foreground ?? ScoutTheme.primary).tint(style.accent ?? ScoutTheme.mint).background(style.background ?? ScoutTheme.canvas)
+            }.background(SwipeScrollBoundary().allowsHitTesting(false).accessibilityHidden(true))
+                .padding(style.padding ?? EdgeInsets()).foregroundStyle(style.foreground ?? ScoutTheme.primary).tint(style.accent ?? ScoutTheme.mint).background(style.background ?? ScoutTheme.canvas)
         }.scrollIndicators(.hidden).id(candidate.id)
             .clipShape(RoundedRectangle(cornerRadius: 34))
             .overlay(RoundedRectangle(cornerRadius: 34).stroke(ScoutTheme.border, lineWidth: 1))

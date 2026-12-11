@@ -100,6 +100,7 @@ private struct SwipePhotoGallery: View {
                 }, changed: swipeChanged, ended: swipeEnded).accessibilityHidden(true)
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("swipe.photos")
         .accessibilityValue(photos[selected].id.uuidString.lowercased())
         .accessibilityAction(named: model.text(.retry)) { Task { await model.photo(photos[selected], candidateID: candidateID) } }
