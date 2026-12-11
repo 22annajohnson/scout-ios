@@ -49,3 +49,12 @@ public struct ScoutMatchPlayIcon: View {
             .frame(width: 19.7, height: 19.7).frame(width: 24, height: 24).accessibilityHidden(true)
     }
 }
+
+/// The 24pt Figma vector group is scaled proportionally inside the designed 20pt close slot.
+public struct ScoutMatchCloseIcon: View {
+    public init() {}
+    public var body: some View {
+        Image("MatchClose", bundle: .module).renderingMode(.template).resizable().scaledToFit()
+            .frame(width: 13.7 * 20 / 24, height: 13.7 * 20 / 24).frame(width: 20, height: 20).accessibilityHidden(true)
+    }
+}

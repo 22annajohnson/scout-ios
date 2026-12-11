@@ -25,6 +25,18 @@ import ScoutDomain
         let submissions = await provider.submissions
         XCTAssertEqual(submissions, [pending, pending])
     }
+    func testClearBeforeScheduledWorkerRunsCannotSetSendingOrSubmit() async throws {
+        let provider = try SwipeTestProvider(data: ContractTestSupport.fixture("swipe-deck"), paused: true)
+        let model = SwipeModel(provider: provider)
+        await model.load(userID: userID)
+        await model.decide(.like)
+        model.clear()
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertFalse(model.sending)
+        XCTAssertEqual(model.phase, .idle)
+        let submissions = await provider.submissions
+        XCTAssertTrue(submissions.isEmpty)
+    }
     func testAccountClearInvalidatesSuspendedReceiptButKeepsDurableDecision() async throws {
         let provider = try SwipeTestProvider(data: ContractTestSupport.fixture("swipe-deck"), paused: true)
         let model = SwipeModel(provider: provider)

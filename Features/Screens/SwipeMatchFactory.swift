@@ -46,7 +46,7 @@ struct SwipeMatchFactory: View {
             HStack(spacing: style.spacing ?? 12) {
                 ScoutLogo(size: .match, artwork: .white)
                 Spacer()
-                Button(action: dismiss) { ScoutSwipeIcon(.menuClose).frame(width: 44, height: 44).background(ScoutTheme.panel, in: Circle()) }
+                Button(action: dismiss) { ScoutMatchCloseIcon().frame(width: 44, height: 44).background(ScoutTheme.panel, in: Circle()) }
                     .buttonStyle(.plain).accessibilityLabel(label).accessibilityIdentifier("swipe.match.close")
             }.frame(minHeight: 44)
         case .portraits(let portraits):

@@ -105,6 +105,7 @@ public final class SwipeModel {
         }
     }
     private func drain(userID: UUID, epoch: UUID) async {
+        guard generation == epoch, self.userID == userID, !Task.isCancelled else { return }
         sending = true
         defer { if generation == epoch { sending = false; worker = nil } }
         while generation == epoch, !Task.isCancelled, let mutation = outbox.first {
