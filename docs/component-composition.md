@@ -51,3 +51,37 @@ capability negotiation, parsed overrides, rejection cases and rendered supplied 
 Visual inspection of the alternate fixture confirmed a centered cyan title, changed padding,
 solid blue primary button and supplied progress label. Actual styled default login rendered
 from the isolated BFF on port 8081. Credentials were not needed for these presentation tests.
+
+## Swipe vertical slice
+
+`swipe-v1` uses the current Scout V2 frames 40:1632, 40:1870, 124:7183 and
+338:8729. The separate typed swipe factory renders the ordered BFF tree (Gallery,
+Identity, Stack, MatchVibe and Text), rather than inferring layouts from candidate IDs.
+Tapping the left/right photo region browses photos; horizontal drags anywhere on the card decide
+pass/like, while vertical intent remains with the profile scroll view. Accessible buttons
+provide the same decisions. Reduce Motion replaces travel/rotation with a fade.
+
+A decision is persisted to a bounded device-only Keychain outbox before its exit animation;
+network delivery is serial and does not block the next card. Retries keep the original key.
+Account changes clear visible private data and cancel delivery; pending decisions remain scoped
+to the same verified actor and backend URL for restoration. Storage failures keep the card.
+Network failures expose retry; only explicit terminal rejections offer discard. iOS may suspend
+background transport, so pending work resumes when the app returns to the foreground.
+
+The ordered match tree follows Scout V2 448:8919: reusable header, portraits and actions with
+Stack/Text children and match-only display typography/optional Play icon. At least one close or
+continuation action is required. The icon stack defaults to panel; explicit presentation wins.
+Only an exact actor/candidate/decision receipt with a match ID unlocks the celebration;
+incomingLike is not authorization. Keep swiping/close dismiss without undoing the match.
+A recovered receipt without in-memory profile context shows the confirmed status, not invented
+profile content. Later-match notifications, chat, resurfacing and boosts remain unavailable.
+Other tabs are placeholders, with swipe controls confined to Swipe. Development publication is
+opt-in on the backend; private onboarding photos are not automatically shared.
+
+The backend-owned `swipe-deck` example is the only new mobile fixture. Decoder mutations,
+model tests and `--swipe-fixture` UI cases reuse it; preview decisions never reach the service.
+The pinned artifact carries the schema; Release still excludes all contract test assets.
+
+The floating navigation follows Scout V2 40:1870 / 338:8729: a collapsed action tray and menu morph into a left action dock and five icon tabs over 300 ms ease-in/out. The card viewport extends behind this native organism; trailing scroll clearance keeps the last content reachable above it. Narrow screens place the expanded dock above the full-width tabs to preserve 44pt targets. Reduce Motion switches layouts without travel. Other tabs show only navigation; the unsupported bolt remains disabled.
+
+The swipe viewport starts directly with the card (no separate page headline) and disables edge bounce only on its own scroll view. The current slice still omits the Figma availability/week overlap, court statistics, highlights, About section and score rail; these need a separate card-completion pass and real backend data, not invented ratings or activity.

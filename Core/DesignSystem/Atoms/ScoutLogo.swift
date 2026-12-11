@@ -6,14 +6,17 @@ public struct ScoutLogo: View {
     public enum Size: CGFloat, CaseIterable {
         case minimum = 80
         case onboarding = 96
+        case match = 100
         case authentication = 112
     }
 
+    public enum Artwork { case mint, white }
     private let size: Size
-    public init(size: Size = .authentication) { self.size = size }
+    private let artwork: Artwork
+    public init(size: Size = .authentication, artwork: Artwork = .mint) { self.size = size; self.artwork = artwork }
 
     public var body: some View {
-        Image("ScoutWordmarkMint", bundle: .module)
+        Image(artwork == .white ? "ScoutWordmarkWhite" : "ScoutWordmarkMint", bundle: .module)
             .renderingMode(.original)
             .resizable()
             .scaledToFit()

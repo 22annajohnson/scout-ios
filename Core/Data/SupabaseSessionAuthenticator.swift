@@ -34,6 +34,12 @@ public actor SupabaseSessionAuthenticator: AccountCreating, PasswordRecovering {
         }
     }
 
+    public nonisolated func swipeProvider(baseURL: URL) throws -> BFFSwipeProvider {
+        try BFFSwipeProvider(baseURL: baseURL) { [self] userID in
+            try await onboardingToken(userID: userID)
+        }
+    }
+
     func onboardingToken(userID: UUID) async throws -> String {
         // A recovery-only session must never become an authenticated onboarding session.
         if let intent = try recovery.read(), intent.phase != .cancelled { throw ScreenFailure.unauthorized }

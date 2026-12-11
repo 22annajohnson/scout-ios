@@ -63,6 +63,7 @@ extension AppDependencies {
             return ScreenHost(model: ScreenHostModel(provider: screenProvider),
                               authentication: AuthenticationModel(service: service), legal: .development,
                               onboardingProvider: try service.onboardingProvider(baseURL: backendURL),
+                              swipeProvider: try service.swipeProvider(baseURL: backendURL),
                               location: OnboardingLocationService(), photos: OnboardingPhotoProcessor())
         } catch {
             return ScreenHost(model: ScreenHostModel(provider: UnconfiguredScreenProvider()),

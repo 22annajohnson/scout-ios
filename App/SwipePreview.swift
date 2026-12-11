@@ -1,0 +1,98 @@
+#if DEBUG
+import Foundation
+import ScoutDomain
+import ScoutFeatures
+import SwiftUI
+
+/// Explicit offline UI test mode. It never writes to the development service.
+struct SwipePreview: View {
+    let userID = UUID(uuidString: "10000000-0000-4000-8000-000000000001")!
+    private let provider = SwipePreviewProvider()
+    var body: some View {
+        ScoutMainTabs(userID: userID, provider: provider, forceReduceMotion: ProcessInfo.processInfo.arguments.contains("--swipe-reduce-motion"), signOut: {})
+    }
+}
+private actor SwipePreviewProvider: SwipeProviding {
+    nonisolated let pendingStore: any SwipePendingStoring = PreviewPendingStore()
+    var saved: Set<UUID> = []
+    var receipts: [UUID: SwipeReceipt] = [:]
+    var attempts = 0
+    func load(userID: UUID) async throws -> SwipeDeck {
+        guard let url = Bundle.main.url(forResource: "swipe-deck", withExtension: "json") else { throw ScreenFailure.configuration }
+        var object = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
+        var result = object["result"] as! [String: Any]
+        let original = (result["candidates"] as! [[String: Any]])[0]
+        // Distinct data cases reuse one independently authored compatibility example.
+        var candidates: [[String: Any]] = []
+        for index in 1...3 {
+            let id = String(format: "20000000-0000-4000-8000-%012d", index)
+            if saved.contains(UUID(uuidString: id)!) { continue }
+            var candidate = original
+            candidate["candidateId"] = id
+            var match = candidate["matchPresentation"] as! [String: Any]
+            var matchRoot = (match["components"] as! [[String: Any]])[0]
+            var matchParameters = matchRoot["parameters"] as! [String: Any]
+            matchParameters["candidateId"] = id; matchRoot["parameters"] = matchParameters
+            match["components"] = [matchRoot]; candidate["matchPresentation"] = match
+            var screen = candidate["screen"] as! [String: Any]
+            var root = (screen["components"] as! [[String: Any]])[0]
+            var parameters = root["parameters"] as! [String: Any]; parameters["candidateId"] = id; root["parameters"] = parameters
+            var children = root["components"] as! [[String: Any]]
+            if let galleryIndex = children.firstIndex(where: { $0["item"] as? String == "PhotoGallery" }) {
+                var gallery = children[galleryIndex]
+                var galleryParameters = gallery["parameters"] as! [String: Any]
+                galleryParameters["photos"] = (1...2).map { photo in
+                    ["id": String(format: "30000000-0000-4000-8000-%012d", photo), "accessibilityLabel": "Development photo \(photo)"]
+                }
+                gallery["parameters"] = galleryParameters; children[galleryIndex] = gallery
+            }
+            if ProcessInfo.processInfo.arguments.contains("--swipe-traits"),
+               let bodyIndex = children.firstIndex(where: { $0["item"] as? String == "Stack" }) {
+                var body = children[bodyIndex]
+                var bodyChildren = body["components"] as! [[String: Any]]
+                if let vibeIndex = bodyChildren.firstIndex(where: { $0["item"] as? String == "MatchVibe" }) {
+                    var vibe = bodyChildren[vibeIndex]
+                    var values = vibe["parameters"] as! [String: Any]
+                    values["title"] = "Similar vibe"
+                    values["detail"] = "Fictional trait values for visual testing."
+                    values["traitsHeading"] = "HOW PLAYERS DESCRIBE THIS EXAMPLE"
+                    values["traits"] = [
+                        ["label": "Friendliness", "descriptor": "Warm", "value": 4.8, "accent": "mint"],
+                        ["label": "Competitiveness", "descriptor": "Balanced", "value": 3.2, "accent": "blue"],
+                        ["label": "Playfulness", "descriptor": "Playful", "value": 4.6, "accent": "violet"]
+                    ]
+                    values["basis"] = "Development example · not real reviews"
+                    vibe["parameters"] = values; bodyChildren[vibeIndex] = vibe
+                }
+                body["components"] = bodyChildren; children[bodyIndex] = body
+            }
+            root["components"] = children
+            screen["components"] = [root]; candidate["screen"] = screen; candidates.append(candidate)
+        }
+        result["candidates"] = candidates; object["result"] = result
+        return try SwipeDeck.decode(JSONSerialization.data(withJSONObject: object), userID: userID)
+    }
+    func submit(_ mutation: SwipeMutation, userID: UUID) async throws -> SwipeReceipt {
+        if let receipt = receipts[mutation.idempotencyKey] { return receipt }
+        attempts += 1
+        try await Task.sleep(for: .milliseconds(ProcessInfo.processInfo.arguments.contains("--swipe-slow") ? 3000 : 300))
+        if ProcessInfo.processInfo.arguments.contains("--swipe-failure") && attempts == 1 { throw ScreenFailure.unavailable }
+        let value: [String: Any] = ["version": 1, "requestId": "offline-preview", "result": ["userId": userID.uuidString.lowercased(), "candidateId": mutation.candidateID.uuidString.lowercased(), "idempotencyKey": mutation.idempotencyKey.uuidString.lowercased(), "decision": mutation.decision.rawValue, "outcome": "saved", "matchStatus": ProcessInfo.processInfo.arguments.contains("--swipe-match") && mutation.decision == .like ? "matched" : "none", "matchId": ProcessInfo.processInfo.arguments.contains("--swipe-match") && mutation.decision == .like ? "50000000-0000-4000-8000-000000000001" : NSNull()]]
+        let receipt = try SwipeReceipt.decode(JSONSerialization.data(withJSONObject: value), userID: userID, mutation: mutation)
+        saved.insert(mutation.candidateID); receipts[mutation.idempotencyKey] = receipt
+        return receipt
+    }
+    func photo(_ photoID: UUID, candidateID: UUID, userID: UUID) async throws -> Data { throw ScreenFailure.unavailable }
+}
+
+private final class PreviewPendingStore: SwipePendingStoring, @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [UUID: [SwipeMutation]] = [:]
+    func read(userID: UUID) throws -> [SwipeMutation] { lock.lock(); defer { lock.unlock() }; return values[userID] ?? [] }
+    func write(_ mutations: [SwipeMutation], userID: UUID) throws {
+        lock.lock(); defer { lock.unlock() }
+        values[userID] = try SwipePendingSnapshot(userID: userID, mutations: mutations).mutations
+    }
+}
+
+#endif

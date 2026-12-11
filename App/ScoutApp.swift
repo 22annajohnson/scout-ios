@@ -7,7 +7,15 @@ struct ScoutApp: App {
 
     var body: some Scene {
         WindowGroup {
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--swipe-fixture") {
+                SwipePreview()
+            } else {
+                dependencies.makeScreenHost()
+            }
+            #else
             dependencies.makeScreenHost()
+            #endif
         }
     }
 }
