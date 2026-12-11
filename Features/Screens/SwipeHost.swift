@@ -16,13 +16,19 @@ struct SwipeHost: View {
     var body: some View {
         GeometryReader { geometry in
             VStack(spacing: 12) {
-                if model.current != nil, let message = model.message {
+                if model.current != nil, let message = model.message ?? (model.outbox.count >= SwipePendingSnapshot.limit ? model.text(.queueStorageFailed) : nil) {
                     VStack(spacing: 4) {
                         Text(message).font(ScoutTheme.font(.caption)).accessibilityIdentifier("swipe.error")
-                        Button(model.text(.retry)) { Task { await model.retry() } }.disabled(model.phase == .submitting)
+                        Button(model.text(.retry)) { Task { await model.retry() } }.disabled(model.sending)
                     }.foregroundStyle(ScoutTheme.cyan).padding(12)
-                } else if model.phase == .submitting {
-                    ScoutLoadingIndicator(model.text(.saving))
+                }
+                if model.restoredMatchNotice { Text(model.text(.matchConfirmed)).font(ScoutTheme.font(.headline)) }
+                if let problem = model.outboxMessage {
+                    VStack(spacing: 4) {
+                        Text(problem).font(ScoutTheme.font(.caption)).accessibilityIdentifier("swipe.pending.error")
+                        Button(model.text(.retryPending)) { Task { await model.retry() } }.disabled(model.sending)
+                        if model.canDiscardPending { Button(model.text(.discardPending)) { model.discardRejectedDecision() } }
+                    }.foregroundStyle(ScoutTheme.cyan).padding(8)
                 }
                 if let candidate = model.current {
                     card(candidate, width: geometry.size.width)
@@ -49,13 +55,13 @@ struct SwipeHost: View {
                     Spacer(); ScoutLoadingIndicator(model.text(.loading)); Spacer()
                 } else {
                     ContentUnavailableView {
-                        Label(model.text(model.phase == .failed ? .loadFailed : .emptyTitle), systemImage: "person.2")
-                    } description: { Text(model.message ?? model.text(.emptyDetail)) }
+                        Label(model.text(model.phase == .failed ? .loadFailed : model.outbox.isEmpty ? .emptyTitle : .pendingSaves), systemImage: "person.2")
+                    } description: { Text(model.message ?? model.text(model.outbox.isEmpty ? .emptyDetail : .pendingSaves)) }
                     actions: { Button(model.text(.retry)) { Task { await model.retry() } } }
                 }
             }.padding(.horizontal, 16).padding(.top, 16).background(ScoutTheme.canvas).foregroundStyle(ScoutTheme.primary)
                 .onChange(of: model.phase) { _, phase in
-                    if case .saved(let decision) = phase, let id = model.current?.id {
+                    if case .exiting(let decision) = phase, let id = model.current?.id {
                         exitTask?.cancel()
                         withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .easeIn(duration: 0.25)) {
                             offset = CGSize(width: geometry.size.width * (decision == .like ? 1.3 : -1.3), height: 0)
@@ -70,19 +76,18 @@ struct SwipeHost: View {
                 }
         }
         .task(id: userID) {
-            // A saved receipt can arrive while another tab owns the screen.
-            if case .saved = model.phase, let id = model.current?.id { await model.finishExit(candidateID: id) }
+            // A locally durable decision may finish animating while another tab owns the screen.
+            if case .exiting = model.phase, let id = model.current?.id { await model.finishExit(candidateID: id) }
             if model.phase == .idle { await model.load(userID: userID) }
         }
-        .onChange(of: model.unauthorized) { _, expired in if expired { Task { model.clear(); await signOut() } } }
         .onDisappear {
             exitTask?.cancel()
-            // A receipt is already saved; returning to the tab must not trap the exit state.
-            if case .saved = model.phase, let id = model.current?.id { Task { await model.finishExit(candidateID: id) } }
+            // The decision is durable locally; returning must not trap the exit state.
+            if case .exiting = model.phase, let id = model.current?.id { Task { await model.finishExit(candidateID: id) } }
             offset = .zero
         }
     }
-    private var isExiting: Bool { if case .saved = model.phase { return true }; return false }
+    private var isExiting: Bool { if case .exiting = model.phase { return true }; return false }
     private func card(_ candidate: SwipeCandidate, width: CGFloat) -> some View {
         let style = candidate.root.presentation.nativeStyle
         return ScrollView(.vertical) {
@@ -145,12 +150,14 @@ public struct ScoutMainTabs: View {
     let userID: UUID
     let signOut: () async -> Void
     let forceReduceMotion: Bool
+    let currentPhoto: Data?
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @State private var expanded = false
     @State private var selected = Tab.swipe
     @State private var model: SwipeModel
-    public init(userID: UUID, provider: any SwipeProviding, forceReduceMotion: Bool = false, signOut: @escaping () async -> Void) {
-        self.userID = userID; self.signOut = signOut; self.forceReduceMotion = forceReduceMotion; _model = State(initialValue: SwipeModel(provider: provider))
+    public init(userID: UUID, provider: any SwipeProviding, forceReduceMotion: Bool = false, currentPhoto: Data? = nil, signOut: @escaping () async -> Void) {
+        self.userID = userID; self.signOut = signOut; self.currentPhoto = currentPhoto; self.forceReduceMotion = forceReduceMotion; _model = State(initialValue: SwipeModel(provider: provider))
     }
     public var body: some View {
         GeometryReader { geometry in
@@ -173,6 +180,21 @@ public struct ScoutMainTabs: View {
                 }.padding(.bottom, 12)
             }
         }.background(ScoutTheme.canvas).foregroundStyle(ScoutTheme.primary)
+            .allowsHitTesting(model.confirmedMatch == nil)
+            .overlay {
+                if let match = model.confirmedMatch {
+                    GeometryReader { geometry in
+                        ScrollView {
+                            SwipeMatchFactory(node: match.candidate.matchPresentation, candidateID: match.candidate.id, model: model, currentPhoto: currentPhoto, dismiss: model.dismissMatch)
+                                .frame(minHeight: geometry.size.height, alignment: .top).id(match.id)
+                        }.background(ScoutTheme.canvas).accessibilityAddTraits(.isModal).accessibilityIdentifier("swipe.match")
+                            .transition(.opacity)
+                    }.background(ScoutTheme.canvas)
+                }
+            }
+            .animation(systemReduceMotion || forceReduceMotion ? nil : .easeOut(duration: 0.2), value: model.confirmedMatch?.id)
+            .onChange(of: model.unauthorized) { _, expired in if expired { Task { model.clear(); await signOut() } } }
+            .onChange(of: scenePhase) { _, phase in if phase == .active { model.resumePending() } }
             .onDisappear { model.clear() }
     }
 }

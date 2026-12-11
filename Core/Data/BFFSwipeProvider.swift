@@ -3,6 +3,7 @@ import ScoutDomain
 
 /// Candidate photos and action bodies stay account-scoped and out of URL caches.
 public struct BFFSwipeProvider: SwipeProviding {
+    public let pendingStore: any SwipePendingStoring
     private let baseURL: URL
     private let session: URLSession
     private let token: @Sendable (UUID) async throws -> String
@@ -12,6 +13,7 @@ public struct BFFSwipeProvider: SwipeProviding {
               baseURL.host != nil, baseURL.user == nil, baseURL.password == nil,
               baseURL.query == nil, baseURL.fragment == nil else { throw ScreenFailure.configuration }
         self.baseURL = baseURL; self.token = token
+        self.pendingStore = KeychainSwipePendingStore(baseURL: baseURL)
         let config = URLSessionConfiguration.ephemeral
         config.urlCache = nil; config.timeoutIntervalForRequest = 30; config.timeoutIntervalForResource = 45
         self.session = session ?? URLSession(configuration: config, delegate: SwipeNoRedirects(), delegateQueue: nil)

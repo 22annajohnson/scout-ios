@@ -22,7 +22,7 @@ final class SwipeTests: XCTestCase {
         screenshot.name = "Card top without heading or overscroll"; screenshot.lifetime = .keepAlways; add(screenshot)
     }
 
-    @MainActor func testRetryKeepsCardAndButtonsSaveBothDecisions() {
+    @MainActor func testFailedBackgroundSaveKeepsRetryWhileNextCardRemainsUsable() {
         let app = XCUIApplication()
         app.launchArguments = ["--swipe-fixture", "--swipe-failure"]
         app.launch()
@@ -31,13 +31,10 @@ final class SwipeTests: XCTestCase {
         let card = app.scrollViews["swipe.card"]
         let original = card.value as? String
         like.tap()
-        XCTAssertTrue(app.staticTexts["swipe.error"].waitForExistence(timeout: 5))
-        XCTAssertEqual(card.value as? String, original)
-        XCTAssertFalse(like.isEnabled)
-        app.buttons["Try again"].tap()
-        let changed = NSPredicate { _, _ in card.value as? String != original }
-        expectation(for: changed, evaluatedWith: nil)
+        XCTAssertTrue(app.staticTexts["swipe.pending.error"].waitForExistence(timeout: 5))
+        expectation(for: NSPredicate { _, _ in card.value as? String != original && like.isEnabled }, evaluatedWith: nil)
         waitForExpectations(timeout: 5)
+        app.buttons["Retry unsaved choices"].tap()
         app.buttons["swipe.pass"].tap()
         toggleNavigation(app)
         XCTAssertTrue(app.buttons["tab.feed"].exists)
@@ -47,6 +44,45 @@ final class SwipeTests: XCTestCase {
         XCTAssertEqual(tabs, tabs.sorted())
         app.buttons["tab.swipe"].tap()
         XCTAssertTrue(like.waitForExistence(timeout: 5))
+    }
+
+    @MainActor func testSlowSaveAdvancesBeforeReceiptThenShowsConfirmedMatch() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--swipe-fixture", "--swipe-slow", "--swipe-match"]
+        app.launch()
+        XCTAssertTrue(app.buttons["swipe.like"].waitForExistence(timeout: 10))
+        let card = app.scrollViews["swipe.card"]
+        let original = card.value as? String
+        app.buttons["swipe.like"].tap()
+        expectation(for: NSPredicate { _, _ in card.value as? String != original }, evaluatedWith: nil)
+        waitForExpectations(timeout: 2)
+        XCTAssertFalse(app.buttons["swipe.match.continue"].exists)
+        XCTAssertFalse(app.staticTexts["Saving your choice…"].exists)
+        XCTAssertTrue(app.buttons["swipe.match.continue"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["You’re a match."].exists)
+        let transition = expectation(description: "Match dissolve completes before visual capture")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { transition.fulfill() }
+        wait(for: [transition], timeout: 1)
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Confirmed mutual match"; screenshot.lifetime = .keepAlways; add(screenshot)
+        app.buttons["swipe.match.continue"].tap()
+        XCTAssertTrue(app.buttons["swipe.like"].waitForExistence(timeout: 5))
+        XCTAssertNotEqual(card.value as? String, original)
+    }
+
+    @MainActor func testMatchAtAccessibilitySizeRemainsDismissible() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--swipe-fixture", "--swipe-match", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        XCTAssertTrue(app.buttons["swipe.like"].waitForExistence(timeout: 10))
+        app.buttons["swipe.like"].tap()
+        XCTAssertTrue(app.buttons["swipe.match.close"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["swipe.match.close"].isHittable)
+        let continuation = app.buttons["swipe.match.continue"]
+        for _ in 0..<6 { if continuation.isHittable { break }; app.swipeUp() }
+        XCTAssertTrue(continuation.isHittable)
+        continuation.tap()
+        XCTAssertTrue(app.buttons["swipe.like"].waitForExistence(timeout: 5))
     }
 
     @MainActor func testPhotoTapsAndVerticalBrowsingAndPartialDragDoNotSubmit() {
@@ -117,7 +153,7 @@ final class SwipeTests: XCTestCase {
         }
     }
 
-    @MainActor func testReceiptArrivingOnAnotherTabDoesNotTrapSavedCard() {
+    @MainActor func testSlowSaveDoesNotBlockNextCardAcrossTabs() {
         let app = XCUIApplication()
         app.launchArguments = ["--swipe-fixture", "--swipe-slow"]
         app.launch()
@@ -126,7 +162,6 @@ final class SwipeTests: XCTestCase {
         let original = card.value as? String
         toggleNavigation(app)
         app.buttons["swipe.like"].tap()
-        XCTAssertFalse(app.buttons["swipe.like"].isEnabled)
         app.buttons["tab.feed"].tap()
         // Leave the host absent until its provider receipt has arrived.
         let ready = expectation(description: "Delayed receipt")

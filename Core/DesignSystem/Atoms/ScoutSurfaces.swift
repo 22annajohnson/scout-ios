@@ -60,3 +60,17 @@ public struct ScoutTextButtonStyle: ButtonStyle {
             .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
+
+/// The match design's secondary continuation action; supplied button colors still override defaults.
+public struct ScoutMatchButtonStyle: ButtonStyle {
+    private let style: ScoutComponentStyle
+    public init(style: ScoutComponentStyle = .init()) { self.style = style }
+    public func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(ScoutTheme.font(.label)).foregroundStyle(style.foreground ?? ScoutTheme.primary)
+            .padding(style.padding ?? EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(LinearGradient(colors: [style.background ?? ScoutTheme.panel, style.gradientEnd ?? style.background ?? ScoutTheme.panel], startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(ScoutTheme.border, lineWidth: 1))
+            .opacity(configuration.isPressed ? 0.7 : 1)
+    }
+}

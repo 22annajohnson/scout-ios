@@ -11,7 +11,7 @@ final class LiveSwipeIntegrationTests: XCTestCase {
     func testStoredSessionCanLoadPrivateCandidatePhotos() async throws {
         let configuration = URL(fileURLWithPath: "/private/tmp/scout-swipe-readonly-check.json")
         guard FileManager.default.fileExists(atPath: configuration.path) else { throw XCTSkip("Read-only swipe integration not requested.") }
-        struct Check: Decodable { let backendURL: URL; let sessionOnly: Bool; let saveLocalDevelopmentDecision: Bool? }
+        struct Check: Decodable { let backendURL: URL; let sessionOnly: Bool; let saveLocalDevelopmentDecision: Bool?; let expectMatch: Bool? }
         let check = try JSONDecoder().decode(Check.self, from: Data(contentsOf: configuration))
         let service = try SupabaseSessionAuthenticator(
             projectURL: URL(string: "https://lrcpifrphqymisfdltue.supabase.co")!,
@@ -48,6 +48,11 @@ final class LiveSwipeIntegrationTests: XCTestCase {
                 let receipt = try await provider.submit(mutation, userID: identity)
                 let replay = try await provider.submit(mutation, userID: identity)
                 XCTAssertEqual(receipt, replay)
+                if check.expectMatch == true {
+                    XCTAssertTrue(candidate.incomingLike)
+                    XCTAssertNotNil(receipt.matchID)
+                    evidence["confirmedMutualMatch"] = receipt.matchID != nil
+                }
                 let next = try await provider.load(userID: identity)
                 XCTAssertFalse(next.candidates.contains(where: { $0.id == candidate.id }))
                 evidence["actionsSubmitted"] = 1; evidence["retryReceiptMatched"] = true

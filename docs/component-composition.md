@@ -61,11 +61,22 @@ Tapping the left/right photo region browses photos; horizontal drags anywhere on
 pass/like, while vertical intent remains with the profile scroll view. Accessible buttons
 provide the same decisions. Reduce Motion replaces travel/rotation with a fade.
 
-A matching saved receipt is required before removing a card. Pending retries preserve the
-same request key and decision; account changes clear private images, copy and pending work.
-Server-declared terminal failures offer an explicit reload. No mutual matches or boosts are
-claimed. Other tabs are placeholders, with swipe controls confined to Swipe. Development
-publication is opt-in on the backend; private onboarding photos are not automatically shared.
+A decision is persisted to a bounded device-only Keychain outbox before its exit animation;
+network delivery is serial and does not block the next card. Retries keep the original key.
+Account changes clear visible private data and cancel delivery; pending decisions remain scoped
+to the same verified actor and backend URL for restoration. Storage failures keep the card.
+Network failures expose retry; only explicit terminal rejections offer discard. iOS may suspend
+background transport, so pending work resumes when the app returns to the foreground.
+
+The ordered match tree follows Scout V2 448:8919: reusable header, portraits and actions with
+Stack/Text children and match-only display typography/optional Play icon. At least one close or
+continuation action is required. The icon stack defaults to panel; explicit presentation wins.
+Only an exact actor/candidate/decision receipt with a match ID unlocks the celebration;
+incomingLike is not authorization. Keep swiping/close dismiss without undoing the match.
+A recovered receipt without in-memory profile context shows the confirmed status, not invented
+profile content. Later-match notifications, chat, resurfacing and boosts remain unavailable.
+Other tabs are placeholders, with swipe controls confined to Swipe. Development publication is
+opt-in on the backend; private onboarding photos are not automatically shared.
 
 The backend-owned `swipe-deck` example is the only new mobile fixture. Decoder mutations,
 model tests and `--swipe-fixture` UI cases reuse it; preview decisions never reach the service.

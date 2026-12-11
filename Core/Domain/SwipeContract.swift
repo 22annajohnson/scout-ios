@@ -4,8 +4,17 @@ import CoreFoundation
 public enum SwipeMessage: String, CaseIterable, Sendable {
     case title, hint, loading, emptyTitle, emptyDetail, loadFailed, actionFailed, retry, pass, like, saving
     case passFeedback, likeFeedback, photoUnavailable, previousPhoto, nextPhoto, boostUnavailable
+    case queueStorageFailed, pendingSaves, retryPending, matchPending, matchConfirmed, matchFailed, keepSwiping, discardPending
     public var fallback: String {
         switch self {
+        case .queueStorageFailed: "Your choice couldn't be saved on this device. Please try again."
+        case .pendingSaves: "Your choices are waiting to sync."
+        case .retryPending: "Retry saving"
+        case .matchPending: "Your match is waiting for confirmation."
+        case .matchConfirmed: "You're a match."
+        case .matchFailed: "Your match couldn't be confirmed."
+        case .keepSwiping: "Keep swiping"
+        case .discardPending: "Dismiss rejected choice"
         case .title: "Find your next player"
         case .hint: "Tap photos to browse. Scroll for details. Swipe left to pass or right to like."
         case .loading: "Finding players"
@@ -26,7 +35,9 @@ public enum SwipeMessage: String, CaseIterable, Sendable {
         }
     }
 }
-public struct SwipePhoto: Equatable, Sendable, Identifiable { public let id: UUID; public let accessibilityLabel: String }
+public struct SwipePhoto: Equatable, Sendable, Identifiable { public let id: UUID; public let accessibilityLabel: String
+    public init(id: UUID, accessibilityLabel: String) { self.id = id; self.accessibilityLabel = accessibilityLabel }
+}
 public struct SwipeIdentity: Equatable, Sendable {
     public let name: String; public let age: Int; public let introduction: String?; public let sportLabel: String; public let levelLabel: String?
 }
@@ -54,6 +65,8 @@ public struct SwipeNode: Equatable, Sendable, Identifiable {
 public struct SwipeCandidate: Equatable, Sendable, Identifiable {
     public let id: UUID
     public let root: SwipeNode
+    public let incomingLike: Bool
+    public let matchPresentation: SwipeMatchNode
 }
 public struct SwipeDeck: Equatable, Sendable {
     public let userID: UUID
@@ -69,32 +82,34 @@ public struct SwipeDeck: Equatable, Sendable {
         for key in SwipeMessage.allCases { messages[key] = try SwipeJSON.string(rawMessages[key.rawValue], max: 240) }
         let candidates = try SwipeJSON.array(result["candidates"], min: 0, max: 10).map { raw -> SwipeCandidate in
             let candidate = try SwipeJSON.object(raw)
-            try SwipeJSON.keys(candidate, required: ["candidateId", "screen"])
+            try SwipeJSON.keys(candidate, required: ["candidateId", "screen", "incomingLike", "matchPresentation"])
             let id = try SwipeJSON.uuid(candidate["candidateId"])
             guard id != userID else { throw ScreenFailure.invalidResponse }
-            let screen = try SwipeJSON.object(candidate["screen"])
-            try SwipeJSON.keys(screen, required: ["version", "requestId", "template", "components"])
-            _ = try SwipeJSON.integer(screen["version"], range: 1...1)
-            _ = try SwipeJSON.string(screen["requestId"], max: 80)
-            let template = try SwipeJSON.object(screen["template"])
-            try SwipeJSON.keys(template, required: ["id", "revision"])
-            _ = try SwipeJSON.identifier(template["id"])
-            _ = try SwipeJSON.integer(template["revision"], range: 1...2_147_483_647)
-            let roots = try SwipeJSON.array(screen["components"], min: 1, max: 1)
+            let rawRoot = try SwipeJSON.document(candidate["screen"])
             var parser = SwipeTreeParser(candidateID: id)
-            let root = try parser.node(roots[0], parent: nil, depth: 1)
-            return SwipeCandidate(id: id, root: root)
+            let root = try parser.node(rawRoot, parent: nil, depth: 1)
+            let photos = root.children.flatMap { child -> [UUID] in
+                if case .gallery(let photos, _) = child.content { return photos.map(\.id) }; return []
+            }
+            return try SwipeCandidate(id: id, root: root, incomingLike: SwipeJSON.boolean(candidate["incomingLike"]),
+                                      matchPresentation: SwipeMatchNode.decode(candidate["matchPresentation"], candidateID: id, photos: Set(photos)))
         }
         guard Set(candidates.map(\.id)).count == candidates.count else { throw ScreenFailure.invalidResponse }
         return .init(userID: userID, candidates: candidates, messages: messages)
     }
 }
-public struct SwipeMutation: Equatable, Sendable, Encodable {
+public struct SwipeMutation: Equatable, Sendable, Codable {
     public let idempotencyKey: UUID
     public let candidateID: UUID
     public let decision: SwipeDecision
     public init(candidateID: UUID, decision: SwipeDecision, idempotencyKey: UUID = UUID()) {
         self.candidateID = candidateID; self.decision = decision; self.idempotencyKey = idempotencyKey
+    }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        idempotencyKey = try SwipeJSON.uuid(c.decode(String.self, forKey: .idempotencyKey))
+        candidateID = try SwipeJSON.uuid(c.decode(String.self, forKey: .candidateId))
+        decision = try c.decode(SwipeDecision.self, forKey: .decision)
     }
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -107,15 +122,24 @@ public struct SwipeMutation: Equatable, Sendable, Encodable {
 public struct SwipeReceipt: Equatable, Sendable {
     public let userID: UUID
     public let mutation: SwipeMutation
+    public let matchID: UUID?
     public static func decode(_ data: Data, userID: UUID, mutation: SwipeMutation) throws -> Self {
         let value = try SwipeJSON.envelope(data, payload: "result")
-        try SwipeJSON.keys(value, required: ["userId", "idempotencyKey", "candidateId", "decision", "outcome", "matchStatus"])
+        try SwipeJSON.keys(value, required: ["userId", "idempotencyKey", "candidateId", "decision", "outcome", "matchStatus", "matchId"])
         guard try SwipeJSON.uuid(value["userId"]) == userID else { throw ScreenFailure.unauthorized }
         guard try SwipeJSON.uuid(value["idempotencyKey"]) == mutation.idempotencyKey,
               try SwipeJSON.uuid(value["candidateId"]) == mutation.candidateID,
               value["decision"] as? String == mutation.decision.rawValue,
-              value["outcome"] as? String == "saved", value["matchStatus"] as? String == "notSupported" else { throw ScreenFailure.invalidResponse }
-        return .init(userID: userID, mutation: mutation)
+              value["outcome"] as? String == "saved" else { throw ScreenFailure.invalidResponse }
+        let matchID: UUID?
+        if value["matchStatus"] as? String == "matched" {
+            guard mutation.decision == .like else { throw ScreenFailure.invalidResponse }
+            matchID = try SwipeJSON.uuid(value["matchId"])
+        } else {
+            guard value["matchStatus"] as? String == "none", value["matchId"] is NSNull else { throw ScreenFailure.invalidResponse }
+            matchID = nil
+        }
+        return .init(userID: userID, mutation: mutation, matchID: matchID)
     }
 }
 public struct SwipeServiceError: Error, Equatable, Sendable {
@@ -129,6 +153,7 @@ public struct SwipeServiceError: Error, Equatable, Sendable {
     }
 }
 public protocol SwipeProviding: Sendable {
+    var pendingStore: any SwipePendingStoring { get }
     func load(userID: UUID) async throws -> SwipeDeck
     func submit(_ mutation: SwipeMutation, userID: UUID) async throws -> SwipeReceipt
     func photo(_ photoID: UUID, candidateID: UUID, userID: UUID) async throws -> Data
@@ -215,7 +240,18 @@ private struct SwipeTreeParser {
         return .init(id: id, content: content, presentation: style, children: children)
     }
 }
-private enum SwipeJSON {
+enum SwipeJSON {
+    static func document(_ raw: Any?) throws -> Any {
+        let screen = try object(raw)
+        try keys(screen, required: ["version", "requestId", "template", "components"])
+        _ = try integer(screen["version"], range: 1...1)
+        _ = try string(screen["requestId"], max: 80)
+        let template = try object(screen["template"])
+        try keys(template, required: ["id", "revision"])
+        _ = try identifier(template["id"])
+        _ = try integer(template["revision"], range: 1...2_147_483_647)
+        return try array(screen["components"], min: 1, max: 1)[0]
+    }
     static func envelope(_ data: Data, payload: String) throws -> [String: Any] {
         guard data.count <= 524_288 else { throw ScreenFailure.invalidResponse }
         let envelope = try object(JSONSerialization.jsonObject(with: data))

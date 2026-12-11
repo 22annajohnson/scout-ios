@@ -4,12 +4,27 @@ import ScoutDomain
 
 @MainActor @Observable
 public final class SwipeModel {
-    public enum Phase: Equatable { case idle, loading, ready, submitting, saved(SwipeDecision), failed }
+    public enum Phase: Equatable { case idle, loading, ready, exiting(SwipeDecision), failed }
     public private(set) var phase: Phase = .idle
     public private(set) var candidates: [SwipeCandidate] = []
     public private(set) var message: String?
     public private(set) var unauthorized = false
-    public private(set) var pending: SwipeMutation?
+    public private(set) var outbox: [SwipeMutation] = []
+    public private(set) var outboxMessage: String?
+    public private(set) var canDiscardPending = false
+    public private(set) var sending = false
+    public struct ConfirmedMatch: Identifiable {
+        public let id: UUID
+        public let candidate: SwipeCandidate
+    }
+    public private(set) var confirmedMatches: [ConfirmedMatch] = []
+    public private(set) var restoredMatchNotice = false
+    private var contexts: [UUID: SwipeCandidate] = [:]
+    private var shownMatchIDs: Set<UUID> = []
+    public var confirmedMatch: ConfirmedMatch? { confirmedMatches.first }
+    public func dismissMatch() { if !confirmedMatches.isEmpty { confirmedMatches.removeFirst() } }
+
+    public var pending: SwipeMutation? { outbox.first }
     struct PhotoKey: Hashable { let candidateID: UUID; let photoID: UUID }
     private(set) var photos: [PhotoKey: Data] = [:]
     private var messages: [SwipeMessage: String] = [:]
@@ -17,75 +32,125 @@ public final class SwipeModel {
     private var userID: UUID?
     private var generation = UUID()
     private var loadingPhotos: Set<PhotoKey> = []
-    private var refreshRequired = false
+    private var handled: Set<UUID> = []
+    private var worker: Task<Void, Never>?
+    private var restored = false
     public init(provider: any SwipeProviding) { self.provider = provider }
     public var current: SwipeCandidate? { candidates.first }
-    public var canDecide: Bool { phase == .ready && pending == nil && current != nil }
+    public var canDecide: Bool { phase == .ready && restored && current != nil && outbox.count < SwipePendingSnapshot.limit }
     public func text(_ key: SwipeMessage) -> String { messages[key] ?? key.fallback }
     public func clear() {
-        generation = UUID(); userID = nil; candidates = []; photos = [:]; messages = [:]
-        loadingPhotos = []; pending = nil; phase = .idle; message = nil; unauthorized = false
-        refreshRequired = false
+        worker?.cancel(); worker = nil; generation = UUID(); userID = nil
+        candidates = []; photos = [:]; messages = [:]; loadingPhotos = []; handled = []
+        contexts = [:]; confirmedMatches = []; shownMatchIDs = []; restoredMatchNotice = false
+        outbox = []; outboxMessage = nil; canDiscardPending = false; sending = false; restored = false
+        phase = .idle; message = nil; unauthorized = false
+        // Keep the durable account-scoped outbox. Only the same verified actor may resume it.
     }
     public func load(userID: UUID) async {
         if self.userID != userID { clear(); self.userID = userID }
-        guard phase != .loading, phase != .submitting, pending == nil else { return }
+        guard phase != .loading else { return }
+        if case .exiting = phase { return }
         let epoch = generation
         phase = .loading; message = nil
         do {
+            if !restored {
+                outbox = try provider.pendingStore.read(userID: userID)
+                handled.formUnion(outbox.map(\.candidateID)); restored = true
+            }
             let deck = try await provider.load(userID: userID)
             guard generation == epoch else { return }
             guard deck.userID == userID else { throw ScreenFailure.unauthorized }
-            candidates = deck.candidates; messages = deck.messages; photos = [:]; phase = .ready
+            for candidate in deck.candidates { contexts[candidate.id] = candidate }
+            candidates = deck.candidates.filter { !handled.contains($0.id) }
+            messages = deck.messages; phase = .ready
+            startWorker()
         } catch {
             guard generation == epoch else { return }
-            fail(error, fallback: .loadFailed)
+            fail(error, fallback: restored ? .loadFailed : .queueStorageFailed)
         }
     }
     public func decide(_ decision: SwipeDecision) async {
-        guard canDecide, let candidate = current else { return }
-        pending = SwipeMutation(candidateID: candidate.id, decision: decision)
-        await sendPending()
+        guard canDecide, let candidate = current, let userID else { return }
+        let mutation = SwipeMutation(candidateID: candidate.id, decision: decision)
+        do {
+            // Local durability is the only prerequisite for animation; never wait for the network.
+            try provider.pendingStore.write(outbox + [mutation], userID: userID)
+            outbox.append(mutation); handled.insert(candidate.id); message = nil
+            phase = .exiting(decision)
+            startWorker()
+        } catch { message = text(.queueStorageFailed) }
     }
     public func retry() async {
-        if refreshRequired {
-            pending = nil; refreshRequired = false
-            if let userID { await load(userID: userID) }
-            return
-        }
-        if pending != nil { await sendPending() }
+        if !outbox.isEmpty { outboxMessage = nil; canDiscardPending = false; startWorker() }
         else if let userID { await load(userID: userID) }
     }
-    private func sendPending() async {
-        guard phase != .submitting, let mutation = pending, let userID, current?.id == mutation.candidateID else { return }
-        let epoch = generation
-        phase = .submitting; message = nil
+    public func discardRejectedDecision() {
+        guard canDiscardPending, !sending, let first = outbox.first, let userID else { return }
         do {
-            let receipt = try await provider.submit(mutation, userID: userID)
-            guard generation == epoch else { return }
-            guard receipt.userID == userID, receipt.mutation == mutation else { throw ScreenFailure.invalidResponse }
-            // Keep the saved card until its exit animation completes; no second decision can enter.
-            phase = .saved(mutation.decision)
-        } catch {
-            guard generation == epoch else { return }
-            fail(error, fallback: .actionFailed)
+            let remaining = Array(outbox.dropFirst())
+            try provider.pendingStore.write(remaining, userID: userID)
+            outbox = remaining; outboxMessage = nil; canDiscardPending = false
+            handled.insert(first.candidateID)
+            startWorker()
+        } catch { outboxMessage = text(.queueStorageFailed) }
+    }
+    public func resumePending() { if outboxMessage == nil { startWorker() } }
+    private func startWorker() {
+        guard worker == nil, restored, !outbox.isEmpty, outboxMessage == nil, let userID else { return }
+        let epoch = generation
+        worker = Task { [weak self] in
+            guard let self else { return }
+            await self.drain(userID: userID, epoch: epoch)
+        }
+    }
+    private func drain(userID: UUID, epoch: UUID) async {
+        sending = true
+        defer { if generation == epoch { sending = false; worker = nil } }
+        while generation == epoch, !Task.isCancelled, let mutation = outbox.first {
+            do {
+                let receipt = try await provider.submit(mutation, userID: userID)
+                guard generation == epoch, !Task.isCancelled else { return }
+                guard receipt.userID == userID, receipt.mutation == mutation else { throw ScreenFailure.invalidResponse }
+                // Enqueues may have occurred while awaiting transport. Acknowledge the current array.
+                let remaining = outbox.filter { $0.idempotencyKey != mutation.idempotencyKey }
+                do { try provider.pendingStore.write(remaining, userID: userID) }
+                catch { outboxMessage = text(.queueStorageFailed); return }
+                outbox = remaining
+                if let matchID = receipt.matchID, shownMatchIDs.insert(matchID).inserted {
+                    if let candidate = contexts[mutation.candidateID] {
+                        confirmedMatches.append(.init(id: matchID, candidate: candidate))
+                    } else { restoredMatchNotice = true }
+                }
+            } catch {
+                guard generation == epoch, !Task.isCancelled else { return }
+                if error as? ScreenFailure == .unauthorized { unauthorized = true }
+                if let service = error as? SwipeServiceError {
+                    outboxMessage = service.message; canDiscardPending = !service.retryable
+                    if service.code == "unauthenticated" { unauthorized = true; canDiscardPending = false }
+                } else { outboxMessage = text(.actionFailed) }
+                return
+            }
+        }
+        if generation == epoch, candidates.isEmpty, phase == .ready {
+            await load(userID: userID)
         }
     }
     public func finishExit(candidateID: UUID) async {
-        guard case .saved = phase, current?.id == candidateID, let userID else { return }
-        candidates.removeFirst(); pending = nil; phase = .ready
+        guard case .exiting = phase, current?.id == candidateID, let userID else { return }
+        candidates.removeFirst(); phase = .ready
         if candidates.isEmpty { await load(userID: userID) }
     }
     func imageData(photoID: UUID, candidateID: UUID) -> Data? { photos[PhotoKey(candidateID: candidateID, photoID: photoID)] }
     public func photo(_ photo: SwipePhoto, candidateID: UUID) async {
         let key = PhotoKey(candidateID: candidateID, photoID: photo.id)
-        guard let userID, candidates.contains(where: { $0.id == candidateID }), photos[key] == nil,
+        guard let userID, contexts[candidateID] != nil, photos[key] == nil,
               loadingPhotos.insert(key).inserted else { return }
         let epoch = generation
         defer { if generation == epoch { loadingPhotos.remove(key) } }
         do {
             let data = try await provider.photo(photo.id, candidateID: candidateID, userID: userID)
-            guard generation == epoch, candidates.contains(where: { $0.id == candidateID }) else { return }
+            guard generation == epoch, contexts[candidateID] != nil else { return }
             photos[key] = data
         } catch { if generation == epoch, error as? ScreenFailure == .unauthorized { unauthorized = true } }
     }
@@ -94,7 +159,6 @@ public final class SwipeModel {
         if error as? ScreenFailure == .unauthorized { unauthorized = true }
         if let service = error as? SwipeServiceError {
             message = service.message
-            refreshRequired = !service.retryable
             if service.code == "unauthenticated" { unauthorized = true }
         } else { message = text(fallback) }
     }

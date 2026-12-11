@@ -27,7 +27,7 @@ public struct OnboardingHost: View {
     public var body: some View {
         Group {
             if model.snapshot?.completed == true, let swipeProvider {
-                ScoutMainTabs(userID: userID, provider: swipeProvider, signOut: signOut)
+                ScoutMainTabs(userID: userID, provider: swipeProvider, currentPhoto: model.form.photoData, signOut: signOut)
             } else if let snapshot = model.snapshot {
                 NativeComponentFactory(node: snapshot.screen.root, form: unusedAuthForm, onboarding: model.form, actionsEnabled: !working, blockedActions: model.hasPendingPhoto ? [.submit(.savePhoto)] : [], dispatch: dispatch)
                     .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: model.snapshot?.currentStep)

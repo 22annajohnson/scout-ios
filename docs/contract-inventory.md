@@ -42,6 +42,6 @@ an explicit consumer/rollout decision, not deleting tests to manufacture an unus
 
 `swipe-v1` adds one mobile example, `swipe-deck.json`, consumed by
 `SwipeContractTests`, `SwipeModelTests` and the Debug-only swipe preview/UI tests.
-It covers a photo identity overlay, nested body, empty feedback and development disclosure.
+It covers a photo identity overlay, nested body, empty feedback, development disclosure and the ordered confirmed-match presentation. No additional per-player or match-state fixture is committed.
 The response/action schemas remain artifact cache only. Repetitive invalid cases and preview
 candidate variations are code mutations. Existing compatibility consumers remain unchanged.
