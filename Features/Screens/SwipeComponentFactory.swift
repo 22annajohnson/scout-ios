@@ -96,7 +96,6 @@ private struct SwipePhotoGallery: View {
             if let swipeChanged, let swipeEnded {
                 SwipePanSurface(enabled: model.canDecide, tapped: { forward in
                     selected = min(photos.count - 1, max(0, selected + (forward ? 1 : -1)))
-                    Task { await model.photo(photos[selected], candidateID: candidateID) }
                 }, changed: swipeChanged, ended: swipeEnded).accessibilityHidden(true)
             }
         }
