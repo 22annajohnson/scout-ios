@@ -22,16 +22,19 @@ public final class SwipeModel {
     private var contexts: [UUID: SwipeCandidate] = [:]
     private var shownMatchIDs: Set<UUID> = []
     public var confirmedMatch: ConfirmedMatch? { confirmedMatches.first }
-    public func dismissMatch() { if !confirmedMatches.isEmpty { confirmedMatches.removeFirst() } }
+    public func dismissMatch() { if !confirmedMatches.isEmpty { confirmedMatches.removeFirst(); prunePhotoWork() } }
 
     public var pending: SwipeMutation? { outbox.first }
     struct PhotoKey: Hashable { let candidateID: UUID; let photoID: UUID }
     private(set) var photos: [PhotoKey: Data] = [:]
+    static let photoByteLimit = 16 * 1024 * 1024
+    static let photoCountLimit = 24
+    private var photoOrder: [PhotoKey] = []
     private var messages: [SwipeMessage: String] = [:]
     private let provider: any SwipeProviding
     private var userID: UUID?
     private var generation = UUID()
-    private var loadingPhotos: Set<PhotoKey> = []
+    private var loadingPhotos: [PhotoKey: (id: UUID, task: Task<Data, Error>)] = [:]
     private var handled: Set<UUID> = []
     private var worker: Task<Void, Never>?
     private var restored = false
@@ -41,7 +44,8 @@ public final class SwipeModel {
     public func text(_ key: SwipeMessage) -> String { messages[key] ?? key.fallback }
     public func clear() {
         worker?.cancel(); worker = nil; generation = UUID(); userID = nil
-        candidates = []; photos = [:]; messages = [:]; loadingPhotos = []; handled = []
+        for request in loadingPhotos.values { request.task.cancel() }
+        candidates = []; photos = [:]; photoOrder = []; messages = [:]; loadingPhotos = [:]; handled = []
         contexts = [:]; confirmedMatches = []; shownMatchIDs = []; restoredMatchNotice = false
         outbox = []; outboxMessage = nil; canDiscardPending = false; sending = false; restored = false
         phase = .idle; message = nil; unauthorized = false
@@ -63,6 +67,7 @@ public final class SwipeModel {
             guard deck.userID == userID else { throw ScreenFailure.unauthorized }
             for candidate in deck.candidates { contexts[candidate.id] = candidate }
             candidates = deck.candidates.filter { !handled.contains($0.id) }
+            prunePhotoWork()
             messages = deck.messages; phase = .ready
             startWorker()
         } catch {
@@ -123,6 +128,7 @@ public final class SwipeModel {
                         confirmedMatches.append(.init(id: matchID, candidate: candidate))
                     } else { restoredMatchNotice = true }
                 }
+                prunePhotoWork()
             } catch {
                 guard generation == epoch, !Task.isCancelled else { return }
                 if error as? ScreenFailure == .unauthorized { unauthorized = true }
@@ -140,20 +146,61 @@ public final class SwipeModel {
     public func finishExit(candidateID: UUID) async {
         guard case .exiting = phase, current?.id == candidateID, let userID else { return }
         candidates.removeFirst(); phase = .ready
+        prunePhotoWork()
         if candidates.isEmpty { await load(userID: userID) }
     }
     func imageData(photoID: UUID, candidateID: UUID) -> Data? { photos[PhotoKey(candidateID: candidateID, photoID: photoID)] }
     public func photo(_ photo: SwipePhoto, candidateID: UUID) async {
         let key = PhotoKey(candidateID: candidateID, photoID: photo.id)
-        guard let userID, contexts[candidateID] != nil, photos[key] == nil,
-              loadingPhotos.insert(key).inserted else { return }
+        guard let userID, visiblePhotoCandidates.contains(candidateID),
+              contexts[candidateID]?.root.children.contains(where: { node in
+                  if case .gallery(let photos, _) = node.content { return photos.contains { $0.id == photo.id } }
+                  return false
+              }) == true else { return }
+        if photos[key] != nil { touchPhoto(key); return }
         let epoch = generation
-        defer { if generation == epoch { loadingPhotos.remove(key) } }
+        // Model-owned work survives the next-card preview becoming the visible card.
+        // Multiple views await one request; cancellation of a view does not restart the download.
+        let request: (id: UUID, task: Task<Data, Error>)
+        if let existing = loadingPhotos[key] { request = existing }
+        else {
+            request = (UUID(), Task { [provider] in try await provider.photo(photo.id, candidateID: candidateID, userID: userID) })
+            loadingPhotos[key] = request
+        }
+        defer { if generation == epoch, loadingPhotos[key]?.id == request.id { loadingPhotos[key] = nil } }
         do {
-            let data = try await provider.photo(photo.id, candidateID: candidateID, userID: userID)
-            guard generation == epoch, contexts[candidateID] != nil else { return }
+            let data = try await request.task.value
+            guard generation == epoch, loadingPhotos[key]?.id == request.id,
+                  visiblePhotoCandidates.contains(candidateID), data.count <= 2_097_152 else { return }
             photos[key] = data
-        } catch { if generation == epoch, error as? ScreenFailure == .unauthorized { unauthorized = true } }
+            touchPhoto(key); trimPhotos()
+        } catch {
+            if generation == epoch, loadingPhotos[key]?.id == request.id, error as? ScreenFailure == .unauthorized { unauthorized = true }
+        }
+    }
+    private var visiblePhotoCandidates: Set<UUID> {
+        Set(candidates.prefix(2).map(\.id) + confirmedMatches.prefix(1).map { $0.candidate.id })
+    }
+    private func touchPhoto(_ key: PhotoKey) {
+        photoOrder.removeAll { $0 == key }; photoOrder.append(key)
+    }
+    private func trimPhotos() {
+        var bytes = photos.values.reduce(0) { $0 + $1.count }
+        let preferred = visiblePhotoCandidates
+        while photos.count > Self.photoCountLimit || bytes > Self.photoByteLimit {
+            guard let key = photoOrder.first(where: { !preferred.contains($0.candidateID) }) ?? photoOrder.first else { break }
+            bytes -= photos.removeValue(forKey: key)?.count ?? 0
+            photoOrder.removeAll { $0 == key }
+        }
+    }
+    private func prunePhotoWork() {
+        let visible = visiblePhotoCandidates
+        for key in Array(loadingPhotos.keys) where !visible.contains(key.candidateID) {
+            loadingPhotos.removeValue(forKey: key)?.task.cancel()
+        }
+        let needed = Set(candidates.map(\.id) + outbox.map(\.candidateID) + confirmedMatches.map { $0.candidate.id })
+        contexts = contexts.filter { needed.contains($0.key) }
+        trimPhotos()
     }
     private func fail(_ error: Error, fallback: SwipeMessage) {
         phase = .failed
