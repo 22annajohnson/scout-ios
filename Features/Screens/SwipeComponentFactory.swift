@@ -26,6 +26,10 @@ struct SwipeComponentFactory: View {
         case .gallery(let photos, let distance):
             SwipePhotoGallery(photos: photos, distance: distance, identity: node.children.first, candidateID: candidateID, model: model, style: style, swipeChanged: swipeChanged, swipeEnded: swipeEnded)
         case .identity(let identity): identityView(identity)
+        case .stats(let items):
+            ScoutStatGrid(items: items.map { .init(id: $0.id, label: $0.label, value: $0.value) }, style: style)
+        case .iconRows(let rows):
+            ScoutIconRows(rows: rows.map { .init(id: $0.id, title: $0.title, detail: $0.detail) }, style: style)
         case .vibe(let vibe):
             ScoutMatchVibe(eyebrow: vibe.eyebrow, title: vibe.title, detail: vibe.detail, traitsHeading: vibe.traitsHeading, basis: vibe.basis,
                            traits: vibe.traits.map { .init(label: $0.label, descriptor: $0.descriptor, value: $0.value, color: $0.accent == "mint" ? ScoutTheme.mint : $0.accent == "blue" ? ScoutTheme.blue : ScoutTheme.violet) }, style: style)

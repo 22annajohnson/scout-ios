@@ -48,6 +48,12 @@ public struct SwipeVibe: Equatable, Sendable {
     public let eyebrow: String; public let title: String; public let detail: String
     public let traitsHeading: String?; public let basis: String?; public let traits: [SwipeTrait]
 }
+public struct SwipeStat: Equatable, Sendable {
+    public let id, label, value: String
+}
+public struct SwipeIconRow: Equatable, Sendable {
+    public let id, title, detail: String
+}
 public struct SwipeNode: Equatable, Sendable, Identifiable {
     public indirect enum Content: Equatable, Sendable {
         case card(UUID, development: Bool)
@@ -56,6 +62,8 @@ public struct SwipeNode: Equatable, Sendable, Identifiable {
         case vibe(SwipeVibe)
         case text(String, role: String)
         case stack(spacing: Int)
+        case stats([SwipeStat])
+        case iconRows([SwipeIconRow])
     }
     public let id: String
     public let content: Content
@@ -172,8 +180,8 @@ private struct SwipeTreeParser {
         let allowed: Set<String>
         switch parent {
         case nil: allowed = ["SwipeCard"]
-        case "SwipeCard": allowed = ["PhotoGallery", "ProfileIdentity", "MatchVibe", "Text", "Stack"]
-        case "Stack": allowed = ["ProfileIdentity", "MatchVibe", "Text", "Stack"]
+        case "SwipeCard": allowed = ["PhotoGallery", "ProfileIdentity", "MatchVibe", "Text", "Stack", "StatGrid", "IconRows"]
+        case "Stack": allowed = ["ProfileIdentity", "MatchVibe", "Text", "Stack", "StatGrid", "IconRows"]
         case "PhotoGallery": allowed = ["ProfileIdentity"]
         default: allowed = []
         }
@@ -226,9 +234,29 @@ private struct SwipeTreeParser {
             try SwipeJSON.keys(p, required: ["spacing"])
             guard let spacing = p["spacing"] as? String, let amount = ["compact": 8, "regular": 16, "spacious": 24][spacing] else { throw ScreenFailure.unsupported }
             content = .stack(spacing: amount)
+        case "StatGrid":
+            try SwipeJSON.keys(p, required: ["columns", "items"])
+            _ = try SwipeJSON.integer(p["columns"], range: 3...3)
+            let items = try SwipeJSON.array(p["items"], min: 1, max: 3).map { raw -> SwipeStat in
+                let item = try SwipeJSON.object(raw)
+                try SwipeJSON.keys(item, required: ["id", "label", "value"])
+                return try .init(id: SwipeJSON.identifier(item["id"]), label: SwipeJSON.string(item["label"], max: 80), value: SwipeJSON.string(item["value"], max: 80))
+            }
+            guard Set(items.map(\.id)).count == items.count else { throw ScreenFailure.invalidResponse }
+            content = .stats(items)
+        case "IconRows":
+            try SwipeJSON.keys(p, required: ["rows"])
+            let rows = try SwipeJSON.array(p["rows"], min: 1, max: 3).map { raw -> SwipeIconRow in
+                let row = try SwipeJSON.object(raw)
+                try SwipeJSON.keys(row, required: ["id", "icon", "title", "detail"])
+                guard row["icon"] as? String == "shield" else { throw ScreenFailure.unsupported }
+                return try .init(id: SwipeJSON.identifier(row["id"]), title: SwipeJSON.string(row["title"], max: 80), detail: SwipeJSON.string(row["detail"], max: 240))
+            }
+            guard Set(rows.map(\.id)).count == rows.count else { throw ScreenFailure.invalidResponse }
+            content = .iconRows(rows)
         default: throw ScreenFailure.unsupported
         }
-        let alias = item == "SwipeCard" ? "AuthScreen" : item == "Stack" ? "AuthStack" : "AuthIntroduction"
+        let alias = ["StatGrid", "IconRows"].contains(item) ? "ProfileDetails" : item == "SwipeCard" ? "AuthScreen" : item == "Stack" ? "AuthStack" : "AuthIntroduction"
         let style = try ComponentPresentation.decode(value["presentation"], component: alias, onboarding: item == "Stack")
         var children: [SwipeNode] = []
         if container {
