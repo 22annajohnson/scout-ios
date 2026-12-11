@@ -9,6 +9,18 @@ import ScoutDomain
         guard case .gallery(let photos, _) = card.root.children[0].content else { throw ScreenFailure.invalidResponse }
         return (card.id, try XCTUnwrap(photos.first))
     }
+    func testQueuedPhotoDoesNotStartProviderAfterImmediateClear() async throws {
+        let provider = try PhotoCacheProvider()
+        let model = SwipeModel(provider: provider)
+        await model.load(userID: actor)
+        let (id, photo) = try selected(model)
+        let request = Task { await model.photo(photo, candidateID: id) }
+        let clear = Task { model.clear() }
+        await clear.value; await request.value
+        let calls = await provider.calls
+        XCTAssertEqual(calls, 0)
+        XCTAssertTrue(model.photos.isEmpty)
+    }
     func testConcurrentViewsShareDownloadEvenWhenOneViewDisappears() async throws {
         let provider = try PhotoCacheProvider(paused: true, stableCandidate: true)
         let model = SwipeModel(provider: provider)

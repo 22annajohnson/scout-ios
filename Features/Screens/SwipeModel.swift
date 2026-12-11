@@ -164,7 +164,10 @@ public final class SwipeModel {
         let request: (id: UUID, task: Task<Data, Error>)
         if let existing = loadingPhotos[key] { request = existing }
         else {
-            request = (UUID(), Task { [provider] in try await provider.photo(photo.id, candidateID: candidateID, userID: userID) })
+            request = (UUID(), Task { [provider] in
+                try Task.checkCancellation()
+                return try await provider.photo(photo.id, candidateID: candidateID, userID: userID)
+            })
             loadingPhotos[key] = request
         }
         defer { if generation == epoch, loadingPhotos[key]?.id == request.id { loadingPhotos[key] = nil } }
