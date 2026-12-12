@@ -13,6 +13,7 @@ public final class MatchInboxModel {
     private var userID: UUID?
     private var generation = UUID()
     private var requestedFocus: UUID?
+    private var requestedOpen: MatchEvent?
     private let provider: any MatchInboxProviding
     private var acknowledged: Set<Ack> = []
     private var pending: Set<Ack> = []
@@ -32,7 +33,7 @@ public final class MatchInboxModel {
         generation = UUID(); userID = nil
         photoFlights.values.forEach { $0.task.cancel() }; photoFlights = [:]; photos = [:]
         pages = []; notifications = []; acknowledged = []; pending = []; ackFlights = []
-        requestedFocus = nil; selectedEventID = nil; loading = false; message = nil; unauthorized = false
+        requestedOpen = nil; requestedFocus = nil; selectedEventID = nil; loading = false; message = nil; unauthorized = false
     }
     public func refresh(userID: UUID, more: Bool = false, focus: UUID? = nil) async {
         if self.userID != userID { clear(); self.userID = userID }
@@ -65,6 +66,12 @@ public final class MatchInboxModel {
                 pages.append(page)
             } else { pages = [page] }
             notifications = page.notifications
+            if let event = requestedOpen, page.events.contains(where: { $0.id == event.id && $0.matchID == event.matchID }) {
+                requestedOpen = nil
+                selectedEventID = event.id
+                await acknowledge(event, kind: .inbox)
+                guard generation == epoch else { return }
+            }
             let visible = Set((pages.flatMap(\.events) + notifications).compactMap { event in event.photoID.map { PhotoKey(eventID: event.id, photoID: $0) } })
             photos = photos.filter { visible.contains($0.key) }
             for key in Array(photoFlights.keys) where !visible.contains(key) { photoFlights.removeValue(forKey: key)?.task.cancel() }
@@ -74,7 +81,9 @@ public final class MatchInboxModel {
     public func open(_ event: MatchEvent) async {
         let epoch = generation
         if !pages.flatMap(\.events).contains(where: { $0.id == event.id }), let userID {
+            requestedOpen = event
             await refresh(userID: userID, focus: event.id)
+            return
         }
         guard generation == epoch, self.event(event.id)?.matchID == event.matchID else { return }
         selectedEventID = event.id

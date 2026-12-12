@@ -71,6 +71,25 @@ final class MatchInboxTests: XCTestCase {
         XCTAssertNil(model.banner)
         XCTAssertFalse(model.loading)
     }
+    func testOffPageBannerWaitsForDeferredFocusedPageBeforeSelecting() async throws {
+        let provider = InboxTestProvider(offPage: true)
+        let model = MatchInboxModel(provider: provider)
+        await model.refresh(userID: user)
+        let event = try XCTUnwrap(model.banner)
+        await provider.pauseNext()
+        let refresh = Task { await model.refresh(userID: user) }
+        for _ in 0..<1000 { if await provider.waiting { break }; await Task.yield() }
+        await model.open(event)
+        XCTAssertNil(model.selectedEventID)
+        XCTAssertFalse(model.pages.flatMap(\.events).contains { $0.id == event.id })
+        await provider.resume()
+        await refresh.value
+        for _ in 0..<1000 { if model.selectedEventID == event.id { break }; await Task.yield() }
+        XCTAssertEqual(model.selectedEventID, event.id)
+        XCTAssertTrue(model.pages.flatMap(\.events).contains { $0.id == event.id })
+        XCTAssertFalse(model.isUnread(event))
+        XCTAssertNotNil(model.banner)
+    }
     func testClosedEventIdentityAndActionBoundaries() throws {
         let valid = try InboxTestPayload.page(user: user)
         XCTAssertEqual(try MatchInboxPage.decode(valid, userID: user).events.count, 1)
@@ -113,13 +132,26 @@ enum InboxTestPayload {
 private actor InboxTestProvider: MatchInboxProviding {
     var acks: [MatchAcknowledgment] = []
     var failAck: Bool
-    let paused: Bool
+    var paused: Bool
+    let offPage: Bool
     var waiting = false
     var continuation: CheckedContinuation<Void, Never>?
-    init(failAck: Bool = false, paused: Bool = false) { self.failAck = failAck; self.paused = paused }
+    init(failAck: Bool = false, paused: Bool = false, offPage: Bool = false) { self.failAck = failAck; self.paused = paused; self.offPage = offPage }
+    func pauseNext() { paused = true }
     func matches(userID: UUID, cursor: UUID?, focus: UUID?) async throws -> MatchInboxPage {
-        if paused { await withCheckedContinuation { continuation = $0; waiting = true } }
-        return try MatchInboxPage.decode(InboxTestPayload.page(user: userID), userID: userID)
+        if paused { paused = false; await withCheckedContinuation { continuation = $0; waiting = true } }
+        let data = try InboxTestPayload.page(user: userID)
+        if offPage && focus == nil {
+            var envelope = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+            var result = envelope["result"] as! [String: Any]
+            result["events"] = []
+            var screen = result["screen"] as! [String: Any]
+            var roots = screen["components"] as! [[String: Any]]
+            roots[0]["components"] = [["item": "Text", "id": "empty", "version": 1, "parameters": ["text": "Other matches", "role": "body"]]]
+            screen["components"] = roots; result["screen"] = screen; envelope["result"] = result
+            return try MatchInboxPage.decode(JSONSerialization.data(withJSONObject: envelope), userID: userID)
+        }
+        return try MatchInboxPage.decode(data, userID: userID)
     }
     func match(_ matchID: UUID, userID: UUID) async throws -> MatchEvent { try InboxTestPayload.detail(user: userID) }
     func acknowledge(_ eventID: UUID, kind: MatchAcknowledgment, userID: UUID) async throws {
