@@ -49,7 +49,9 @@ extension AppDependencies {
         #endif
         let backendURL: URL
         #if DEBUG
-        backendURL = URL(string: ProcessInfo.processInfo.environment["SCOUT_BFF_URL"] ?? "https://scout-backend-7trc.onrender.com")!
+        let bundledURL = Bundle.main.object(forInfoDictionaryKey: "ScoutBackendURL") as? String
+        let configuredURL = bundledURL.flatMap { URL(string: $0) }.flatMap { $0.scheme == "https" || $0.scheme == "http" ? $0.absoluteString : nil }
+        backendURL = URL(string: ProcessInfo.processInfo.environment["SCOUT_BFF_URL"] ?? configuredURL ?? "https://scout-backend-7trc.onrender.com")!
         #else
         // A reviewed HTTPS service URL must be configured before release integration.
         backendURL = URL(string: "https://unconfigured.invalid")!

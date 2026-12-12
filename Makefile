@@ -5,10 +5,11 @@ PROJECT := Scout.xcodeproj
 SCHEME := Scout
 DERIVED_DATA ?= build/DerivedData
 RESULT_BUNDLE ?= build/TestResults.xcresult
+BFF_URL ?= https://scout-backend-7trc.onrender.com
 TEST_ONLY ?=
 SIMULATOR_ID ?= $(shell python3 scripts/select-simulator.py)
 DESTINATION = platform=iOS Simulator,id=$(SIMULATOR_ID)
-XCODEBUILD = xcodebuild -project $(PROJECT) -scheme $(SCHEME) -derivedDataPath "$(DERIVED_DATA)" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-"
+XCODEBUILD = xcodebuild -project $(PROJECT) -scheme $(SCHEME) -derivedDataPath "$(DERIVED_DATA)" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-" SCOUT_BACKEND_URL="$(BFF_URL)"
 
 .PHONY: help resolve build build-release test-resource-packaging test test-unit validate-contracts test-contracts check-contracts-upstream
 help:
