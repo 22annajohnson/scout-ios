@@ -47,6 +47,7 @@ public struct ScreenNode: Identifiable, Equatable, Sendable {
         return false
     }
     public enum Content: Equatable, Sendable {
+        case portable(PortableComponent)
         case authScreen(screenID: String, requiredState: NativeScreenState)
         case onboardingNavigation(back: Bool, caption: String)
         case navigationHeader(brandSize: String, caption: String, backLabel: String?, action: ScreenAction?)
@@ -89,7 +90,7 @@ public struct ScreenDocument: Equatable, Sendable {
     }
 
     /// The negotiated capability selects validation; template names never select native layouts.
-    public static func decode(_ data: Data, capability: ScreenCapability = .legacyAuth) throws -> ScreenDocument {
+    public static func decode(_ data: Data, capability: ScreenCapability = .legacyAuth, portable: Bool = false) throws -> ScreenDocument {
         guard data.count <= 65_536,
               let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw ScreenFailure.invalidResponse }
         try keys(object, required: ["version", "requestId", "template", "components"])
@@ -102,7 +103,7 @@ public struct ScreenDocument: Equatable, Sendable {
         guard let roots = object["components"] as? [[String: Any]], roots.count == 1 else { throw ScreenFailure.invalidResponse }
         var ids = Set<String>()
         var forms = 0
-        let root = try decodeNode(roots[0], parent: nil, depth: 1, capability: capability, ids: &ids, forms: &forms)
+        let root = try decodeNode(roots[0], parent: nil, depth: 1, capability: capability, portable: portable, ids: &ids, forms: &forms)
         guard case .authScreen = root.content else { throw ScreenFailure.invalidResponse }
         func emitsSignIn(_ node: ScreenNode) -> Bool {
             let buttons: [ScreenButton]
@@ -171,9 +172,20 @@ public struct ScreenDocument: Equatable, Sendable {
     }
 
     private static func decodeNode(_ node: [String: Any], parent: String?, depth: Int,
-                                   capability: ScreenCapability, ids: inout Set<String>, forms: inout Int) throws -> ScreenNode {
+                                   capability: ScreenCapability, portable: Bool, ids: inout Set<String>, forms: inout Int) throws -> ScreenNode {
         guard depth <= 6, ids.count < 100 else { throw ScreenFailure.invalidResponse }
         let item = try string(node, "item", max: 80)
+        if portable, PresentationRegistry.accepts(item, parent: parent) {
+            guard capability == .recovery || capability == .onboardingPresentation else { throw ScreenFailure.unsupported }
+            let shared = try PresentationRegistry.decode(node)
+            guard ids.insert(shared.id).inserted else { throw ScreenFailure.invalidResponse }
+            var children: [ScreenNode] = []
+            for raw in shared.children {
+                children.append(try decodeNode(SwipeJSON.object(raw), parent: "AuthStack", depth: depth + 1, capability: capability, portable: portable, ids: &ids, forms: &forms))
+            }
+            return .init(id: shared.id, content: .portable(shared.component), children: children, presentation: shared.style)
+        }
+
         let authSupported: Set<String> = ["AuthScreen", "AuthStack", "AuthNavigation", "AuthIntroduction", "AuthNotice", "AuthForm", "AuthField", "AuthActions", "AuthProgress", "AuthLegal"]
         let onboardingSupported: Set<String> = ["OnboardingScreen", "OnboardingNavigation", "AuthStack", "AuthIntroduction", "AuthNotice", "AuthProgress", "ProfileForm", "ProfileField", "ChoiceCard", "PhotoStarter", "Text", "OnboardingActions"]
         let supported = capability.supportsOnboarding ? onboardingSupported : authSupported
@@ -212,7 +224,7 @@ public struct ScreenDocument: Equatable, Sendable {
             guard let values = node["components"] as? [[String: Any]], !values.isEmpty, values.count <= maximum else { throw ScreenFailure.invalidResponse }
             rawChildren = values
         } else { rawChildren = [] }
-        let children = try rawChildren.map { try decodeNode($0, parent: item, depth: depth + 1, capability: capability, ids: &ids, forms: &forms) }
+        let children = try rawChildren.map { try decodeNode($0, parent: item, depth: depth + 1, capability: capability, portable: portable, ids: &ids, forms: &forms) }
         let content: ScreenNode.Content
         switch item {
         case "OnboardingScreen":

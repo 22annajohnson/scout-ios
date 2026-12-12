@@ -12,6 +12,8 @@ struct SwipeComponentFactory: View {
     var style: ScoutComponentStyle { node.presentation.nativeStyle }
     var body: some View {
         switch node.content {
+        case .portable(let component):
+            PortableComponentFactory(component: component, style: style) { ForEach(node.children) { render($0) } }
         case .card:
             VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? 16) {
                 ForEach(node.children) { child in render(child) }

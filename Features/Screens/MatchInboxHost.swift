@@ -33,6 +33,11 @@ struct MatchInboxFactory: View {
     let model: MatchInboxModel
     private var style: ScoutComponentStyle { node.presentation.nativeStyle }
     var body: some View {
+        if case .portable(let component) = node.content {
+            PortableComponentFactory(component: component, style: style) { ForEach(node.children) { MatchInboxFactory(node: $0, model: model) } }
+        } else { contextualBody }
+    }
+    private var contextualBody: some View {
         content
             .foregroundStyle(style.foreground ?? ScoutTheme.primary)
             .multilineTextAlignment(style.textAlignment)
@@ -46,6 +51,7 @@ struct MatchInboxFactory: View {
     }
     @ViewBuilder private var content: some View {
         switch node.content {
+        case .portable: EmptyView()
         case .screen:
             VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? 16) { children }
         case .stack(let spacing):

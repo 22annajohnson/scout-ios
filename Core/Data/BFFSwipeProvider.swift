@@ -20,7 +20,7 @@ public struct BFFSwipeProvider: SwipeProviding, MatchInboxProviding {
     }
     public func load(userID: UUID) async throws -> SwipeDeck {
         let data = try await request("v1/swipe/candidates", userID: userID)
-        return try SwipeDeck.decode(data, userID: userID)
+        return try SwipeDeck.decode(data, userID: userID, portable: true)
     }
     public func submit(_ mutation: SwipeMutation, userID: UUID) async throws -> SwipeReceipt {
         let data = try await request("v1/swipe/actions", userID: userID, body: JSONEncoder().encode(mutation))
@@ -31,7 +31,7 @@ public struct BFFSwipeProvider: SwipeProviding, MatchInboxProviding {
     }
     public func matches(userID: UUID, cursor: UUID?, focus: UUID?) async throws -> MatchInboxPage {
         let data = try await request("v1/matches", userID: userID, capability: "match-inbox-v1", cursor: cursor, focus: focus)
-        return try MatchInboxPage.decode(data, userID: userID)
+        return try MatchInboxPage.decode(data, userID: userID, portable: true)
     }
     public func match(_ matchID: UUID, userID: UUID) async throws -> MatchEvent {
         let data = try await request("v1/matches/\(matchID.uuidString.lowercased())", userID: userID, capability: "match-inbox-v1")
@@ -60,6 +60,7 @@ public struct BFFSwipeProvider: SwipeProviding, MatchInboxProviding {
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue(capability, forHTTPHeaderField: "X-Scout-Capabilities")
+        if !image { request.setValue(PresentationRegistry.profile, forHTTPHeaderField: "X-Scout-Components") }
         request.setValue(image ? "image/jpeg" : "application/json", forHTTPHeaderField: "Accept")
         if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         let (data, response) = try await session.data(for: request)

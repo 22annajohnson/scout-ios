@@ -95,13 +95,24 @@ private actor SwipePreviewProvider: SwipeProviding, MatchInboxProviding {
             if acknowledgments.contains(id + ":inbox") { events[index]["unread"] = false }
             if acknowledgments.contains(id + ":celebration") { events[index]["celebrationPending"] = false }
         }
+        if ProcessInfo.processInfo.arguments.contains("--portable-inbox") {
+            var screen = result["screen"] as! [String: Any]
+            var roots = screen["components"] as! [[String: Any]]
+            var children = roots[0]["components"] as! [[String: Any]]
+            // A code-derived composition exercises existing components in a new page.
+            children.insert(["item": "AuthNotice", "id": "portable.notice", "version": 1,
+                "parameters": ["title": "Your match updates", "detail": "An existing component placed above messages.", "tone": "info"]], at: 0)
+            children.insert(["item": "StatGrid", "id": "portable.stats", "version": 1,
+                "parameters": ["columns": 3, "items": [["id": "matches", "label": "Matches", "value": String(events.count)]]]], at: 1)
+            roots[0]["components"] = children; screen["components"] = roots; result["screen"] = screen
+        }
         result["events"] = events
         result["notifications"] = ProcessInfo.processInfo.arguments.contains("--match-inbox") ? events.filter { $0["bannerPending"] as? Bool == true } : []
         object["result"] = result
         return object
     }
     func matches(userID: UUID, cursor: UUID?, focus: UUID?) async throws -> MatchInboxPage {
-        try MatchInboxPage.decode(JSONSerialization.data(withJSONObject: inboxObject(userID: userID)), userID: userID)
+        try MatchInboxPage.decode(JSONSerialization.data(withJSONObject: inboxObject(userID: userID)), userID: userID, portable: ProcessInfo.processInfo.arguments.contains("--portable-inbox"))
     }
     func match(_ matchID: UUID, userID: UUID) async throws -> MatchEvent {
         let object = try inboxObject(userID: userID)

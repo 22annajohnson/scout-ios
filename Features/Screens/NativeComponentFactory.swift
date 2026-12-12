@@ -17,6 +17,8 @@ public struct NativeComponentFactory: View {
     }
     public var body: some View {
         switch node.content {
+        case .portable(let component):
+            PortableComponentFactory(component: component, style: style) { ForEach(node.children) { render($0) } }
         case .authScreen:
             ScoutScreenLayout(style: style) {
                 ForEach(node.children.filter { !$0.isFooter }) { child in render(child) }

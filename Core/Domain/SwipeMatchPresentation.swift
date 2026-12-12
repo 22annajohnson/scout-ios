@@ -6,6 +6,7 @@ public struct SwipeMatchPortraits: Equatable, Sendable {
 }
 public struct SwipeMatchNode: Equatable, Sendable, Identifiable {
     public enum Content: Equatable, Sendable {
+        case portable(PortableComponent)
         case screen, stack(Int, leadingPlay: Bool), text(String, role: String), header(closeLabel: String)
         case portraits(SwipeMatchPortraits)
         case actions(label: String, style: ComponentPresentation)
@@ -14,15 +15,16 @@ public struct SwipeMatchNode: Equatable, Sendable, Identifiable {
     public let content: Content
     public let presentation: ComponentPresentation
     public let children: [SwipeMatchNode]
-    static func decode(_ raw: Any?, candidateID: UUID, photos: Set<UUID>) throws -> Self {
+    static func decode(_ raw: Any?, candidateID: UUID, photos: Set<UUID>, portable: Bool = false) throws -> Self {
         let document = try SwipeJSON.document(raw)
-        var parser = MatchParser(candidateID: candidateID, photos: photos)
+        var parser = MatchParser(portable: portable, candidateID: candidateID, photos: photos)
         let root = try parser.node(document, parent: nil, depth: 1)
         guard !parser.singletons.isDisjoint(with: ["MatchHeader", "MatchActions"]) else { throw ScreenFailure.invalidResponse }
         return root
     }
 }
 private struct MatchParser {
+    var portable = false
     let candidateID: UUID
     let photos: Set<UUID>
     var ids: Set<String> = []
@@ -31,6 +33,13 @@ private struct MatchParser {
         guard depth <= 6, ids.count < 100 else { throw ScreenFailure.invalidResponse }
         let value = try SwipeJSON.object(raw)
         let item = try SwipeJSON.string(value["item"], max: 80)
+        if portable, PresentationRegistry.accepts(item, parent: parent) {
+            let shared = try PresentationRegistry.decode(value)
+            guard ids.insert(shared.id).inserted else { throw ScreenFailure.invalidResponse }
+            var children: [SwipeMatchNode] = []
+            for child in shared.children { children.append(try node(child, parent: "Stack", depth: depth + 1)) }
+            return .init(id: shared.id, content: .portable(shared.component), presentation: shared.style, children: children)
+        }
         let allowed: Set<String> = parent == nil ? ["MatchScreen"] : parent == "MatchScreen" ? ["MatchHeader", "MatchActions", "MatchPortraits", "Text", "Stack"] : parent == "Stack" ? ["MatchPortraits", "Text", "Stack"] : []
         guard allowed.contains(item) else { throw ScreenFailure.unsupported }
         let container = item == "MatchScreen" || item == "Stack"

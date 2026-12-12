@@ -29,6 +29,7 @@ public struct BFFScreenProvider: ScreenProviding {
         if [.forgotPassword, .resetRequested, .newPassword, .passwordUpdated, .recoveryExpired].contains(route), capability != .recovery { throw ScreenFailure.unsupported }
         var request = URLRequest(url: baseURL.appending(path: "v1/screens/auth/\(route.rawValue)"))
         request.setValue(capability.rawValue, forHTTPHeaderField: "X-Scout-Capabilities")
+        if capability == .recovery { request.setValue(PresentationRegistry.profile, forHTTPHeaderField: "X-Scout-Components") }
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.cachePolicy = .reloadIgnoringLocalCacheData
         do {
@@ -49,7 +50,7 @@ public struct BFFScreenProvider: ScreenProviding {
                 guard data.count < 65_536 else { throw ScreenFailure.invalidResponse }
                 data.append(byte)
             }
-            return try ScreenDocument.decode(data, capability: capability)
+            return try ScreenDocument.decode(data, capability: capability, portable: capability == .recovery)
         } catch is CancellationError { throw CancellationError() }
         catch let error as ScreenFailure { throw error }
         catch { throw ScreenFailure.unavailable }

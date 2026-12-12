@@ -66,6 +66,7 @@ public enum MatchMessage: String, CaseIterable, Sendable {
 }
 public struct MatchInboxNode: Equatable, Sendable, Identifiable {
     public enum Content: Equatable, Sendable {
+        case portable(PortableComponent)
         case screen, stack(Int), text(String, role: String), header(title: String, unreadLabel: String)
         case row(eventID: UUID, name: String, preview: String, context: String, time: String, accessibilityLabel: String)
     }
@@ -80,7 +81,7 @@ public struct MatchInboxPage: Sendable {
     public let nextCursor: UUID?
     public let root: MatchInboxNode
     public let messages: [MatchMessage: String]
-    public static func decode(_ data: Data, userID: UUID) throws -> Self {
+    public static func decode(_ data: Data, userID: UUID, portable: Bool = false) throws -> Self {
         let p = try SwipeJSON.envelope(data, payload: "result")
         try SwipeJSON.keys(p, required: ["userId", "events", "notifications", "nextCursor", "screen", "messages"])
         guard try SwipeJSON.uuid(p["userId"]) == userID else { throw ScreenFailure.unauthorized }
@@ -97,7 +98,7 @@ public struct MatchInboxPage: Sendable {
         try SwipeJSON.keys(rawMessages, required: Set(MatchMessage.allCases.map(\.rawValue)))
         var messages: [MatchMessage: String] = [:]
         for key in MatchMessage.allCases { messages[key] = try SwipeJSON.string(rawMessages[key.rawValue], max: 240) }
-        var parser = InboxParser(events: Set(events.map(\.id)))
+        var parser = InboxParser(portable: portable, events: Set(events.map(\.id)))
         let root = try parser.node(SwipeJSON.document(p["screen"]), parent: nil, depth: 1)
         let cursor = p["nextCursor"] is NSNull ? nil : try SwipeJSON.uuid(p["nextCursor"])
         guard cursor == nil || (events.count == 20 && events.last?.id == cursor) else { throw ScreenFailure.invalidResponse }
@@ -105,6 +106,7 @@ public struct MatchInboxPage: Sendable {
     }
 }
 private struct InboxParser {
+    var portable = false
     let events: Set<UUID>
     var ids: Set<String> = []
     var rows: Set<UUID> = []
@@ -113,6 +115,13 @@ private struct InboxParser {
         guard depth <= 6, ids.count < 100 else { throw ScreenFailure.invalidResponse }
         let value = try SwipeJSON.object(raw)
         let item = try SwipeJSON.string(value["item"], max: 80)
+        if portable, PresentationRegistry.accepts(item, parent: parent) {
+            let shared = try PresentationRegistry.decode(value)
+            guard ids.insert(shared.id).inserted else { throw ScreenFailure.invalidResponse }
+            var children: [MatchInboxNode] = []
+            for child in shared.children { children.append(try node(child, parent: "Stack", depth: depth + 1)) }
+            return .init(id: shared.id, content: .portable(shared.component), presentation: shared.style, children: children)
+        }
         let allowed: Set<String> = parent == nil ? ["MatchInbox"] : parent == "MatchInbox" ? ["MatchInboxHeader", "MatchRow", "Stack", "Text"] : parent == "Stack" ? ["MatchRow", "Stack", "Text"] : []
         guard allowed.contains(item) else { throw ScreenFailure.unsupported }
         let container = item == "MatchInbox" || item == "Stack"
