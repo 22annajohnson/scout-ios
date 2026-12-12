@@ -173,6 +173,31 @@ import ScoutDomain
         model.dismissMatch()
         XCTAssertNil(model.confirmedMatch)
     }
+    func testFreshReceiptCannotCelebrateAcknowledgedOrWrongParticipantDetail() async throws {
+        for wrongPeer in [false, true] {
+            let provider = try SwipeTestProvider(data: ContractTestSupport.fixture("swipe-deck"), failFirst: false, matched: true, celebrationPending: wrongPeer, wrongMatchPeer: wrongPeer)
+            let model = SwipeModel(provider: provider)
+            await model.load(userID: userID)
+            await model.decide(.like)
+            for _ in 0..<1000 { await Task.yield() }
+            XCTAssertTrue(model.outbox.isEmpty)
+            XCTAssertNil(model.confirmedMatch)
+            model.clear()
+        }
+    }
+    func testRestoredMatchedReceiptNeverShowsCelebrationEvenWithCandidateContext() async throws {
+        let data = try ContractTestSupport.fixture("swipe-deck")
+        let candidate = try SwipeDeck.decode(data, userID: userID).candidates[0]
+        let storage = PreviewPendingStore()
+        try storage.write([SwipeMutation(candidateID: candidate.id, decision: .like)], userID: userID)
+        let provider = SwipeTestProvider(data: data, storage: storage, failFirst: false, matched: true)
+        let model = SwipeModel(provider: provider)
+        await model.load(userID: userID)
+        for _ in 0..<1000 { if model.outbox.isEmpty { break }; await Task.yield() }
+        XCTAssertTrue(model.outbox.isEmpty)
+        XCTAssertNil(model.confirmedMatch)
+        XCTAssertTrue(model.restoredMatchNotice)
+    }
     func testPhotoCacheIncludesCandidateIdentity() async throws {
         let original = try ContractTestSupport.fixture("swipe-deck")
         var object = try JSONSerialization.jsonObject(with: original) as! [String: Any]
@@ -203,19 +228,21 @@ import ScoutDomain
     }
 
 }
-private actor SwipeTestProvider: SwipeProviding {
+private actor SwipeTestProvider: SwipeProviding, MatchInboxProviding {
     nonisolated let pendingStore: any SwipePendingStoring
     let data: Data
     let paused: Bool
     let failFirst: Bool
     let matched: Bool
+    let celebrationPending: Bool
+    let wrongMatchPeer: Bool
     let terminal: Bool
     var submissions: [SwipeMutation] = []
     var loads = 0
     var waiting = false
     var continuation: CheckedContinuation<Void, Never>?
-    init(data: Data, paused: Bool = false, storage: PreviewPendingStore = PreviewPendingStore(), failFirst: Bool = true, matched: Bool = false, terminal: Bool = false) {
-        self.data = data; self.paused = paused; self.pendingStore = storage; self.failFirst = failFirst; self.matched = matched; self.terminal = terminal
+    init(data: Data, paused: Bool = false, storage: PreviewPendingStore = PreviewPendingStore(), failFirst: Bool = true, matched: Bool = false, terminal: Bool = false, celebrationPending: Bool = true, wrongMatchPeer: Bool = false) {
+        self.data = data; self.paused = paused; self.pendingStore = storage; self.failFirst = failFirst; self.matched = matched; self.terminal = terminal; self.celebrationPending = celebrationPending; self.wrongMatchPeer = wrongMatchPeer
     }
     func load(userID: UUID) async throws -> SwipeDeck {
         loads += 1
@@ -236,6 +263,14 @@ private actor SwipeTestProvider: SwipeProviding {
         let result: [String: Any] = ["userId": userID.uuidString.lowercased(), "candidateId": mutation.candidateID.uuidString.lowercased(), "idempotencyKey": mutation.idempotencyKey.uuidString.lowercased(), "decision": mutation.decision.rawValue, "outcome": "saved", "matchStatus": matched ? "matched" : "none", "matchId": matched ? "50000000-0000-4000-8000-000000000001" : NSNull()]
         return try SwipeReceipt.decode(JSONSerialization.data(withJSONObject: ["version": 1, "requestId": "test", "result": result]), userID: userID, mutation: mutation)
     }
+    func matches(userID: UUID, cursor: UUID?, focus: UUID?) async throws -> MatchInboxPage { try MatchInboxPage.decode(InboxTestPayload.page(user: userID), userID: userID) }
+    func match(_ matchID: UUID, userID: UUID) async throws -> MatchEvent {
+        var event = InboxTestPayload.event(peer: wrongMatchPeer ? UUID() : submissions.last!.candidateID, celebration: true)
+        event["celebrationPending"] = celebrationPending
+        return try MatchEvent.decodeDetail(JSONSerialization.data(withJSONObject: ["version": 1, "requestId": "test", "result": ["userId": userID.uuidString.lowercased(), "event": event]]), userID: userID, matchID: matchID)
+    }
+    func acknowledge(_ eventID: UUID, kind: MatchAcknowledgment, userID: UUID) async throws {}
+    func matchPhoto(_ photoID: UUID, matchID: UUID, userID: UUID) async throws -> Data { throw ScreenFailure.unavailable }
     func resume() { continuation?.resume(); continuation = nil; waiting = false }
     func photo(_ photoID: UUID, candidateID: UUID, userID: UUID) async throws -> Data { Data(candidateID.uuidString.utf8) }
 }

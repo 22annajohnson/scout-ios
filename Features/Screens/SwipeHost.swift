@@ -156,8 +156,10 @@ public struct ScoutMainTabs: View {
     @State private var expanded = false
     @State private var selected = Tab.swipe
     @State private var model: SwipeModel
+    @State private var inbox: MatchInboxModel?
     public init(userID: UUID, provider: any SwipeProviding, forceReduceMotion: Bool = false, currentPhoto: Data? = nil, signOut: @escaping () async -> Void) {
         self.userID = userID; self.signOut = signOut; self.currentPhoto = currentPhoto; self.forceReduceMotion = forceReduceMotion; _model = State(initialValue: SwipeModel(provider: provider))
+        _inbox = State(initialValue: (provider as? any MatchInboxProviding).map { MatchInboxModel(provider: $0) })
     }
     public var body: some View {
         GeometryReader { geometry in
@@ -165,6 +167,8 @@ public struct ScoutMainTabs: View {
                 Group {
                     if selected == .swipe {
                         SwipeHost(userID: userID, model: model, signOut: signOut, navigationClearance: geometry.size.width - 32 < 376 ? 280 : 216, forceReduceMotion: forceReduceMotion)
+                    } else if selected == .messages, let inbox {
+                        MatchInboxHost(model: inbox, userID: userID)
                     } else {
                         VStack {
                             ContentUnavailableView(selected.rawValue, systemImage: selected == .profile ? "person.crop.circle" : "clock", description: Text("This part of Scout is coming next."))
@@ -180,6 +184,25 @@ public struct ScoutMainTabs: View {
                 }.padding(.bottom, 12)
             }
         }.background(ScoutTheme.canvas).foregroundStyle(ScoutTheme.primary)
+            .overlay(alignment: .top) {
+                if model.confirmedMatch == nil, let inbox, let event = inbox.banner {
+                    NewMatchBanner(event: event, open: {
+                        selected = .messages
+                        Task { await inbox.acknowledge(event, kind: .banner); await inbox.open(event) }
+                    }, dismiss: { Task { await inbox.acknowledge(event, kind: .banner) } })
+                }
+            }
+            .task(id: scenePhase) {
+                guard scenePhase == .active, let inbox else { return }
+                while !Task.isCancelled {
+                    model.resumePending()
+                    await inbox.refresh(userID: userID)
+                    do { try await Task.sleep(for: .seconds(30)) } catch { return }
+                }
+            }
+            .onChange(of: inbox?.unauthorized) { _, expired in
+                if expired == true { Task { inbox?.clear(); model.clear(); await signOut() } }
+            }
             .allowsHitTesting(model.confirmedMatch == nil)
             .overlay {
                 if let match = model.confirmedMatch {
@@ -195,6 +218,6 @@ public struct ScoutMainTabs: View {
             .animation(systemReduceMotion || forceReduceMotion ? nil : .easeOut(duration: 0.2), value: model.confirmedMatch?.id)
             .onChange(of: model.unauthorized) { _, expired in if expired { Task { model.clear(); await signOut() } } }
             .onChange(of: scenePhase) { _, phase in if phase == .active { model.resumePending() } }
-            .onDisappear { model.clear() }
+            .onDisappear { inbox?.clear(); model.clear() }
     }
 }

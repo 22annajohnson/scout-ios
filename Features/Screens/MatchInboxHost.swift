@@ -1,0 +1,111 @@
+import ScoutDesignSystem
+import ScoutDomain
+import SwiftUI
+
+struct MatchInboxHost: View {
+    let model: MatchInboxModel
+    let userID: UUID
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 16) {
+                    ForEach(Array(model.pages.enumerated()), id: \.offset) { _, page in
+                        MatchInboxFactory(node: page.root, model: model)
+                    }
+                    if model.pages.isEmpty && model.loading { ProgressView(model.text(.loading)).padding(24) }
+                    if let message = model.message {
+                        Text(message).foregroundStyle(ScoutTheme.secondary)
+                        Button(model.text(.retry)) { Task { await model.refresh(userID: userID) } }.disabled(model.loading)
+                    }
+                    if model.nextCursor != nil {
+                        Button(model.text(.loadMore)) { Task { await model.refresh(userID: userID, more: true) } }.disabled(model.loading)
+                    }
+                }.padding(.bottom, 104)
+            }
+            .refreshable { await model.refresh(userID: userID) }
+            .onChange(of: model.selectedEventID) { _, id in if let id { proxy.scrollTo(id, anchor: .center) } }
+        }.accessibilityIdentifier("matches.inbox")
+            .task { await model.refresh(userID: userID) }
+    }
+}
+struct MatchInboxFactory: View {
+    let node: MatchInboxNode
+    let model: MatchInboxModel
+    private var style: ScoutComponentStyle { node.presentation.nativeStyle }
+    var body: some View {
+        content
+            .foregroundStyle(style.foreground ?? ScoutTheme.primary)
+            .multilineTextAlignment(style.textAlignment)
+            .frame(maxWidth: .infinity, alignment: style.frameAlignment)
+            .padding(style.padding ?? defaultPadding)
+            .background(style.background ?? .clear, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(style.border ?? .clear))
+    }
+    private var defaultPadding: EdgeInsets {
+        if case .screen = node.content { return EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16) }; return EdgeInsets()
+    }
+    @ViewBuilder private var content: some View {
+        switch node.content {
+        case .screen:
+            VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? 16) { children }
+        case .stack(let spacing):
+            VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? CGFloat(spacing)) { children }
+        case .text(let text, let role):
+            Text(text).font(ScoutTheme.font(role == "headline" ? .headline : role == "caption" ? .caption : role == "label" ? .label : .body))
+                .fixedSize(horizontal: false, vertical: true)
+        case .header(let title, let unreadLabel):
+            VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? 8) {
+                ScoutLogo(size: .match, artwork: .white)
+                HStack {
+                    Text(title).font(ScoutTheme.swipeFont(size: 30, weight: .black))
+                    Spacer(minLength: 8)
+                    Text(unreadLabel).font(ScoutTheme.swipeFont(size: 12, weight: .semibold)).foregroundStyle(style.accent ?? ScoutTheme.mint)
+                }
+            }
+        case .row(let id, let name, let preview, let context, let time, let label):
+            if let event = model.event(id) {
+                Button { Task { await model.open(event) } } label: {
+                    HStack(spacing: style.spacing ?? 12) {
+                        MatchAvatar(data: model.image(event), name: name).frame(width: 48, height: 48)
+                        VStack(alignment: style.alignment ?? .leading, spacing: 4) {
+                            Text(name).font(ScoutTheme.swipeFont(size: 17, weight: .semibold))
+                            Text(preview).font(ScoutTheme.swipeFont(size: 13, weight: .medium)).foregroundStyle(style.secondaryForeground ?? ScoutTheme.secondary)
+                            Text(context).font(ScoutTheme.swipeFont(size: 11, weight: .medium)).foregroundStyle(ScoutTheme.mint)
+                        }.frame(maxWidth: .infinity, alignment: style.frameAlignment)
+                        VStack(spacing: 8) {
+                            Text(time).font(ScoutTheme.swipeFont(size: 11, weight: .medium)).foregroundStyle(style.secondaryForeground ?? ScoutTheme.secondary)
+                            if model.isUnread(event) { Circle().fill(ScoutTheme.mint).frame(width: 10, height: 10) }
+                        }
+                    }.padding(.vertical, 16).contentShape(Rectangle())
+                }.buttonStyle(.plain).id(id).accessibilityLabel(label)
+                    .accessibilityIdentifier("matches.row.\(id.uuidString.lowercased())")
+                    .background(model.selectedEventID == id ? ScoutTheme.mint.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 16))
+                    .task(id: event.photoID) { await model.photo(event) }
+            }
+        }
+    }
+    private var children: some View { ForEach(node.children) { AnyView(MatchInboxFactory(node: $0, model: model)) } }
+}
+private struct MatchAvatar: View {
+    let data: Data?
+    let name: String
+    var body: some View {
+        Group {
+            if let data, let image = UIImage(data: data) { Image(uiImage: image).resizable().scaledToFill() }
+            else { Circle().fill(ScoutTheme.panel).overlay(Text(String(name.prefix(1))).font(ScoutTheme.swipeFont(size: 17, weight: .semibold)).foregroundStyle(ScoutTheme.cyan)) }
+        }.clipShape(Circle()).accessibilityHidden(true)
+    }
+}
+struct NewMatchBanner: View {
+    let event: MatchEvent
+    let open: () -> Void
+    let dismiss: () -> Void
+    var body: some View {
+        if let copy = event.banner {
+            ScoutMatchBanner(category: copy.category, title: copy.title, detail: copy.detail,
+                             openLabel: copy.openLabel, dismissLabel: copy.dismissLabel,
+                             open: open, dismiss: dismiss)
+                .padding(.horizontal, 16).accessibilityIdentifier("matches.banner")
+        }
+    }
+}

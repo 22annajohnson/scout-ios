@@ -1,0 +1,188 @@
+import XCTest
+@testable import ScoutDomain
+@testable import ScoutFeatures
+
+@MainActor
+final class MatchInboxTests: XCTestCase {
+    let user = UUID(uuidString: "10000000-0000-4000-8000-000000000001")!
+    func testPinnedBackendExampleAndIndependentTreeMutations() throws {
+        let data = try ContractTestSupport.fixture("match-inbox")
+        let json = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+        let result = json["result"] as! [String: Any]
+        let actor = UUID(uuidString: result["userId"] as! String)!
+        let baseline = try MatchInboxPage.decode(data, userID: actor)
+        XCTAssertEqual(baseline.events.count, 2)
+        XCTAssertEqual(baseline.notifications.count, 1)
+        let event = baseline.events[0]
+        let rowID = "match." + event.id.uuidString.lowercased()
+        for (key, value, failure) in [
+            ("eventId", UUID().uuidString.lowercased() as Any, ScreenFailure.invalidResponse),
+            ("action", ["kind": "native", "operation": "messages.send", "eventId": event.id.uuidString.lowercased()] as Any, .unsupported),
+            ("name", "" as Any, .invalidResponse)
+        ] {
+            let changed = try ContractTestSupport.parameter(data, nodeID: rowID, key: key, value: value)
+            XCTAssertThrowsError(try MatchInboxPage.decode(changed, userID: actor)) { XCTAssertEqual($0 as? ScreenFailure, failure) }
+        }
+        let reordered = try ContractTestSupport.edit(data, nodeID: "matches.root") { node in
+            node["components"] = Array((node["components"] as! [Any]).reversed())
+        }
+        XCTAssertNoThrow(try MatchInboxPage.decode(reordered, userID: actor))
+        let unknown = try ContractTestSupport.edit(data, nodeID: rowID) { $0["item"] = "UnknownRequiredRow" }
+        XCTAssertThrowsError(try MatchInboxPage.decode(unknown, userID: actor)) { XCTAssertEqual($0 as? ScreenFailure, .unsupported) }
+    }
+    func testEarlierLikerBannerAcknowledgmentDoesNotMarkInboxReadAndStaleGETCannotResurrectIt() async throws {
+        let provider = InboxTestProvider()
+        let model = MatchInboxModel(provider: provider)
+        await model.refresh(userID: user)
+        let event = try XCTUnwrap(model.banner)
+        XCTAssertTrue(model.isUnread(event))
+        await model.acknowledge(event, kind: .banner)
+        await model.refresh(userID: user)
+        XCTAssertNil(model.banner)
+        XCTAssertTrue(model.isUnread(event))
+        await model.open(event)
+        XCTAssertFalse(model.isUnread(event))
+        let kinds = await provider.acks
+        XCTAssertEqual(kinds, [.banner, .inbox])
+    }
+    func testFailedAcknowledgmentRetriesWithoutBannerReappearing() async throws {
+        let provider = InboxTestProvider(failAck: true)
+        let model = MatchInboxModel(provider: provider)
+        await model.refresh(userID: user)
+        let event = try XCTUnwrap(model.banner)
+        await model.acknowledge(event, kind: .banner)
+        XCTAssertNil(model.banner)
+        XCTAssertNotNil(model.message)
+        await model.refresh(userID: user)
+        XCTAssertNil(model.banner)
+        XCTAssertNil(model.message)
+        let acks = await provider.acks
+        XCTAssertEqual(acks, [.banner, .banner])
+    }
+    func testOldAccountResponseCannotPopulateNewAccount() async throws {
+        let provider = InboxTestProvider(paused: true)
+        let model = MatchInboxModel(provider: provider)
+        let loading = Task { await model.refresh(userID: user) }
+        for _ in 0..<1000 { if await provider.waiting { break }; await Task.yield() }
+        model.clear()
+        await provider.resume()
+        await loading.value
+        XCTAssertTrue(model.pages.isEmpty)
+        XCTAssertNil(model.banner)
+        XCTAssertFalse(model.loading)
+    }
+    func testOffPageBannerWaitsForDeferredFocusedPageBeforeSelecting() async throws {
+        let provider = InboxTestProvider(offPage: true)
+        let model = MatchInboxModel(provider: provider)
+        await model.refresh(userID: user)
+        let event = try XCTUnwrap(model.banner)
+        await provider.pauseNext()
+        let refresh = Task { await model.refresh(userID: user) }
+        for _ in 0..<1000 { if await provider.waiting { break }; await Task.yield() }
+        await model.open(event)
+        XCTAssertNil(model.selectedEventID)
+        XCTAssertFalse(model.pages.flatMap(\.events).contains { $0.id == event.id })
+        await provider.resume()
+        await refresh.value
+        for _ in 0..<1000 { if model.selectedEventID == event.id { break }; await Task.yield() }
+        XCTAssertEqual(model.selectedEventID, event.id)
+        XCTAssertTrue(model.pages.flatMap(\.events).contains { $0.id == event.id })
+        XCTAssertFalse(model.isUnread(event))
+        XCTAssertNotNil(model.banner)
+    }
+    func testOpeningOlderMatchDoesNotFilterSubsequentRefreshes() async throws {
+        let provider = InboxTestProvider(offPage: true, newerAfterFocus: true)
+        let model = MatchInboxModel(provider: provider)
+        await model.refresh(userID: user)
+        let older = try XCTUnwrap(model.banner)
+        await model.open(older)
+        XCTAssertEqual(model.selectedEventID, older.id)
+        await model.refresh(userID: user)
+        let focuses = await provider.focuses
+        XCTAssertTrue(focuses.contains(older.id))
+        XCTAssertNil(focuses.last!)
+        XCTAssertEqual(model.pages.flatMap(\.events).map(\.id), [InboxTestProvider.newerID], "Newer B must not remain hidden behind A’s focused range")
+    }
+    func testClosedEventIdentityAndActionBoundaries() throws {
+        let valid = try InboxTestPayload.page(user: user)
+        XCTAssertEqual(try MatchInboxPage.decode(valid, userID: user).events.count, 1)
+        for mutation in 0..<5 {
+            var envelope = try JSONSerialization.jsonObject(with: valid) as! [String: Any]
+            var result = envelope["result"] as! [String: Any]
+            var events = result["events"] as! [[String: Any]]
+            switch mutation {
+            case 0: events[0]["peerCandidateId"] = user.uuidString.lowercased()
+            case 1: events[0]["celebrationPending"] = true
+            case 2: events[0]["photoId"] = "not-an-id"
+            case 3: events[0]["unexpected"] = true
+            default: result["nextCursor"] = UUID().uuidString.lowercased()
+            }
+            result["events"] = events; envelope["result"] = result
+            XCTAssertThrowsError(try MatchInboxPage.decode(JSONSerialization.data(withJSONObject: envelope), userID: user)) { XCTAssertEqual($0 as? ScreenFailure, .invalidResponse) }
+        }
+        XCTAssertThrowsError(try MatchInboxPage.decode(valid, userID: UUID())) { XCTAssertEqual($0 as? ScreenFailure, .unauthorized) }
+    }
+}
+
+enum InboxTestPayload {
+    static let eventID = UUID(uuidString: "60000000-0000-4000-8000-000000000001")!
+    static let matchID = UUID(uuidString: "50000000-0000-4000-8000-000000000001")!
+    static let peerID = UUID(uuidString: "20000000-0000-4000-8000-000000000001")!
+    static func event(peer: UUID = peerID, celebration: Bool = false) -> [String: Any] {
+        ["eventId": eventID.uuidString.lowercased(), "matchId": matchID.uuidString.lowercased(), "peerCandidateId": peer.uuidString.lowercased(), "createdAt": "2026-12-12T12:00:00Z", "unread": true, "bannerPending": !celebration, "celebrationPending": celebration, "available": true, "photoId": NSNull(), "banner": celebration ? NSNull() : ["category": "NEW MATCH", "title": "New match", "detail": "You both want to play.", "openLabel": "View matches", "dismissLabel": "Dismiss"]]
+    }
+    static func detail(user: UUID, peer: UUID = peerID, celebration: Bool = true) throws -> MatchEvent {
+        try MatchEvent.decodeDetail(JSONSerialization.data(withJSONObject: ["version": 1, "requestId": "test", "result": ["userId": user.uuidString.lowercased(), "event": event(peer: peer, celebration: celebration)]]), userID: user, matchID: matchID)
+    }
+    static func page(user: UUID) throws -> Data {
+        let row: [String: Any] = ["item": "MatchRow", "id": "match.row", "version": 1, "parameters": ["eventId": eventID.uuidString.lowercased(), "name": "Example", "preview": "You matched.", "context": "New match", "timeLabel": "Now", "accessibilityLabel": "Example, new match", "action": ["kind": "native", "operation": "matches.open", "eventId": eventID.uuidString.lowercased()]]]
+        let root: [String: Any] = ["item": "MatchInbox", "id": "match.inbox", "version": 1, "parameters": ["requiredNativeState": "sessionVerified"], "components": [row]]
+        let screen: [String: Any] = ["version": 1, "requestId": "test", "template": ["id": "matches", "revision": 1], "components": [root]]
+        let result: [String: Any] = ["userId": user.uuidString.lowercased(), "events": [event()], "notifications": [event()], "nextCursor": NSNull(), "screen": screen, "messages": Dictionary(uniqueKeysWithValues: MatchMessage.allCases.map { ($0.rawValue, $0.fallback) })]
+        return try JSONSerialization.data(withJSONObject: ["version": 1, "requestId": "test", "result": result])
+    }
+}
+private actor InboxTestProvider: MatchInboxProviding {
+    var acks: [MatchAcknowledgment] = []
+    var focuses: [UUID?] = []
+    var failAck: Bool
+    var paused: Bool
+    let offPage: Bool
+    let newerAfterFocus: Bool
+    static let newerID = UUID(uuidString: "60000000-0000-4000-8000-000000000002")!
+    var waiting = false
+    var continuation: CheckedContinuation<Void, Never>?
+    init(failAck: Bool = false, paused: Bool = false, offPage: Bool = false, newerAfterFocus: Bool = false) { self.failAck = failAck; self.paused = paused; self.offPage = offPage; self.newerAfterFocus = newerAfterFocus }
+    func pauseNext() { paused = true }
+    func matches(userID: UUID, cursor: UUID?, focus: UUID?) async throws -> MatchInboxPage {
+        focuses.append(focus)
+        if paused { paused = false; await withCheckedContinuation { continuation = $0; waiting = true } }
+        let data = try InboxTestPayload.page(user: userID)
+        if offPage && focus == nil {
+            var envelope = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+            var result = envelope["result"] as! [String: Any]
+            if newerAfterFocus && focuses.contains(InboxTestPayload.eventID) {
+                let replacement = String(data: data, encoding: .utf8)!.replacingOccurrences(of: InboxTestPayload.eventID.uuidString.lowercased(), with: Self.newerID.uuidString.lowercased())
+                var latest = try JSONSerialization.jsonObject(with: Data(replacement.utf8)) as! [String: Any]
+                var latestResult = latest["result"] as! [String: Any]
+                latestResult["notifications"] = result["notifications"]
+                latest["result"] = latestResult
+                return try MatchInboxPage.decode(JSONSerialization.data(withJSONObject: latest), userID: userID)
+            }
+            result["events"] = []
+            var screen = result["screen"] as! [String: Any]
+            var roots = screen["components"] as! [[String: Any]]
+            roots[0]["components"] = [["item": "Text", "id": "empty", "version": 1, "parameters": ["text": "Other matches", "role": "body"]]]
+            screen["components"] = roots; result["screen"] = screen; envelope["result"] = result
+            return try MatchInboxPage.decode(JSONSerialization.data(withJSONObject: envelope), userID: userID)
+        }
+        return try MatchInboxPage.decode(data, userID: userID)
+    }
+    func match(_ matchID: UUID, userID: UUID) async throws -> MatchEvent { try InboxTestPayload.detail(user: userID) }
+    func acknowledge(_ eventID: UUID, kind: MatchAcknowledgment, userID: UUID) async throws {
+        acks.append(kind)
+        if failAck { failAck = false; throw ScreenFailure.unavailable }
+    }
+    func matchPhoto(_ photoID: UUID, matchID: UUID, userID: UUID) async throws -> Data { throw ScreenFailure.unavailable }
+    func resume() { continuation?.resume(); continuation = nil; waiting = false }
+}

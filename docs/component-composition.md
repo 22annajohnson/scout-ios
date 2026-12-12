@@ -71,10 +71,17 @@ background transport, so pending work resumes when the app returns to the foregr
 The ordered match tree follows Scout V2 448:8919: reusable header, portraits and actions with
 Stack/Text children and match-only display typography/optional Play icon. At least one close or
 continuation action is required. The icon stack defaults to panel; explicit presentation wins.
-Only an exact actor/candidate/decision receipt with a match ID unlocks the celebration;
+Only a fresh locally enqueued actor/candidate/decision receipt plus participant detail with
+`celebrationPending` unlocks the celebration; restored outbox receipts never do. Delivery is
+acknowledged before presentation, so a crash in that interval may omit the screen but not the match;
 incomingLike is not authorization. Keep swiping/close dismiss without undoing the match.
 A recovered receipt without in-memory profile context shows the confirmed status, not invented
-profile content. Later-match notifications, chat, resurfacing and boosts remain unavailable.
+profile content. `match-inbox-v1` supplies the ordered Messages inbox and the earlier liker’s in-app banner
+(Scout V2 244:3623 / 502:4403). Banner dismissal, inbox read and celebration delivery have
+separate actor-scoped acknowledgments. The app refreshes while active every 30 seconds, on
+resume and Messages entry; a banner outside the current page opens its owned focus page.
+Server copy/presentation and stable event IDs stay separate from native action authority.
+Chat sending, push notifications, resurfacing and boosts remain unavailable.
 Other tabs are placeholders, with swipe controls confined to Swipe. Development publication is
 opt-in on the backend; private onboarding photos are not automatically shared.
 
