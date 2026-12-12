@@ -39,7 +39,8 @@ public final class MatchInboxModel {
         if self.userID != userID { clear(); self.userID = userID }
         if let focus { requestedFocus = focus }
         guard !loading, !more || nextCursor != nil else { return }
-        let target = requestedFocus ?? (more ? nil : selectedEventID)
+        // Focus is a one-shot navigation request, never a persistent inbox filter.
+        let target = requestedFocus
         requestedFocus = nil
         let epoch = generation
         let cursor = more && target == nil ? nextCursor : nil

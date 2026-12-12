@@ -90,6 +90,19 @@ final class MatchInboxTests: XCTestCase {
         XCTAssertFalse(model.isUnread(event))
         XCTAssertNotNil(model.banner)
     }
+    func testOpeningOlderMatchDoesNotFilterSubsequentRefreshes() async throws {
+        let provider = InboxTestProvider(offPage: true, newerAfterFocus: true)
+        let model = MatchInboxModel(provider: provider)
+        await model.refresh(userID: user)
+        let older = try XCTUnwrap(model.banner)
+        await model.open(older)
+        XCTAssertEqual(model.selectedEventID, older.id)
+        await model.refresh(userID: user)
+        let focuses = await provider.focuses
+        XCTAssertTrue(focuses.contains(older.id))
+        XCTAssertNil(focuses.last!)
+        XCTAssertEqual(model.pages.flatMap(\.events).map(\.id), [InboxTestProvider.newerID], "Newer B must not remain hidden behind A’s focused range")
+    }
     func testClosedEventIdentityAndActionBoundaries() throws {
         let valid = try InboxTestPayload.page(user: user)
         XCTAssertEqual(try MatchInboxPage.decode(valid, userID: user).events.count, 1)
@@ -131,19 +144,31 @@ enum InboxTestPayload {
 }
 private actor InboxTestProvider: MatchInboxProviding {
     var acks: [MatchAcknowledgment] = []
+    var focuses: [UUID?] = []
     var failAck: Bool
     var paused: Bool
     let offPage: Bool
+    let newerAfterFocus: Bool
+    static let newerID = UUID(uuidString: "60000000-0000-4000-8000-000000000002")!
     var waiting = false
     var continuation: CheckedContinuation<Void, Never>?
-    init(failAck: Bool = false, paused: Bool = false, offPage: Bool = false) { self.failAck = failAck; self.paused = paused; self.offPage = offPage }
+    init(failAck: Bool = false, paused: Bool = false, offPage: Bool = false, newerAfterFocus: Bool = false) { self.failAck = failAck; self.paused = paused; self.offPage = offPage; self.newerAfterFocus = newerAfterFocus }
     func pauseNext() { paused = true }
     func matches(userID: UUID, cursor: UUID?, focus: UUID?) async throws -> MatchInboxPage {
+        focuses.append(focus)
         if paused { paused = false; await withCheckedContinuation { continuation = $0; waiting = true } }
         let data = try InboxTestPayload.page(user: userID)
         if offPage && focus == nil {
             var envelope = try JSONSerialization.jsonObject(with: data) as! [String: Any]
             var result = envelope["result"] as! [String: Any]
+            if newerAfterFocus && focuses.contains(InboxTestPayload.eventID) {
+                let replacement = String(data: data, encoding: .utf8)!.replacingOccurrences(of: InboxTestPayload.eventID.uuidString.lowercased(), with: Self.newerID.uuidString.lowercased())
+                var latest = try JSONSerialization.jsonObject(with: Data(replacement.utf8)) as! [String: Any]
+                var latestResult = latest["result"] as! [String: Any]
+                latestResult["notifications"] = result["notifications"]
+                latest["result"] = latestResult
+                return try MatchInboxPage.decode(JSONSerialization.data(withJSONObject: latest), userID: userID)
+            }
             result["events"] = []
             var screen = result["screen"] as! [String: Any]
             var roots = screen["components"] as! [[String: Any]]
