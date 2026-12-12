@@ -29,6 +29,20 @@ final class ProfileModelTests: XCTestCase {
         XCTAssertFalse(restored.canSwipe)
         restored.clear()
     }
+    func testIncompletePublicationDoesNotTrapLaterPrivateEditsBehindRejectedRequest() async throws {
+        let provider = try ProfileTestProvider(data: ContractTestSupport.fixture("profile-builder"))
+        let model = ProfileModel(provider: provider, store: ProfileMemoryStore())
+        await model.load(userID: actor)
+        await model.publish()
+        XCTAssertNotNil(model.message)
+        XCTAssertNil(model.local?.pending)
+        model.edit(.photosBio) { $0.bio = "New private biography" }
+        await model.save()
+        XCTAssertNil(model.message)
+        XCTAssertEqual(model.snapshot?.draft.bio, "New private biography")
+        XCTAssertFalse(model.canSwipe)
+        model.clear()
+    }
     func testAccountClearDuringPendingSaveCannotRestoreOldIdentityOrDraft() async throws {
         let provider = try ProfileTestProvider(data: ContractTestSupport.fixture("profile-builder"), pause: true)
         let model = ProfileModel(provider: provider, store: ProfileMemoryStore())
@@ -76,6 +90,9 @@ actor ProfileTestProvider: ProfileProviding {
             }
         }
         let mutation = try JSONSerialization.jsonObject(with: body) as! [String: Any]
+        if mutation["operation"] as? String == "publish" {
+            throw try ProfileServiceError.decode(JSONSerialization.data(withJSONObject: ["version": 1, "requestId": "test", "error": ["code": "profile_required", "message": "Complete your profile", "retryable": false, "fieldErrors": ["bio": "Add a biography"]]]))
+        }
         let key = mutation["idempotencyKey"] as! String
         if let receipt = receipts[key] { return try .decode(receipt, userID: userID) }
         var root = try JSONSerialization.jsonObject(with: bytes) as! [String: Any]

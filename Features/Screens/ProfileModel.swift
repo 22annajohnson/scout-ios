@@ -176,7 +176,7 @@ public final class ProfileModel {
         }
     }
     private func recover(_ error: Error, actor: UUID, epoch: UUID) async {
-        if let service = error as? ProfileServiceError, ["revision_conflict", "invalid_input", "photo_limit", "photo_not_found"].contains(service.code) {
+        if let service = error as? ProfileServiceError, ["revision_conflict", "invalid_input", "profile_required", "onboarding_required", "photo_limit", "photo_not_found"].contains(service.code) {
             local?.pending = nil
             do {
                 try persist()
