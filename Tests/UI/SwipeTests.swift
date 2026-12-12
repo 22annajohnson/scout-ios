@@ -1,6 +1,46 @@
 import XCTest
 
 final class SwipeTests: XCTestCase {
+    @MainActor func testProfileDetailsEmptyStatesAndVerticalBrowsingDoNotSubmit() {
+        inspectProfileDetails(accessibilitySize: false)
+    }
+
+    @MainActor func testProfileDetailsAtAccessibilitySizeRemainReadableAndReachable() {
+        inspectProfileDetails(accessibilitySize: true)
+    }
+
+    @MainActor private func inspectProfileDetails(accessibilitySize: Bool) {
+        let app = XCUIApplication()
+        app.launchArguments = ["--swipe-fixture"]
+        if accessibilitySize { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
+        app.launch()
+        XCTAssertTrue(app.buttons["swipe.like"].waitForExistence(timeout: 10))
+        let card = app.scrollViews["swipe.card"]
+        let candidate = card.value as? String
+        let labels = ["Availability not shared", "On the court", "Format, Not shared", "Games played, Unavailable", "Attendance, Unavailable", "Player highlights", "Scout score unavailable"]
+        for label in labels {
+            let text = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch
+            for _ in 0..<18 {
+                if text.exists && text.isHittable { break }
+                // Small vertical moves retain each section in view and must not submit a card.
+                let start = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
+                start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -150)))
+            }
+            XCTAssertTrue(text.exists && text.isHittable, label)
+            XCTAssertEqual(card.value as? String, candidate)
+            if label == "Attendance, Unavailable" {
+                let stats = XCTAttachment(screenshot: app.screenshot())
+                stats.name = accessibilitySize ? "Stat tiles accessibility" : "Stat tiles standard"; stats.lifetime = .keepAlways; add(stats)
+            }
+        }
+        XCTAssertFalse(app.staticTexts["96%"].exists)
+        XCTAssertFalse(app.staticTexts["24 recent games"].exists)
+        XCTAssertTrue(app.buttons["swipe.like"].isEnabled)
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = accessibilitySize ? "Card details at accessibility size" : "Card details empty states"
+        screenshot.lifetime = .keepAlways; add(screenshot)
+    }
+
     @MainActor func testCardStartsWithoutHeadingAndStopsAtTop() {
         let app = XCUIApplication()
         app.launchArguments = ["--swipe-fixture"]
@@ -101,9 +141,10 @@ final class SwipeTests: XCTestCase {
         card.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.25)).tap()
         XCTAssertEqual(gallery.value as? String, firstPhoto)
         XCTAssertEqual(card.value as? String, original)
-        card.swipeUp()
+        let title = app.staticTexts["A new player to discover"]
+        reveal(title, in: card)
         XCTAssertEqual(card.value as? String, original)
-        let start = app.staticTexts["A new player to discover"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let start = title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 15, dy: 0)))
         XCTAssertEqual(card.value as? String, original)
         XCTAssertTrue(app.buttons["swipe.like"].isEnabled)
@@ -124,8 +165,8 @@ final class SwipeTests: XCTestCase {
         for direction: CGFloat in [1, -1] {
             let original = card.value as? String
             XCTAssertNotNil(original)
-            card.swipeUp()
             let title = app.staticTexts["A new player to discover"]
+            reveal(title, in: card)
             XCTAssertTrue(title.isHittable)
             let start = title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: direction * 170, dy: 0)))
@@ -217,7 +258,7 @@ final class SwipeTests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["swipe.like"].waitForExistence(timeout: 10))
         let card = app.scrollViews["swipe.card"]
-        card.swipeUp()
+        reveal(app.staticTexts["Similar vibe"], in: card)
         for label in ["Friendliness", "Competitiveness", "Playfulness", "Development example · not real reviews"] {
             XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", label)).firstMatch.exists)
         }
@@ -227,6 +268,15 @@ final class SwipeTests: XCTestCase {
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "Fractional match vibe from code-derived example"
         screenshot.lifetime = .keepAlways; add(screenshot)
+    }
+
+    @MainActor private func reveal(_ element: XCUIElement, in card: XCUIElement) {
+        for _ in 0..<12 {
+            if element.exists && element.isHittable { return }
+            let start = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -150)))
+        }
+        XCTAssertTrue(element.isHittable)
     }
 
     @MainActor private func toggleNavigation(_ app: XCUIApplication) {

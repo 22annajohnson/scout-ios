@@ -37,6 +37,41 @@ final class SwipeContractTests: XCTestCase {
         }
         _ = try SwipeDeck.decode(reordered, userID: actorID)
     }
+    func testDetailComponentsValidateBoundsAndRemainDynamicallyComposed() throws {
+        let original = try ContractTestSupport.fixture("swipe-deck")
+        _ = try SwipeDeck.decode(original, userID: actorID)
+        let stat: [String: Any] = ["id": "format", "label": "Format", "value": "Not shared"]
+        let row: [String: Any] = ["id": "reliability", "icon": "shield", "title": "Reliability unavailable", "detail": "Attendance information is not available yet."]
+        let nodes: [[String: Any]] = [
+            ["item": "StatGrid", "id": "test.stats", "version": 1, "parameters": ["columns": 3, "items": [stat]], "presentation": ["secondaryForeground": "accent.cyan", "alignment": "trailing"]],
+            ["item": "IconRows", "id": "test.highlights", "version": 1, "parameters": ["rows": [row]]]
+        ]
+        let baseline = try ContractTestSupport.edit(original, nodeID: "profile.card") { node in
+            var children = try XCTUnwrap(node["components"] as? [[String: Any]])
+            children.append(["item": "Stack", "id": "test.details", "version": 1, "parameters": ["spacing": "compact"], "components": nodes.reversed().map { $0 }])
+            node["components"] = children
+        }
+        _ = try SwipeDeck.decode(baseline, userID: actorID)
+        let mutations: [(String, String, Any, ScreenFailure)] = [
+            ("test.stats", "columns", 2, .invalidResponse),
+            ("test.stats", "columns", true, .invalidResponse),
+            ("test.stats", "items", [], .invalidResponse),
+            ("test.stats", "items", [stat, stat], .invalidResponse),
+            ("test.stats", "items", (0..<4).map { ["id": "item\($0)", "label": "Label", "value": "Unavailable"] }, .invalidResponse),
+            ("test.stats", "items", [["id": "format", "label": "Format", "value": String(repeating: "a", count: 81)]], .invalidResponse),
+            ("test.highlights", "rows", [row, row], .invalidResponse),
+            ("test.highlights", "rows", [["id": "r", "icon": "remote-image", "title": "Title", "detail": "Detail"]], .unsupported),
+            ("test.highlights", "rows", [["id": "r", "icon": "shield", "title": "Title", "detail": String(repeating: "a", count: 241)]], .invalidResponse)
+        ]
+        for (id, key, value, failure) in mutations {
+            let changed = try ContractTestSupport.parameter(baseline, nodeID: id, key: key, value: value)
+            XCTAssertThrowsError(try SwipeDeck.decode(changed, userID: actorID), "\(id).\(key)") { XCTAssertEqual($0 as? ScreenFailure, failure) }
+        }
+        let action = try ContractTestSupport.parameter(baseline, nodeID: "test.highlights", key: "action", value: ["operation": "like"])
+        XCTAssertThrowsError(try SwipeDeck.decode(action, userID: actorID)) { XCTAssertEqual($0 as? ScreenFailure, .invalidResponse) }
+        let children = try ContractTestSupport.edit(baseline, nodeID: "test.stats") { $0["components"] = [] }
+        XCTAssertThrowsError(try SwipeDeck.decode(children, userID: actorID)) { XCTAssertEqual($0 as? ScreenFailure, .invalidResponse) }
+    }
     func testMatchTreeIsDynamicButCannotChangeGateOrActions() throws {
         let original = try ContractTestSupport.fixture("swipe-deck")
         let baseline = try SwipeDeck.decode(original, userID: actorID)
