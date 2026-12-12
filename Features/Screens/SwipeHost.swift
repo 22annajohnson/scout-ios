@@ -9,6 +9,7 @@ struct SwipeHost: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     var navigationClearance: CGFloat = 216
     var forceReduceMotion = false
+    var authorizeDecision: () -> Bool = { true }
     private var reduceMotion: Bool { systemReduceMotion || forceReduceMotion }
     @State private var offset = CGSize.zero
     @State private var crossedThreshold = false
@@ -133,6 +134,7 @@ struct SwipeHost: View {
     private func commit(_ decision: SwipeDecision) {
         guard model.canDecide else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        guard authorizeDecision() else { reset(); return }
         Task { await model.decide(decision) }
     }
     private func reset() {
@@ -151,13 +153,17 @@ public struct ScoutMainTabs: View {
     let signOut: () async -> Void
     let forceReduceMotion: Bool
     let currentPhoto: Data?
+    let profileEntryLabel: String?
+    let openProfile: (() -> Void)?
+    let authorizeDecision: () -> Bool
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @State private var expanded = false
     @State private var selected = Tab.swipe
     @State private var model: SwipeModel
     @State private var inbox: MatchInboxModel?
-    public init(userID: UUID, provider: any SwipeProviding, forceReduceMotion: Bool = false, currentPhoto: Data? = nil, signOut: @escaping () async -> Void) {
+    public init(userID: UUID, provider: any SwipeProviding, forceReduceMotion: Bool = false, currentPhoto: Data? = nil, profileEntryLabel: String? = nil, openProfile: (() -> Void)? = nil, authorizeDecision: @escaping () -> Bool = { true }, signOut: @escaping () async -> Void) {
+        self.profileEntryLabel = profileEntryLabel; self.openProfile = openProfile; self.authorizeDecision = authorizeDecision
         self.userID = userID; self.signOut = signOut; self.currentPhoto = currentPhoto; self.forceReduceMotion = forceReduceMotion; _model = State(initialValue: SwipeModel(provider: provider))
         _inbox = State(initialValue: (provider as? any MatchInboxProviding).map { MatchInboxModel(provider: $0) })
     }
@@ -166,9 +172,14 @@ public struct ScoutMainTabs: View {
             ZStack(alignment: .bottom) {
                 Group {
                     if selected == .swipe {
-                        SwipeHost(userID: userID, model: model, signOut: signOut, navigationClearance: geometry.size.width - 32 < 376 ? 280 : 216, forceReduceMotion: forceReduceMotion)
+                        SwipeHost(userID: userID, model: model, signOut: signOut, navigationClearance: geometry.size.width - 32 < 376 ? 280 : 216, forceReduceMotion: forceReduceMotion, authorizeDecision: authorizeDecision)
                     } else if selected == .messages, let inbox {
                         MatchInboxHost(model: inbox, userID: userID)
+                    } else if selected == .profile, let openProfile, let profileEntryLabel {
+                        VStack(spacing: 20) {
+                            Button(profileEntryLabel, action: openProfile).buttonStyle(ScoutPrimaryButtonStyle())
+                            Button("Sign out") { Task { model.clear(); await signOut() } }
+                        }.padding(24).padding(.bottom, 88)
                     } else {
                         VStack {
                             ContentUnavailableView(selected.rawValue, systemImage: selected == .profile ? "person.crop.circle" : "clock", description: Text("This part of Scout is coming next."))
@@ -178,7 +189,7 @@ public struct ScoutMainTabs: View {
                 }.frame(maxWidth: .infinity, maxHeight: .infinity).ignoresSafeArea(edges: .bottom)
                 ScoutFloatingNavigation(selected: $selected, expanded: $expanded, width: geometry.size.width - 32,
                                         reduceMotion: systemReduceMotion || forceReduceMotion, model: model) { decision in
-                    guard model.canDecide else { return }
+                    guard model.canDecide, authorizeDecision() else { return }
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     Task { await model.decide(decision) }
                 }.padding(.bottom, 12)

@@ -64,6 +64,8 @@ extension AppDependencies {
                               authentication: AuthenticationModel(service: service), legal: .development,
                               onboardingProvider: try service.onboardingProvider(baseURL: backendURL),
                               swipeProvider: try service.swipeProvider(baseURL: backendURL),
+                              profileProvider: try service.profileProvider(baseURL: backendURL),
+                              profileStore: try FileProfileDraftStore(baseURL: backendURL),
                               location: OnboardingLocationService(), photos: OnboardingPhotoProcessor())
         } catch {
             return ScreenHost(model: ScreenHostModel(provider: UnconfiguredScreenProvider()),

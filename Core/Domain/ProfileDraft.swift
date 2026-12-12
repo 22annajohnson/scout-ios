@@ -13,6 +13,9 @@ public enum ProfileIntent: String, Codable, CaseIterable, Sendable {
 public struct ProfileLocation: Codable, Equatable, Sendable {
     public var latitude, longitude: Double
     public var radiusKm: Int
+    public init(latitude: Double, longitude: Double, radiusKm: Int) {
+        self.latitude = latitude; self.longitude = longitude; self.radiusKm = radiusKm
+    }
 }
 
 /// Private editable values. Publication and swipe eligibility are always supplied by the server.
@@ -27,6 +30,11 @@ public struct ProfileDraft: Codable, Equatable, Sendable {
     public var intents: [ProfileIntent]
     public var location: ProfileLocation?
     public var availability: AvailabilitySchedule?
+    public init(firstName: String? = nil, age: Int? = nil, sportId: String? = nil, photoIds: [UUID] = [], bio: String = "", skill: ProfileSkill? = nil, intensity: ProfileIntensity? = nil, intents: [ProfileIntent] = [], location: ProfileLocation? = nil, availability: AvailabilitySchedule? = nil) {
+        self.firstName = firstName; self.age = age; self.sportId = sportId; self.photoIds = photoIds
+        self.bio = bio; self.skill = skill; self.intensity = intensity; self.intents = intents
+        self.location = location; self.availability = availability
+    }
 }
 
 /// A frozen section mutation can be persisted and retried without changing its key or body.

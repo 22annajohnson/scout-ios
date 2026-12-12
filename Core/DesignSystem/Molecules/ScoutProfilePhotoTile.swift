@@ -18,8 +18,8 @@ public struct ScoutProfilePhotoTile: View {
                     image.resizable().scaledToFill().frame(width: 78, height: 78)
                         .clipShape(RoundedRectangle(cornerRadius: 12)).accessibilityHidden(true)
                         .overlay { if state == .uploading { ProgressView().tint(ScoutTheme.cyan) } }
-                } else if state == .uploading {
-                    ProgressView().tint(ScoutTheme.cyan).frame(width: 78, height: 48)
+                } else if state == .uploading || state == .saved {
+                    ProgressView().tint(ScoutTheme.cyan).frame(width: 78, height: 78)
                 } else {
                     Text("+").font(ScoutTheme.swipeFont(size: 24, weight: .black))
                         .foregroundStyle(ScoutTheme.cyan).accessibilityHidden(true)
