@@ -9,6 +9,7 @@ struct SwipeHost: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     var navigationClearance: CGFloat = 216
     var forceReduceMotion = false
+    var authorizeDecision: () -> Bool = { true }
     private var reduceMotion: Bool { systemReduceMotion || forceReduceMotion }
     @State private var offset = CGSize.zero
     @State private var crossedThreshold = false
@@ -26,7 +27,7 @@ struct SwipeHost: View {
                 if let problem = model.outboxMessage {
                     VStack(spacing: 4) {
                         Text(problem).font(ScoutTheme.font(.caption)).accessibilityIdentifier("swipe.pending.error")
-                        Button(model.text(.retryPending)) { Task { await model.retry() } }.disabled(model.sending)
+                        Button(model.text(.retryPending)) { if authorizeDecision() { Task { await model.retry() } } }.disabled(model.sending)
                         if model.canDiscardPending { Button(model.text(.discardPending)) { model.discardRejectedDecision() } }
                     }.foregroundStyle(ScoutTheme.cyan).padding(8)
                 }
@@ -72,7 +73,7 @@ struct SwipeHost: View {
                             await model.finishExit(candidateID: id)
                             offset = .zero; crossedThreshold = false
                         }
-                    } else if phase == .failed { reset() }
+                    } else if phase == .failed || model.needsProfile { exitTask?.cancel(); reset() }
                 }
         }
         .task(id: userID) {
@@ -133,6 +134,7 @@ struct SwipeHost: View {
     private func commit(_ decision: SwipeDecision) {
         guard model.canDecide else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        guard authorizeDecision() else { reset(); return }
         Task { await model.decide(decision) }
     }
     private func reset() {
@@ -151,13 +153,19 @@ public struct ScoutMainTabs: View {
     let signOut: () async -> Void
     let forceReduceMotion: Bool
     let currentPhoto: Data?
+    let profileReady: Bool?
+    let profileEntryLabel: String?
+    let openProfile: (() -> Void)?
+    let authorizeDecision: () -> Bool
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @State private var expanded = false
     @State private var selected = Tab.swipe
     @State private var model: SwipeModel
     @State private var inbox: MatchInboxModel?
-    public init(userID: UUID, provider: any SwipeProviding, forceReduceMotion: Bool = false, currentPhoto: Data? = nil, signOut: @escaping () async -> Void) {
+    public init(userID: UUID, provider: any SwipeProviding, forceReduceMotion: Bool = false, currentPhoto: Data? = nil, profileEntryLabel: String? = nil, profileReady: Bool? = nil, openProfile: (() -> Void)? = nil, authorizeDecision: @escaping () -> Bool = { true }, signOut: @escaping () async -> Void) {
+        self.profileReady = profileReady
+        self.profileEntryLabel = profileEntryLabel; self.openProfile = openProfile; self.authorizeDecision = authorizeDecision
         self.userID = userID; self.signOut = signOut; self.currentPhoto = currentPhoto; self.forceReduceMotion = forceReduceMotion; _model = State(initialValue: SwipeModel(provider: provider))
         _inbox = State(initialValue: (provider as? any MatchInboxProviding).map { MatchInboxModel(provider: $0) })
     }
@@ -166,9 +174,14 @@ public struct ScoutMainTabs: View {
             ZStack(alignment: .bottom) {
                 Group {
                     if selected == .swipe {
-                        SwipeHost(userID: userID, model: model, signOut: signOut, navigationClearance: geometry.size.width - 32 < 376 ? 280 : 216, forceReduceMotion: forceReduceMotion)
+                        SwipeHost(userID: userID, model: model, signOut: signOut, navigationClearance: geometry.size.width - 32 < 376 ? 280 : 216, forceReduceMotion: forceReduceMotion, authorizeDecision: authorizeDecision)
                     } else if selected == .messages, let inbox {
                         MatchInboxHost(model: inbox, userID: userID)
+                    } else if selected == .profile, let openProfile, let profileEntryLabel {
+                        VStack(spacing: 20) {
+                            Button(profileEntryLabel, action: openProfile).buttonStyle(ScoutPrimaryButtonStyle())
+                            Button("Sign out") { Task { model.clear(); await signOut() } }
+                        }.padding(24).padding(.bottom, 88)
                     } else {
                         VStack {
                             ContentUnavailableView(selected.rawValue, systemImage: selected == .profile ? "person.crop.circle" : "clock", description: Text("This part of Scout is coming next."))
@@ -178,7 +191,7 @@ public struct ScoutMainTabs: View {
                 }.frame(maxWidth: .infinity, maxHeight: .infinity).ignoresSafeArea(edges: .bottom)
                 ScoutFloatingNavigation(selected: $selected, expanded: $expanded, width: geometry.size.width - 32,
                                         reduceMotion: systemReduceMotion || forceReduceMotion, model: model) { decision in
-                    guard model.canDecide else { return }
+                    guard model.canDecide, authorizeDecision() else { return }
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     Task { await model.decide(decision) }
                 }.padding(.bottom, 12)
@@ -216,6 +229,8 @@ public struct ScoutMainTabs: View {
                 }
             }
             .animation(systemReduceMotion || forceReduceMotion ? nil : .easeOut(duration: 0.2), value: model.confirmedMatch?.id)
+            .onChange(of: model.needsProfile) { _, required in if required { openProfile?() } }
+            .onChange(of: profileReady) { _, ready in if ready == true, model.needsProfile { Task { await model.retry() } } }
             .onChange(of: model.unauthorized) { _, expired in if expired { Task { model.clear(); await signOut() } } }
             .onChange(of: scenePhase) { _, phase in if phase == .active { model.resumePending() } }
             .onDisappear { inbox?.clear(); model.clear() }

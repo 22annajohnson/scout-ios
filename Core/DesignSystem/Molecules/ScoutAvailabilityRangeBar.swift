@@ -1,0 +1,71 @@
+import SwiftUI
+
+/// Scout V2 232:266. A shared 24-hour axis; gaps stay empty.
+public struct ScoutAvailabilityRangeBar: View {
+    public struct Segment: Identifiable {
+        public let id: String
+        public let startMinute, endMinute: Int
+        public init(id: String, startMinute: Int, endMinute: Int) {
+            self.id = id; self.startMinute = startMinute; self.endMinute = endMinute
+        }
+    }
+    let segments: [Segment]
+    let scaleLabels: [String]
+    let accessibilityLabel: String
+    let style: ScoutComponentStyle
+    public init(segments: [Segment], scaleLabels: [String], accessibilityLabel: String, style: ScoutComponentStyle = .init()) {
+        self.segments = segments; self.scaleLabels = scaleLabels
+        self.accessibilityLabel = accessibilityLabel; self.style = style
+    }
+    public var body: some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 0) {
+                ForEach(Array(scaleLabels.enumerated()), id: \.offset) { index, label in
+                    if index > 0 { Spacer(minLength: 0) }
+                    Text(label).font(ScoutTheme.font(.caption))
+                }
+            }.foregroundStyle(style.secondaryForeground ?? ScoutTheme.secondary)
+            GeometryReader { geometry in
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 4).fill(ScoutTheme.disabled).frame(height: 8)
+                    ForEach(segments) { segment in
+                        let start = min(1440, max(0, segment.startMinute))
+                        let end = min(1440, max(start, segment.endMinute))
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill((style.accent ?? ScoutTheme.blue).opacity(0.35))
+                            .frame(width: geometry.size.width * CGFloat(end - start) / 1440, height: 8)
+                            .offset(x: geometry.size.width * CGFloat(start) / 1440)
+                    }
+                }.frame(height: 12)
+            }.frame(height: 12)
+        }
+        .padding(style.padding ?? EdgeInsets())
+        .accessibilityElement(children: .ignore).accessibilityLabel(accessibilityLabel)
+    }
+}
+
+/// Scout V2 184:293. Server-supplied day, range summary, and action copy.
+public struct ScoutAvailabilityDayRow: View {
+    let day, summary, actionLabel: String
+    let available: Bool
+    let action: () -> Void
+    let style: ScoutComponentStyle
+    public init(day: String, summary: String, actionLabel: String, available: Bool,
+                style: ScoutComponentStyle = .init(), action: @escaping () -> Void) {
+        self.day = day; self.summary = summary; self.actionLabel = actionLabel
+        self.available = available; self.style = style; self.action = action
+    }
+    public var body: some View {
+        HStack(spacing: style.spacing ?? 8) {
+            Text(day).font(ScoutTheme.font(.label)).frame(minWidth: 44, alignment: .leading)
+            Text(summary).font(ScoutTheme.font(.body))
+                .foregroundStyle(available ? style.foreground ?? ScoutTheme.primary : style.secondaryForeground ?? ScoutTheme.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+            Button(actionLabel, action: action).font(ScoutTheme.font(.body))
+                .foregroundStyle(style.accent ?? ScoutTheme.cyan)
+                .padding(.horizontal, 12).frame(minWidth: 72, minHeight: 44)
+        }
+        .frame(minHeight: 56).padding(style.padding ?? EdgeInsets())
+        .foregroundStyle(style.foreground ?? ScoutTheme.primary)
+    }
+}

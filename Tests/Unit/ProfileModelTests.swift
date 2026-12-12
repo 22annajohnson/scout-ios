@@ -1,0 +1,102 @@
+import XCTest
+@testable import ScoutDomain
+@testable import ScoutFeatures
+
+@MainActor
+final class ProfileModelTests: XCTestCase {
+    let actor = UUID(uuidString: "10000000-0000-4000-8000-000000000001")!
+    func testLostResponseRetriesIdenticalBodyBeforeSavingNewEditsAndSurvivesModelRestart() async throws {
+        let provider = try ProfileTestProvider(data: ContractTestSupport.fixture("profile-builder"), loseFirstResponse: true)
+        let store = ProfileMemoryStore()
+        let model = ProfileModel(provider: provider, store: store)
+        await model.load(userID: actor)
+        model.edit(.photosBio) { $0.bio = "First unpublished edit" }
+        await model.save()
+        XCTAssertNotNil(model.local?.pending)
+        model.edit(.photosBio) { $0.bio = "Newer unpublished edit" }
+        model.clear()
+        let restored = ProfileModel(provider: provider, store: store)
+        await restored.load(userID: actor)
+        XCTAssertEqual(restored.draft?.bio, "Newer unpublished edit")
+        await restored.save()
+        let calls = await provider.bodies
+        XCTAssertEqual(calls.count, 3)
+        XCTAssertEqual(calls[0], calls[1])
+        XCTAssertNotEqual(calls[1], calls[2])
+        XCTAssertNil(restored.local?.pending)
+        XCTAssertTrue(restored.local?.dirty.isEmpty == true)
+        XCTAssertEqual(restored.snapshot?.draft.bio, "Newer unpublished edit")
+        XCTAssertFalse(restored.canSwipe)
+        restored.clear()
+    }
+    func testAccountClearDuringPendingSaveCannotRestoreOldIdentityOrDraft() async throws {
+        let provider = try ProfileTestProvider(data: ContractTestSupport.fixture("profile-builder"), pause: true)
+        let model = ProfileModel(provider: provider, store: ProfileMemoryStore())
+        await model.load(userID: actor)
+        model.edit(.photosBio) { $0.bio = "Private" }
+        let task = Task { await model.save() }
+        await provider.waitUntilPaused()
+        model.clear()
+        await provider.resume()
+        await task.value
+        XCTAssertNil(model.local)
+        XCTAssertNil(model.snapshot)
+        XCTAssertFalse(model.busy)
+        XCTAssertFalse(model.canSwipe)
+    }
+}
+final class ProfileMemoryStore: ProfileDraftStoring, @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [UUID: ProfileLocalDraft] = [:]
+    func read(userID: UUID) throws -> ProfileLocalDraft? { lock.lock(); defer { lock.unlock() }; return values[userID] }
+    func write(_ value: ProfileLocalDraft, userID: UUID) throws {
+        try value.validate(userID: userID)
+        lock.lock(); defer { lock.unlock() }; values[userID] = value
+    }
+    func remove(userID: UUID) throws { lock.lock(); defer { lock.unlock() }; values[userID] = nil }
+}
+actor ProfileTestProvider: ProfileProviding {
+    private var bytes: Data
+    private var receipts: [String: Data] = [:]
+    private var loseFirst: Bool
+    private var pause: Bool
+    private var continuation: CheckedContinuation<Void, Never>?
+    private var waiting: CheckedContinuation<Void, Never>?
+    private(set) var bodies: [Data] = []
+    init(data: Data, loseFirstResponse: Bool = false, pause: Bool = false) throws {
+        bytes = data; loseFirst = loseFirstResponse; self.pause = pause
+    }
+    func load(userID: UUID) async throws -> ProfileSnapshot { try .decode(bytes, userID: userID) }
+    func submit(_ body: Data, userID: UUID) async throws -> ProfileSnapshot {
+        bodies.append(body)
+        if pause {
+            pause = false
+            await withCheckedContinuation { continuation in
+                self.continuation = continuation; waiting?.resume(); waiting = nil
+            }
+        }
+        let mutation = try JSONSerialization.jsonObject(with: body) as! [String: Any]
+        let key = mutation["idempotencyKey"] as! String
+        if let receipt = receipts[key] { return try .decode(receipt, userID: userID) }
+        var root = try JSONSerialization.jsonObject(with: bytes) as! [String: Any]
+        var result = root["result"] as! [String: Any]
+        var draft = result["draft"] as! [String: Any]
+        if mutation["operation"] as? String == "savePhotosBio" {
+            draft["bio"] = mutation["bio"]; draft["photoIds"] = mutation["photoIds"]
+        }
+        result["draft"] = draft
+        result["revision"] = (result["revision"] as! Int) + 1
+        root["result"] = result
+        bytes = try JSONSerialization.data(withJSONObject: root)
+        receipts[key] = bytes
+        if loseFirst { loseFirst = false; throw URLError(.networkConnectionLost) }
+        return try .decode(bytes, userID: userID)
+    }
+    func upload(_ jpeg: Data, replacing: UUID?, revision: Int, idempotencyKey: UUID, userID: UUID) async throws -> ProfileSnapshot { throw ScreenFailure.unavailable }
+    func photo(_ photoID: UUID, userID: UUID) async throws -> Data { throw ScreenFailure.unavailable }
+    func waitUntilPaused() async {
+        if continuation != nil { return }
+        await withCheckedContinuation { waiting = $0 }
+    }
+    func resume() { continuation?.resume(); continuation = nil }
+}

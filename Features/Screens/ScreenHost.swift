@@ -7,6 +7,8 @@ public struct ScreenHost: View {
     @State private var form = NativeFormState()
     @State private var authentication: AuthenticationModel
     private let onboardingProvider: (any OnboardingProviding)?
+    private let profileProvider: (any ProfileProviding)?
+    private let profileStore: (any ProfileDraftStoring)?
     private let swipeProvider: (any SwipeProviding)?
     private let location: (any OnboardingLocationProviding)?
     private let photos: (any OnboardingPhotoPreparing)?
@@ -15,9 +17,10 @@ public struct ScreenHost: View {
     public init(model: ScreenHostModel, authentication: AuthenticationModel, legal: LegalConfiguration? = nil,
                 onboardingProvider: (any OnboardingProviding)? = nil,
                 swipeProvider: (any SwipeProviding)? = nil,
+                profileProvider: (any ProfileProviding)? = nil, profileStore: (any ProfileDraftStoring)? = nil,
                 location: (any OnboardingLocationProviding)? = nil, photos: (any OnboardingPhotoPreparing)? = nil) {
         self.onboardingProvider = onboardingProvider; self.location = location; self.photos = photos
-        self.swipeProvider = swipeProvider
+        self.swipeProvider = swipeProvider; self.profileProvider = profileProvider; self.profileStore = profileStore
         self.legal = legal
         self._model = State(initialValue: model)
         self._authentication = State(initialValue: authentication)
@@ -34,7 +37,7 @@ public struct ScreenHost: View {
         Group {
             if let userID = authentication.verifiedUserID, !rendersVerifiedComposition {
                 if let onboardingProvider, let location, let photos {
-                    OnboardingHost(userID: userID, model: OnboardingModel(provider: onboardingProvider), location: location, photos: photos, swipeProvider: swipeProvider) {
+                    OnboardingHost(userID: userID, model: OnboardingModel(provider: onboardingProvider), location: location, photos: photos, swipeProvider: swipeProvider, profileProvider: profileProvider, profileStore: profileStore) {
                         form.clear(); await authentication.signOut(); await model.load(.login)
                     }.id(userID)
                 } else {

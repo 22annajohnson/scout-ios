@@ -157,7 +157,7 @@ public struct SwipeServiceError: Error, Equatable, Sendable {
         let value = try SwipeJSON.envelope(data, payload: "error")
         try SwipeJSON.keys(value, required: ["code", "message", "retryable"])
         let code = try SwipeJSON.string(value["code"], max: 80)
-        guard ["invalid_input", "unsupported_capability", "onboarding_required", "candidate_unavailable", "photo_not_found", "idempotency_conflict", "already_actioned", "storage_unavailable", "unauthenticated", "forbidden", "provider_unavailable"].contains(code) else { throw ScreenFailure.unsupported }
+        guard ["invalid_input", "unsupported_capability", "onboarding_required", "profile_required", "candidate_unavailable", "photo_not_found", "idempotency_conflict", "already_actioned", "storage_unavailable", "unauthenticated", "forbidden", "provider_unavailable"].contains(code) else { throw ScreenFailure.unsupported }
         return try .init(code: code, message: SwipeJSON.string(value["message"], max: 240), retryable: SwipeJSON.boolean(value["retryable"]))
     }
 }

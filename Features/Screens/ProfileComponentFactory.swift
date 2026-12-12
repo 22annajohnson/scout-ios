@@ -1,0 +1,175 @@
+import ScoutDesignSystem
+import ScoutDomain
+import SwiftUI
+
+/// BFF order and copy, typed native draft bindings. Device work is dispatched by the host.
+struct ProfileComponentFactory: View {
+    let node: ProfileNode
+    let model: ProfileModel
+    let photos: [UUID: UIImage]
+    @Binding var dayRanges: [AvailabilityRange]
+    let action: (ProfileAction, UUID?, Int?) -> Void
+    private var style: ScoutComponentStyle { node.presentation.nativeStyle }
+    var body: some View {
+        switch node.content {
+        case .screen:
+            VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? 20) {
+                ForEach(node.children) { render($0) }
+            }.frame(maxWidth: .infinity, alignment: style.frameAlignment)
+                .padding(style.padding ?? EdgeInsets(top: 24, leading: 24, bottom: 24, trailing: 24))
+                .background(style.background ?? .clear)
+        case .portable(let component):
+            PortableComponentFactory(component: component, style: style) { ForEach(node.children) { render($0) } }
+        case .navigation(let label, let operation):
+            HStack {
+                ScoutLogo(size: .onboarding)
+                Spacer()
+                Button { action(operation, nil, nil) } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
+                    .accessibilityLabel(label)
+            }.foregroundStyle(style.foreground ?? ScoutTheme.primary)
+                .padding(style.padding ?? EdgeInsets()).background(style.background ?? .clear)
+        case .completion(let title, let summary, let detail, let current):
+            ScoutProfileCompletion(title: title, summary: summary, detail: detail, current: current, total: 3, style: style)
+        case .section(let title, let detail, let operation):
+            ScoutProfileSectionRow(title: title, detail: detail, style: style) { action(operation, nil, nil) }
+        case .input(let binding, let label, let placeholder, let helper, let multiline):
+            if multiline {
+                ScoutProfileTextArea(label: label, placeholder: placeholder, helper: helper, text: textBinding(binding), style: style)
+            } else {
+                ScoutInputField(label: label, placeholder: placeholder, helper: helper, value: textBinding(binding), style: style, input: binding == "age" ? .integer : .name)
+            }
+        case .photos(let labels):
+            VStack(alignment: .leading, spacing: style.spacing ?? 12) {
+                Text(labels.title).font(ScoutTheme.font(.headline))
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 90), spacing: 8)], spacing: 8) {
+                    ForEach(Array((model.draft?.photoIds ?? []).enumerated()), id: \.element) { index, id in
+                        ScoutProfilePhotoTile(image: photos[id].map(Image.init(uiImage:)), state: .saved,
+                            label: index == 0 ? labels.main : labels.extra, accessibilityLabel: index == 0 ? labels.main : labels.extra) {
+                                action(labels.replace.action, id, nil)
+                            }.contextMenu {
+                                Button(labels.replace.label) { action(labels.replace.action, id, nil) }
+                                if index > 0 { Button(labels.makeMain.label) { action(labels.makeMain.action, id, nil) } }
+                                Button(labels.remove.label, role: .destructive) { action(labels.remove.action, id, nil) }
+                            }
+                    }
+                    ForEach(0..<max(0, 3 - (model.draft?.photoIds.count ?? 0)), id: \.self) { _ in
+                        ScoutProfilePhotoTile(image: nil, state: .empty, label: labels.empty, accessibilityLabel: labels.choose.label) { action(labels.choose.action, nil, nil) }
+                    }
+                }.disabled(model.busy)
+                Text(labels.helper).font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary)
+            }.padding(style.padding ?? EdgeInsets()).foregroundStyle(style.foreground ?? ScoutTheme.primary)
+        case .choices(let binding, let title, let helper, let multiple, let options):
+            VStack(alignment: .leading, spacing: style.spacing ?? 12) {
+                Text(title).font(ScoutTheme.font(.headline))
+                if !helper.isEmpty { Text(helper).font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary) }
+                ForEach(options) { option in
+                    let selected = selected(binding, option.id)
+                    Button { choose(binding, option.id, multiple: multiple) } label: {
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(option.label).font(ScoutTheme.font(.headline))
+                                if !option.detail.isEmpty { Text(option.detail).font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary) }
+                            }.frame(maxWidth: .infinity, alignment: .leading)
+                            Image(systemName: selected ? "checkmark.circle.fill" : "circle").foregroundStyle(selected ? ScoutTheme.mint : ScoutTheme.secondary).accessibilityHidden(true)
+                        }.padding(16).frame(minHeight: 56)
+                            .background(selected ? ScoutTheme.selected : ScoutTheme.panel, in: RoundedRectangle(cornerRadius: 16))
+                            .overlay(RoundedRectangle(cornerRadius: 16).stroke(selected ? ScoutTheme.accentBorder : ScoutTheme.border))
+                    }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }.foregroundStyle(style.foreground ?? ScoutTheme.primary).padding(style.padding ?? EdgeInsets())
+        case .location(let title, let helper, let radius, let unit, let use):
+            VStack(alignment: .leading, spacing: style.spacing ?? 12) {
+                Text(title).font(ScoutTheme.font(.headline))
+                Text(helper).font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary)
+                button(use)
+                if let location = model.draft?.location {
+                    HStack { Text(radius); Spacer(); Text("\(location.radiusKm.formatted()) \(unit)") }
+                    Slider(value: Binding(get: { Double(model.draft?.location?.radiusKm ?? 25) }, set: { value in
+                        model.edit(.location) { $0.location?.radiusKm = Int(value) }
+                    }), in: 1...100, step: 1).accessibilityLabel(radius).tint(ScoutTheme.mint)
+                }
+            }.padding(style.padding ?? EdgeInsets()).foregroundStyle(style.foreground ?? ScoutTheme.primary)
+        case .day(let day, let label, let empty, let add, let edit, let operation):
+            let ranges = model.draft?.availability?.days.first(where: { $0.day == day })?.ranges ?? []
+            ScoutAvailabilityDayRow(day: label, summary: ranges.isEmpty ? empty : ranges.map { "\(time($0.startMinute))–\(time($0.endMinute))" }.joined(separator: ", "), actionLabel: ranges.isEmpty ? add : edit, available: !ranges.isEmpty, style: style) { action(operation, nil, nil) }
+        case .timeZone(let labels):
+            Button { action(labels.action, nil, nil) } label: {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(labels.label).font(ScoutTheme.font(.label))
+                    Text(model.draft?.availability?.timeZone ?? TimeZone.current.identifier).font(ScoutTheme.font(.body))
+                    Text(labels.helper).font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary)
+                }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }.buttonStyle(.plain).foregroundStyle(style.foreground ?? ScoutTheme.primary).padding(style.padding ?? EdgeInsets())
+        case .rangeBar(let day, let segments, let labels, let accessibility):
+            let ranges = day == nil ? segments.map { ScoutAvailabilityRangeBar.Segment(id: $0.id, startMinute: $0.startMinute, endMinute: $0.endMinute) } : dayRanges.enumerated().map { ScoutAvailabilityRangeBar.Segment(id: String($0.offset), startMinute: $0.element.startMinute, endMinute: $0.element.endsNextDay ? 1440 : $0.element.endMinute) }
+            ScoutAvailabilityRangeBar(segments: ranges, scaleLabels: labels, accessibilityLabel: accessibility, style: style)
+        case .rangeEditor(let editor):
+            VStack(alignment: .leading, spacing: 12) {
+                if dayRanges.isEmpty { Text(editor.empty).foregroundStyle(ScoutTheme.secondary) }
+                ForEach(dayRanges.indices, id: \.self) { index in
+                    VStack(spacing: 8) {
+                        HStack {
+                            minutePicker(editor.from, index: index, start: true)
+                            minutePicker(editor.to, index: index, start: false)
+                        }
+                        Toggle(editor.nextDay, isOn: Binding(get: { dayRanges.indices.contains(index) && dayRanges[index].endsNextDay }, set: { if dayRanges.indices.contains(index) { dayRanges[index].endsNextDay = $0 } })).tint(ScoutTheme.mint)
+                        Button(editor.remove.label, role: .destructive) { action(editor.remove.action, nil, index) }.frame(minHeight: 44)
+                    }
+                }
+                button(editor.add).disabled(dayRanges.count >= 8)
+            }.padding(style.padding ?? EdgeInsets()).foregroundStyle(style.foreground ?? ScoutTheme.primary)
+        case .actions(let buttons):
+            VStack(spacing: style.spacing ?? 12) { ForEach(Array(buttons.enumerated()), id: \.offset) { button($0.element) } }
+                .padding(style.padding ?? EdgeInsets()).background(style.background ?? .clear)
+        }
+    }
+    private func render(_ child: ProfileNode) -> AnyView { AnyView(Self(node: child, model: model, photos: photos, dayRanges: $dayRanges, action: action)) }
+    @ViewBuilder private func button(_ button: ProfileButton) -> some View {
+        switch button.style {
+        case .primary: Button(button.label) { action(button.action, nil, nil) }.buttonStyle(ScoutPrimaryButtonStyle(style: button.presentation.nativeStyle)).disabled(model.busy)
+        case .secondary, .text:
+            Button(button.label) { action(button.action, nil, nil) }.buttonStyle(ScoutTextButtonStyle(style: button.presentation.nativeStyle)).frame(maxWidth: .infinity).disabled(model.busy)
+        }
+    }
+    private func textBinding(_ field: String) -> Binding<String> {
+        Binding(get: {
+            switch field { case "firstName": model.draft?.firstName ?? ""; case "age": model.draft?.age.map(String.init) ?? ""; default: model.draft?.bio ?? "" }
+        }, set: { value in
+            model.edit(field == "bio" ? .photosBio : .basics) {
+                switch field { case "firstName": $0.firstName = value; case "age": $0.age = Int(value); default: $0.bio = value }
+            }
+        })
+    }
+    private func selected(_ binding: String, _ id: String) -> Bool {
+        switch binding {
+        case "skill": model.draft?.skill?.rawValue == id
+        case "intensity": model.draft?.intensity?.rawValue == id
+        case "intents": model.draft?.intents.contains(where: { $0.rawValue == id }) == true
+        default: model.draft?.sportId == id
+        }
+    }
+    private func choose(_ binding: String, _ id: String, multiple: Bool) {
+        model.edit(binding == "sportId" ? .basics : .game) {
+            switch binding {
+            case "skill": $0.skill = ProfileSkill(rawValue: id)
+            case "intensity": $0.intensity = ProfileIntensity(rawValue: id)
+            case "intents": if let value = ProfileIntent(rawValue: id) { if $0.intents.contains(value) { $0.intents.removeAll { $0 == value } } else { $0.intents.append(value) } }
+            default: $0.sportId = id
+            }
+        }
+    }
+    private func time(_ minute: Int) -> String {
+        if minute == 1440 { return "24:00" }
+        var components = DateComponents(); components.year = 2001; components.month = 1; components.day = 1; components.hour = minute / 60; components.minute = minute % 60
+        let calendar = Calendar(identifier: .gregorian)
+        return (calendar.date(from: components) ?? .distantPast).formatted(date: .omitted, time: .shortened)
+    }
+    private func minutePicker(_ label: String, index: Int, start: Bool) -> some View {
+        Picker(label, selection: Binding(get: { dayRanges.indices.contains(index) ? (start ? dayRanges[index].startMinute : dayRanges[index].endMinute) : 0 }, set: { value in
+            guard dayRanges.indices.contains(index) else { return }
+            if start { dayRanges[index].startMinute = value } else { dayRanges[index].endMinute = value }
+        })) {
+            ForEach(Array(stride(from: 0, through: start ? 1425 : 1440, by: 15)), id: \.self) { Text(time($0)).tag($0) }
+        }.pickerStyle(.menu).frame(maxWidth: .infinity, minHeight: 56).accessibilityLabel(label)
+    }
+}

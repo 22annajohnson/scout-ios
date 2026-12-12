@@ -4,6 +4,29 @@ import ScoutDomain
 
 @MainActor final class SwipeModelTests: XCTestCase {
     private let userID = UUID(uuidString: "10000000-0000-4000-8000-000000000001")!
+    func testProfileRejectionRestoresCardAndRetainsExactDecisionUntilPublicationRetry() async throws {
+        let provider = try SwipeTestProvider(data: ContractTestSupport.fixture("swipe-deck"), profileRequired: true)
+        let model = SwipeModel(provider: provider)
+        await model.load(userID: userID)
+        let card = try XCTUnwrap(model.current?.id)
+        await model.decide(.like)
+        let pending = try XCTUnwrap(model.pending)
+        await model.finishExit(candidateID: card)
+        for _ in 0..<1000 { if model.needsProfile { break }; await Task.yield() }
+        XCTAssertTrue(model.needsProfile)
+        XCTAssertFalse(model.unauthorized)
+        XCTAssertEqual(model.current?.id, card)
+        XCTAssertFalse(model.canDecide)
+        XCTAssertFalse(model.canDiscardPending)
+        XCTAssertEqual(model.pending, pending)
+        await model.retry()
+        for _ in 0..<1000 { if model.outbox.isEmpty { break }; await Task.yield() }
+        XCTAssertTrue(model.outbox.isEmpty)
+        XCTAssertFalse(model.needsProfile)
+        let calls = await provider.submissions
+        XCTAssertEqual(calls, [pending, pending])
+        model.clear()
+    }
     func testFailureAdvancesCardButRetainsExactDurableRetry() async throws {
         let provider = try SwipeTestProvider(data: ContractTestSupport.fixture("swipe-deck"))
         let model = SwipeModel(provider: provider)
@@ -237,11 +260,13 @@ private actor SwipeTestProvider: SwipeProviding, MatchInboxProviding {
     let celebrationPending: Bool
     let wrongMatchPeer: Bool
     let terminal: Bool
+    let profileRequired: Bool
     var submissions: [SwipeMutation] = []
     var loads = 0
     var waiting = false
     var continuation: CheckedContinuation<Void, Never>?
-    init(data: Data, paused: Bool = false, storage: PreviewPendingStore = PreviewPendingStore(), failFirst: Bool = true, matched: Bool = false, terminal: Bool = false, celebrationPending: Bool = true, wrongMatchPeer: Bool = false) {
+    init(data: Data, paused: Bool = false, storage: PreviewPendingStore = PreviewPendingStore(), failFirst: Bool = true, matched: Bool = false, terminal: Bool = false, celebrationPending: Bool = true, wrongMatchPeer: Bool = false, profileRequired: Bool = false) {
+        self.profileRequired = profileRequired
         self.data = data; self.paused = paused; self.pendingStore = storage; self.failFirst = failFirst; self.matched = matched; self.terminal = terminal; self.celebrationPending = celebrationPending; self.wrongMatchPeer = wrongMatchPeer
     }
     func load(userID: UUID) async throws -> SwipeDeck {
@@ -255,6 +280,9 @@ private actor SwipeTestProvider: SwipeProviding, MatchInboxProviding {
         submissions.append(mutation)
         if paused { await withCheckedContinuation { continuation = $0; waiting = true } }
         else if failFirst && submissions.count == 1 {
+            if profileRequired {
+                throw try SwipeServiceError.decode(JSONSerialization.data(withJSONObject: ["version": 1, "requestId": "test", "error": ["code": "profile_required", "message": "Complete your profile", "retryable": false]]))
+            }
             if terminal {
                 throw try SwipeServiceError.decode(JSONSerialization.data(withJSONObject: ["version": 1, "requestId": "test", "error": ["code": "candidate_unavailable", "message": "Player unavailable", "retryable": false]]))
             }

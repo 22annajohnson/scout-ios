@@ -4,7 +4,7 @@ import Foundation
 public enum PresentationRegistry {
     public static let profile = "presentation-tree-v1"
     public static let names: Set<String> = ["Text", "Stack", "AuthStack", "AuthIntroduction", "AuthNotice", "AuthProgress", "StatGrid", "IconRows", "ProfileIdentity", "MatchVibe"]
-    private static let bodyContainers: Set<String> = ["AuthScreen", "OnboardingScreen", "SwipeCard", "MatchScreen", "MatchInbox", "Stack", "AuthStack"]
+    private static let bodyContainers: Set<String> = ["AuthScreen", "OnboardingScreen", "SwipeCard", "MatchScreen", "MatchInbox", "ProfileScreen", "Stack", "AuthStack"]
     static func accepts(_ item: String, parent: String?) -> Bool {
         parent.map { bodyContainers.contains($0) && names.contains(item) } ?? false
     }

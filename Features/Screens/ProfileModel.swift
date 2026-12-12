@@ -1,0 +1,225 @@
+import Foundation
+import Observation
+import ScoutDomain
+
+@MainActor @Observable
+public final class ProfileModel {
+    public private(set) var snapshot: ProfileSnapshot?
+    public private(set) var local: ProfileLocalDraft?
+    public private(set) var busy = false
+    public private(set) var message: String?
+    public private(set) var fieldErrors: [String: String] = [:]
+    public private(set) var unauthorized = false
+    public var draft: ProfileDraft? { local?.draft }
+    public var section: ProfileSection { local?.section ?? .overview }
+    public var canSwipe: Bool { snapshot?.canSwipe == true }
+    private let provider: any ProfileProviding
+    private let store: any ProfileDraftStoring
+    private var userID: UUID?
+    private var generation = UUID()
+    private var debounce: Task<Void, Never>?
+    public init(provider: any ProfileProviding, store: any ProfileDraftStoring) { self.provider = provider; self.store = store }
+    public func text(_ key: ProfileMessage) -> String {
+        snapshot?.messages[key] ?? (key == .loading ? "Loading your profile…" : key == .retry ? "Retry" : "Your profile could not be saved. Try again.")
+    }
+    public func clear() {
+        debounce?.cancel(); debounce = nil; generation = UUID(); userID = nil
+        snapshot = nil; local = nil; busy = false; message = nil; fieldErrors = [:]; unauthorized = false
+    }
+    public func load(userID: UUID) async {
+        if self.userID != userID { clear(); self.userID = userID }
+        guard !busy else { return }
+        let epoch = generation; busy = true; message = nil
+        defer { if generation == epoch { busy = false } }
+        do {
+            let saved = try store.read(userID: userID)
+            let state = try await provider.load(userID: userID)
+            guard generation == epoch else { return }
+            snapshot = state
+            if let saved {
+                local = saved
+                merge(state)
+            } else {
+                local = .init(userID: userID, revision: state.revision, draft: state.draft, section: state.nextSection)
+            }
+            try persist()
+        } catch { if generation == epoch { failure(error) } }
+    }
+    /// Persist before scheduling a request; edits made during a save remain dirty.
+    public func edit(_ section: ProfileSection, change: (inout ProfileDraft) -> Void) {
+        guard section != .overview, var next = local else { return }
+        change(&next.draft); next.dirty.insert(section)
+        do {
+            try store.write(next, userID: next.userID); local = next
+            scheduleSave()
+        } catch { failure(error) }
+    }
+    public func select(_ section: ProfileSection) {
+        guard var next = local else { return }
+        next.section = section; next.resumeDirty = true
+        do { try store.write(next, userID: next.userID); local = next; scheduleSave() }
+        catch { failure(error) }
+    }
+    private func scheduleSave() {
+        debounce?.cancel()
+        let epoch = generation
+        debounce = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+            guard let self, self.generation == epoch, !Task.isCancelled else { return }
+            await self.save()
+        }
+    }
+    public func save() async {
+        guard !busy, let actor = userID, local != nil else { return }
+        let epoch = generation; busy = true; message = nil; fieldErrors = [:]
+        defer { if generation == epoch { busy = false } }
+        do {
+            while generation == epoch, !Task.isCancelled {
+                guard var record = local else { return }
+                if record.pending == nil {
+                    if let section = ProfileSection.allCases.first(where: { record.dirty.contains($0) }) {
+                        let mutation = try mutation(section, record: record)
+                        record.pending = .init(payload: .section(body: try mutation.encoded(), section: section, savedDraft: record.draft))
+                    } else if record.resumeDirty {
+                        let mutation = ProfileMutation(expectedRevision: record.revision, change: .resume(record.section))
+                        record.pending = .init(payload: .resume(body: try mutation.encoded(), section: record.section))
+                    } else { return }
+                    try store.write(record, userID: actor); local = record
+                }
+                try await sendPending(actor: actor, epoch: epoch)
+            }
+        } catch { if generation == epoch { await recover(error, actor: actor, epoch: epoch) } }
+    }
+    public func publish() async {
+        await save()
+        guard !busy, let actor = userID, var record = local, record.pending == nil,
+              record.dirty.isEmpty, !record.resumeDirty else { return }
+        let epoch = generation; busy = true; message = nil
+        defer { if generation == epoch { busy = false } }
+        do {
+            record.pending = .init(payload: .section(body: try ProfileMutation(expectedRevision: record.revision, change: .publish).encoded(), section: nil, savedDraft: record.draft))
+            try store.write(record, userID: actor); local = record
+            try await sendPending(actor: actor, epoch: epoch)
+        } catch { if generation == epoch { await recover(error, actor: actor, epoch: epoch) } }
+    }
+    public func upload(_ jpeg: Data, replacing: UUID?) async {
+        await save()
+        guard !busy, let actor = userID, var record = local, record.pending == nil, record.dirty.isEmpty else { return }
+        let epoch = generation; busy = true; message = nil
+        defer { if generation == epoch { busy = false } }
+        do {
+            record.pending = .init(payload: .photo(jpeg: jpeg, replacing: replacing, revision: record.revision, key: UUID()))
+            try store.write(record, userID: actor); local = record
+            try await sendPending(actor: actor, epoch: epoch)
+        } catch { if generation == epoch { await recover(error, actor: actor, epoch: epoch) } }
+    }
+    private func sendPending(actor: UUID, epoch: UUID) async throws {
+        guard generation == epoch, userID == actor, let pending = local?.pending else { return }
+        try Task.checkCancellation()
+        var value: ProfileSnapshot
+        switch pending.payload {
+        case let .section(body, _, _), let .resume(body, _): value = try await provider.submit(body, userID: actor)
+        case let .photo(jpeg, replacing, revision, key): value = try await provider.upload(jpeg, replacing: replacing, revision: revision, idempotencyKey: key, userID: actor)
+        }
+        guard generation == epoch, userID == actor else { return }
+        guard value.revision > (try pending.expectedRevision()) else { throw ScreenFailure.invalidResponse }
+        if value.revision < (snapshot?.revision ?? 0) { value = try await provider.load(userID: actor) }
+        guard generation == epoch, userID == actor, var record = local else { return }
+        switch pending.payload {
+        case let .section(_, section?, saved):
+            if equal(section, record.draft, saved) { record.dirty.remove(section) }
+        case .section(_, nil, _):
+            if !record.resumeDirty { record.section = value.nextSection }
+        case let .resume(_, section):
+            if record.section == section { record.resumeDirty = false }
+        case .photo:
+            record.draft.photoIds = value.draft.photoIds
+        default: break
+        }
+        record.pending = nil; local = record
+        merge(value); try persist()
+    }
+    private func merge(_ state: ProfileSnapshot) {
+        guard state.userID == userID, var record = local else { snapshot = state; return }
+        var merged = state.draft
+        for section in record.dirty { copy(section, from: record.draft, to: &merged) }
+        record.draft = merged; record.revision = state.revision
+        local = record; snapshot = state
+    }
+    private func persist() throws { if let local { try store.write(local, userID: local.userID) } }
+    private func mutation(_ section: ProfileSection, record: ProfileLocalDraft) throws -> ProfileMutation {
+        let draft = record.draft
+        let change: ProfileMutation.Change
+        switch section {
+        case .basics:
+            guard let name = draft.firstName?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty, let age = draft.age, (18...150).contains(age) else { throw ScreenFailure.invalidResponse }
+            change = .basics(firstName: name, age: age)
+        case .photosBio: change = .photosBio(photoIds: draft.photoIds, bio: draft.bio)
+        case .game: change = .game(skill: draft.skill, intensity: draft.intensity, intents: draft.intents)
+        case .location: change = .location(draft.location)
+        case .availability: change = .availability(try draft.availability?.normalized())
+        case .overview: throw ScreenFailure.invalidResponse
+        }
+        return .init(expectedRevision: record.revision, change: change)
+    }
+    private func equal(_ section: ProfileSection, _ a: ProfileDraft, _ b: ProfileDraft) -> Bool {
+        var value = b; copy(section, from: a, to: &value); return value == b
+    }
+    private func copy(_ section: ProfileSection, from source: ProfileDraft, to target: inout ProfileDraft) {
+        switch section {
+        case .basics: target.firstName = source.firstName; target.age = source.age; target.sportId = source.sportId
+        case .photosBio: target.photoIds = source.photoIds; target.bio = source.bio
+        case .game: target.skill = source.skill; target.intensity = source.intensity; target.intents = source.intents
+        case .location: target.location = source.location
+        case .availability: target.availability = source.availability
+        case .overview: break
+        }
+    }
+    private func recover(_ error: Error, actor: UUID, epoch: UUID) async {
+        if let service = error as? ProfileServiceError, ["revision_conflict", "invalid_input", "photo_limit", "photo_not_found"].contains(service.code) {
+            local?.pending = nil
+            do {
+                try persist()
+                if service.code == "revision_conflict" {
+                    let latest = try await provider.load(userID: actor)
+                    guard generation == epoch else { return }
+                    merge(latest); try persist()
+                }
+            } catch { if generation == epoch { failure(error) }; return }
+        }
+        if generation == epoch { failure(error) }
+    }
+    /// Explicit user discard reloads authoritative state before replacing private unsent edits.
+    public func discardLocalChanges() async {
+        guard !busy, let actor = userID else { return }
+        debounce?.cancel(); let epoch = generation; busy = true
+        defer { if generation == epoch { busy = false } }
+        do {
+            let value = try await provider.load(userID: actor)
+            guard generation == epoch else { return }
+            let clean = ProfileLocalDraft(userID: actor, revision: value.revision, draft: value.draft, section: value.nextSection)
+            try store.write(clean, userID: actor)
+            local = clean; snapshot = value; message = nil; fieldErrors = [:]
+        } catch { if generation == epoch { failure(error) } }
+    }
+    public func dismissMessage() { message = nil; fieldErrors = [:] }
+    public func deviceFailure(_ error: Error) {
+        if error is CancellationError { return }
+        if error as? OnboardingDeviceFailure == .denied { message = text(.locationDenied) }
+        else if error as? OnboardingDeviceFailure == .invalidPhoto { message = text(.photoInvalid) }
+        else { message = text(error is AvailabilityValidation ? .invalidRange : .saveFailed) }
+    }
+    public func photo(_ id: UUID) async throws -> Data {
+        guard let actor = userID, local?.draft.photoIds.contains(id) == true else { throw ScreenFailure.unauthorized }
+        let epoch = generation
+        let data = try await provider.photo(id, userID: actor)
+        guard generation == epoch, userID == actor else { throw CancellationError() }
+        return data
+    }
+    private func failure(_ error: Error) {
+        if error is CancellationError { return }
+        if error as? ScreenFailure == .unauthorized { unauthorized = true; message = nil; return }
+        if let error = error as? ProfileServiceError { message = error.message; fieldErrors = error.fieldErrors }
+        else { message = text(error is AvailabilityValidation ? .invalidRange : .saveFailed) }
+    }
+}
