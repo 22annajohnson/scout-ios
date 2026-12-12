@@ -45,3 +45,11 @@ an explicit consumer/rollout decision, not deleting tests to manufacture an unus
 It covers a photo identity overlay, nested body, empty feedback, development disclosure and the ordered confirmed-match presentation. The card-detail follow-up also covers the reusable StatGrid/IconRows leaves and server-composed availability/About empty states; malformed variants remain Swift mutations. No additional per-player or match-state fixture is committed.
 The response/action schemas remain artifact cache only. Repetitive invalid cases and preview
 candidate variations are code mutations. Existing compatibility consumers remain unchanged.
+
+## Match inbox addition
+
+`match-inbox-v1` adds one backend-authored mobile example, `match-inbox.json`: ordered
+participant-bound rows and distinct earlier/completing recipient delivery state.
+`MatchInboxTests` and the `--swipe-fixture --match-inbox` Debug preview/UI tests consume it.
+Malformed trees and account/acknowledgment combinations remain Swift mutations and backend
+tests. The generated schema stays cache-only; Release contains neither schema nor fixture.

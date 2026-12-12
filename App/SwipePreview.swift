@@ -12,7 +12,8 @@ struct SwipePreview: View {
         ScoutMainTabs(userID: userID, provider: provider, forceReduceMotion: ProcessInfo.processInfo.arguments.contains("--swipe-reduce-motion"), signOut: {})
     }
 }
-private actor SwipePreviewProvider: SwipeProviding {
+private actor SwipePreviewProvider: SwipeProviding, MatchInboxProviding {
+    var acknowledgments: Set<String> = []
     nonisolated let pendingStore: any SwipePendingStoring = PreviewPendingStore()
     var saved: Set<UUID> = []
     var receipts: [UUID: SwipeReceipt] = [:]
@@ -82,6 +83,39 @@ private actor SwipePreviewProvider: SwipeProviding {
         saved.insert(mutation.candidateID); receipts[mutation.idempotencyKey] = receipt
         return receipt
     }
+    private func inboxObject(userID: UUID) throws -> [String: Any] {
+        guard let url = Bundle.main.url(forResource: "match-inbox", withExtension: "json") else { throw ScreenFailure.configuration }
+        var object = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
+        var result = object["result"] as! [String: Any]
+        result["userId"] = userID.uuidString.lowercased()
+        var events = result["events"] as! [[String: Any]]
+        for index in events.indices {
+            let id = events[index]["eventId"] as! String
+            if acknowledgments.contains(id + ":banner") { events[index]["bannerPending"] = false; events[index]["banner"] = NSNull() }
+            if acknowledgments.contains(id + ":inbox") { events[index]["unread"] = false }
+            if acknowledgments.contains(id + ":celebration") { events[index]["celebrationPending"] = false }
+        }
+        result["events"] = events
+        result["notifications"] = ProcessInfo.processInfo.arguments.contains("--match-inbox") ? events.filter { $0["bannerPending"] as? Bool == true } : []
+        object["result"] = result
+        return object
+    }
+    func matches(userID: UUID, cursor: UUID?, focus: UUID?) async throws -> MatchInboxPage {
+        try MatchInboxPage.decode(JSONSerialization.data(withJSONObject: inboxObject(userID: userID)), userID: userID)
+    }
+    func match(_ matchID: UUID, userID: UUID) async throws -> MatchEvent {
+        let object = try inboxObject(userID: userID)
+        let result = object["result"] as! [String: Any]
+        var event = (result["events"] as! [[String: Any]])[1]
+        guard let receipt = receipts.values.first(where: { $0.matchID == matchID }) else { throw ScreenFailure.unavailable }
+        event["matchId"] = matchID.uuidString.lowercased()
+        event["peerCandidateId"] = receipt.mutation.candidateID.uuidString.lowercased()
+        return try MatchEvent.decodeDetail(JSONSerialization.data(withJSONObject: ["version": 1, "requestId": "preview", "result": ["userId": userID.uuidString.lowercased(), "event": event]]), userID: userID, matchID: matchID)
+    }
+    func acknowledge(_ eventID: UUID, kind: MatchAcknowledgment, userID: UUID) async throws {
+        acknowledgments.insert(eventID.uuidString.lowercased() + ":" + kind.rawValue)
+    }
+    func matchPhoto(_ photoID: UUID, matchID: UUID, userID: UUID) async throws -> Data { throw ScreenFailure.unavailable }
     func photo(_ photoID: UUID, candidateID: UUID, userID: UUID) async throws -> Data { throw ScreenFailure.unavailable }
 }
 

@@ -86,6 +86,22 @@ final class SwipeTests: XCTestCase {
         XCTAssertTrue(like.waitForExistence(timeout: 5))
     }
 
+    @MainActor func testEarlierLikerBannerOpensInboxWithoutCelebration() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--swipe-fixture", "--match-inbox"]
+        app.launch()
+        let banner = app.descendants(matching: .any).matching(identifier: "matches.banner").firstMatch
+        XCTAssertTrue(banner.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["swipe.match.continue"].exists)
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "New match banner"; shot.lifetime = .keepAlways; add(shot)
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "View matches")).firstMatch.tap()
+        XCTAssertTrue(app.scrollViews["matches.inbox"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["matches.row.10000000-0000-4000-8000-000000000001"].exists)
+        XCTAssertFalse(app.buttons["swipe.match.continue"].exists)
+        XCTAssertFalse(banner.exists)
+        let inbox = XCTAttachment(screenshot: app.screenshot()); inbox.name = "New match inbox"; inbox.lifetime = .keepAlways; add(inbox)
+    }
+
     @MainActor func testSlowSaveAdvancesBeforeReceiptThenShowsConfirmedMatch() {
         let app = XCUIApplication()
         app.launchArguments = ["--swipe-fixture", "--swipe-slow", "--swipe-match"]

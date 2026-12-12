@@ -21,6 +21,9 @@ public final class SwipeModel {
     public private(set) var restoredMatchNotice = false
     private var contexts: [UUID: SwipeCandidate] = [:]
     private var shownMatchIDs: Set<UUID> = []
+    private var freshMutations: Set<UUID> = []
+    private var pendingCelebrations: [UUID: SwipeCandidate] = [:]
+    private var celebrationWorker: Task<Void, Never>?
     public var confirmedMatch: ConfirmedMatch? { confirmedMatches.first }
     public func dismissMatch() { if !confirmedMatches.isEmpty { confirmedMatches.removeFirst(); prunePhotoWork() } }
 
@@ -43,7 +46,8 @@ public final class SwipeModel {
     public var canDecide: Bool { phase == .ready && restored && current != nil && outbox.count < SwipePendingSnapshot.limit }
     public func text(_ key: SwipeMessage) -> String { messages[key] ?? key.fallback }
     public func clear() {
-        worker?.cancel(); worker = nil; generation = UUID(); userID = nil
+        worker?.cancel(); worker = nil; celebrationWorker?.cancel(); celebrationWorker = nil
+        freshMutations = []; pendingCelebrations = [:]; generation = UUID(); userID = nil
         for request in loadingPhotos.values { request.task.cancel() }
         candidates = []; photos = [:]; photoOrder = []; messages = [:]; loadingPhotos = [:]; handled = []
         contexts = [:]; confirmedMatches = []; shownMatchIDs = []; restoredMatchNotice = false
@@ -81,7 +85,7 @@ public final class SwipeModel {
         do {
             // Local durability is the only prerequisite for animation; never wait for the network.
             try provider.pendingStore.write(outbox + [mutation], userID: userID)
-            outbox.append(mutation); handled.insert(candidate.id); message = nil
+            outbox.append(mutation); freshMutations.insert(mutation.idempotencyKey); handled.insert(candidate.id); message = nil
             phase = .exiting(decision)
             startWorker()
         } catch { message = text(.queueStorageFailed) }
@@ -100,7 +104,7 @@ public final class SwipeModel {
             startWorker()
         } catch { outboxMessage = text(.queueStorageFailed) }
     }
-    public func resumePending() { if outboxMessage == nil { startWorker() } }
+    public func resumePending() { if outboxMessage == nil { startWorker() }; reconcileCelebrations() }
     private func startWorker() {
         guard worker == nil, restored, !outbox.isEmpty, outboxMessage == nil, let userID else { return }
         let epoch = generation
@@ -123,9 +127,11 @@ public final class SwipeModel {
                 do { try provider.pendingStore.write(remaining, userID: userID) }
                 catch { outboxMessage = text(.queueStorageFailed); return }
                 outbox = remaining
-                if let matchID = receipt.matchID, shownMatchIDs.insert(matchID).inserted {
-                    if let candidate = contexts[mutation.candidateID] {
-                        confirmedMatches.append(.init(id: matchID, candidate: candidate))
+                let fresh = freshMutations.remove(mutation.idempotencyKey) != nil
+                if let matchID = receipt.matchID, !shownMatchIDs.contains(matchID) {
+                    if fresh, let candidate = contexts[mutation.candidateID] {
+                        pendingCelebrations[matchID] = candidate
+                        reconcileCelebrations()
                     } else { restoredMatchNotice = true }
                 }
                 prunePhotoWork()
@@ -141,6 +147,34 @@ public final class SwipeModel {
         }
         if generation == epoch, candidates.isEmpty, phase == .ready {
             await load(userID: userID)
+        }
+    }
+    private func reconcileCelebrations() {
+        guard celebrationWorker == nil, !pendingCelebrations.isEmpty,
+              let inbox = provider as? any MatchInboxProviding, let userID else { return }
+        let epoch = generation
+        celebrationWorker = Task { [weak self] in
+            guard let self, generation == epoch, !Task.isCancelled else { return }
+            defer { if generation == epoch { celebrationWorker = nil } }
+            for (matchID, candidate) in pendingCelebrations {
+                do {
+                    let event = try await inbox.match(matchID, userID: userID)
+                    guard generation == epoch, !Task.isCancelled else { return }
+                    guard event.peerID == candidate.id else { throw ScreenFailure.invalidResponse }
+                    if event.celebrationPending && event.available {
+                        // Persist delivery before presentation; a restored receipt must never celebrate again.
+                        try await inbox.acknowledge(event.id, kind: .celebration, userID: userID)
+                        guard generation == epoch, !Task.isCancelled else { return }
+                        if shownMatchIDs.insert(matchID).inserted { confirmedMatches.append(.init(id: matchID, candidate: candidate)) }
+                    }
+                    pendingCelebrations[matchID] = nil
+                } catch {
+                    guard generation == epoch else { return }
+                    if error as? ScreenFailure == .unauthorized { unauthorized = true }
+                    // The saved match is in the inbox; retry delivery on the next foreground refresh.
+                }
+            }
+            prunePhotoWork()
         }
     }
     public func finishExit(candidateID: UUID) async {
@@ -201,7 +235,7 @@ public final class SwipeModel {
         for key in Array(loadingPhotos.keys) where !visible.contains(key.candidateID) {
             loadingPhotos.removeValue(forKey: key)?.task.cancel()
         }
-        let needed = Set(candidates.map(\.id) + outbox.map(\.candidateID) + confirmedMatches.map { $0.candidate.id })
+        let needed = Set(candidates.map(\.id) + outbox.map(\.candidateID) + confirmedMatches.map { $0.candidate.id } + pendingCelebrations.values.map(\.id))
         contexts = contexts.filter { needed.contains($0.key) }
         trimPhotos()
     }
