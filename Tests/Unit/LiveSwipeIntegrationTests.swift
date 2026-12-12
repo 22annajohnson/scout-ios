@@ -11,7 +11,7 @@ final class LiveSwipeIntegrationTests: XCTestCase {
     func testStoredSessionCanLoadPrivateCandidatePhotos() async throws {
         let configuration = URL(fileURLWithPath: "/private/tmp/scout-swipe-readonly-check.json")
         guard FileManager.default.fileExists(atPath: configuration.path) else { throw XCTSkip("Read-only swipe integration not requested.") }
-        struct Check: Decodable { let backendURL: URL; let sessionOnly: Bool; let saveLocalDevelopmentDecision: Bool?; let expectMatch: Bool? }
+        struct Check: Decodable { let backendURL: URL; let sessionOnly: Bool; let saveLocalDevelopmentDecision: Bool?; let expectMatch: Bool?; let expectPortableInbox: Bool? }
         let check = try JSONDecoder().decode(Check.self, from: Data(contentsOf: configuration))
         let service = try SupabaseSessionAuthenticator(
             projectURL: URL(string: "https://lrcpifrphqymisfdltue.supabase.co")!,
@@ -21,6 +21,16 @@ final class LiveSwipeIntegrationTests: XCTestCase {
         var evidence: [String: Any] = ["verifiedUserID": identity.uuidString.lowercased(), "sessionVerified": true, "actionsSubmitted": 0]
         if !check.sessionOnly {
             let provider = try service.swipeProvider(baseURL: check.backendURL)
+            if check.expectPortableInbox == true {
+                let page = try await provider.matches(userID: identity, cursor: nil, focus: nil)
+                func flatten(_ node: MatchInboxNode) -> [MatchInboxNode] { [node] + node.children.flatMap(flatten) }
+                let nodes = flatten(page.root)
+                XCTAssertTrue(nodes.contains { if case .portable(.notice) = $0.content { return true }; return false })
+                XCTAssertTrue(nodes.contains { if case .portable(.stats) = $0.content { return true }; return false })
+                XCTAssertTrue(nodes.contains { if case .row = $0.content { return true }; return false })
+                evidence["backendComposedPortableInbox"] = true
+                evidence["inboxEvents"] = page.events.count
+            }
             let deck = try await provider.load(userID: identity)
             XCTAssertFalse(deck.candidates.isEmpty, "Controlled development candidates must be seeded for this check.")
             var checked = 0

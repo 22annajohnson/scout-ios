@@ -11,6 +11,11 @@ struct SwipeMatchFactory: View {
     let dismiss: () -> Void
     private var style: ScoutComponentStyle { node.presentation.nativeStyle }
     var body: some View {
+        if case .portable(let component) = node.content {
+            PortableComponentFactory(component: component, style: style) { ForEach(node.children) { render($0) } }
+        } else { contextualBody }
+    }
+    private var contextualBody: some View {
         content
             .foregroundStyle(style.foreground ?? ScoutTheme.primary)
             .multilineTextAlignment(style.textAlignment)
@@ -25,6 +30,7 @@ struct SwipeMatchFactory: View {
     }
     @ViewBuilder private var content: some View {
         switch node.content {
+        case .portable: EmptyView()
         case .screen:
             VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? 24) {
                 ForEach(node.children) { child in

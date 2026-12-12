@@ -25,11 +25,11 @@ public struct BFFOnboardingProvider: OnboardingProviding {
         self.session = session ?? URLSession(configuration: config, delegate: OnboardingNoRedirects(), delegateQueue: nil)
     }
     public func load(userID: UUID) async throws -> OnboardingSnapshot {
-        try await .decode(request(path: "v1/onboarding", userID: userID), expectedUserID: userID, capability: capability)
+        try await .decode(request(path: "v1/onboarding", userID: userID), expectedUserID: userID, capability: capability, portable: capability == .onboardingPresentation)
     }
     public func submit(_ mutation: OnboardingMutation, userID: UUID) async throws -> OnboardingSnapshot {
         let data = try await request(path: "v1/onboarding/actions", method: "POST", body: mutation.encoded(), userID: userID)
-        return try .decode(data, expectedUserID: userID, capability: capability)
+        return try .decode(data, expectedUserID: userID, capability: capability, portable: capability == .onboardingPresentation)
     }
     public func upload(_ jpeg: Data, revision: Int, idempotencyKey: UUID, userID: UUID) async throws -> OnboardingPhotoReceipt {
         guard !jpeg.isEmpty, jpeg.count <= 2_097_152, revision >= 0 else { throw ScreenFailure.invalidResponse }
@@ -49,6 +49,7 @@ public struct BFFOnboardingProvider: OnboardingProviding {
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue(capability.rawValue, forHTTPHeaderField: "X-Scout-Capabilities")
+        if capability == .onboardingPresentation && !image { request.setValue(PresentationRegistry.profile, forHTTPHeaderField: "X-Scout-Components") }
         request.setValue(image ? "image/jpeg" : "application/json", forHTTPHeaderField: "Accept")
         if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         for (key, value) in headers { request.setValue(value, forHTTPHeaderField: key) }

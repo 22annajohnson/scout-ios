@@ -86,6 +86,28 @@ final class SwipeTests: XCTestCase {
         XCTAssertTrue(like.waitForExistence(timeout: 5))
     }
 
+    @MainActor func testExistingPortableComponentsRenderAboveMessages() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--swipe-fixture", "--portable-inbox"]
+        app.launch()
+        XCTAssertTrue(app.buttons["swipe.like"].waitForExistence(timeout: 10))
+        toggleNavigation(app)
+        app.buttons["tab.messages"].tap()
+        let inbox = app.scrollViews["matches.inbox"]
+        XCTAssertTrue(inbox.waitForExistence(timeout: 5))
+        let notice = app.staticTexts["Your match updates"]
+        XCTAssertTrue(notice.exists)
+        let row = app.buttons["matches.row.10000000-0000-4000-8000-000000000001"]
+        XCTAssertTrue(row.exists)
+        XCTAssertLessThan(notice.frame.minY, row.frame.minY)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Shared notice and statistics above messages"; shot.lifetime = .keepAlways; add(shot)
+        if !row.isHittable { inbox.swipeUp() }
+        XCTAssertTrue(row.isHittable)
+        row.tap()
+        XCTAssertFalse(app.buttons["swipe.match.continue"].exists)
+    }
+
     @MainActor func testEarlierLikerBannerOpensInboxWithoutCelebration() {
         let app = XCUIApplication()
         app.launchArguments = ["--swipe-fixture", "--match-inbox"]

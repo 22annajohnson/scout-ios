@@ -56,6 +56,7 @@ public struct SwipeIconRow: Equatable, Sendable {
 }
 public struct SwipeNode: Equatable, Sendable, Identifiable {
     public indirect enum Content: Equatable, Sendable {
+        case portable(PortableComponent)
         case card(UUID, development: Bool)
         case gallery([SwipePhoto], distance: String?)
         case identity(SwipeIdentity)
@@ -80,7 +81,7 @@ public struct SwipeDeck: Equatable, Sendable {
     public let userID: UUID
     public let candidates: [SwipeCandidate]
     public let messages: [SwipeMessage: String]
-    public static func decode(_ data: Data, userID: UUID) throws -> Self {
+    public static func decode(_ data: Data, userID: UUID, portable: Bool = false) throws -> Self {
         let result = try SwipeJSON.envelope(data, payload: "result")
         try SwipeJSON.keys(result, required: ["userId", "candidates", "messages"])
         guard try SwipeJSON.uuid(result["userId"]) == userID else { throw ScreenFailure.unauthorized }
@@ -94,13 +95,13 @@ public struct SwipeDeck: Equatable, Sendable {
             let id = try SwipeJSON.uuid(candidate["candidateId"])
             guard id != userID else { throw ScreenFailure.invalidResponse }
             let rawRoot = try SwipeJSON.document(candidate["screen"])
-            var parser = SwipeTreeParser(candidateID: id)
+            var parser = SwipeTreeParser(portable: portable, candidateID: id)
             let root = try parser.node(rawRoot, parent: nil, depth: 1)
             let photos = root.children.flatMap { child -> [UUID] in
                 if case .gallery(let photos, _) = child.content { return photos.map(\.id) }; return []
             }
             return try SwipeCandidate(id: id, root: root, incomingLike: SwipeJSON.boolean(candidate["incomingLike"]),
-                                      matchPresentation: SwipeMatchNode.decode(candidate["matchPresentation"], candidateID: id, photos: Set(photos)))
+                                      matchPresentation: SwipeMatchNode.decode(candidate["matchPresentation"], candidateID: id, photos: Set(photos), portable: portable))
         }
         guard Set(candidates.map(\.id)).count == candidates.count else { throw ScreenFailure.invalidResponse }
         return .init(userID: userID, candidates: candidates, messages: messages)
@@ -168,6 +169,7 @@ public protocol SwipeProviding: Sendable {
 }
 
 private struct SwipeTreeParser {
+    var portable = false
     let candidateID: UUID
     var ids: Set<String> = []
     var singletons: Set<String> = []
@@ -175,6 +177,13 @@ private struct SwipeTreeParser {
         guard depth <= 6, ids.count < 100 else { throw ScreenFailure.invalidResponse }
         let value = try SwipeJSON.object(raw)
         let item = try SwipeJSON.string(value["item"], max: 80)
+        if portable, PresentationRegistry.accepts(item, parent: parent) {
+            let shared = try PresentationRegistry.decode(value)
+            guard ids.insert(shared.id).inserted else { throw ScreenFailure.invalidResponse }
+            var children: [SwipeNode] = []
+            for child in shared.children { children.append(try node(child, parent: "Stack", depth: depth + 1)) }
+            return .init(id: shared.id, content: .portable(shared.component), presentation: shared.style, children: children)
+        }
         let container = ["SwipeCard", "PhotoGallery", "Stack"].contains(item)
         try SwipeJSON.keys(value, required: container ? ["id", "item", "version", "parameters", "components"] : ["id", "item", "version", "parameters"], optional: ["presentation"])
         let allowed: Set<String>
