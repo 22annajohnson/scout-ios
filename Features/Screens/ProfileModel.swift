@@ -18,12 +18,13 @@ public final class ProfileModel {
     private var userID: UUID?
     private var generation = UUID()
     private var debounce: Task<Void, Never>?
+    private var drainTask: Task<Void, Never>?
     public init(provider: any ProfileProviding, store: any ProfileDraftStoring) { self.provider = provider; self.store = store }
     public func text(_ key: ProfileMessage) -> String {
         snapshot?.messages[key] ?? (key == .loading ? "Loading your profile…" : key == .retry ? "Retry" : "Your profile could not be saved. Try again.")
     }
     public func clear() {
-        debounce?.cancel(); debounce = nil; generation = UUID(); userID = nil
+        debounce?.cancel(); debounce = nil; drainTask?.cancel(); drainTask = nil; generation = UUID(); userID = nil
         snapshot = nil; local = nil; busy = false; message = nil; fieldErrors = [:]; unauthorized = false
     }
     public func load(userID: UUID) async {
@@ -43,6 +44,7 @@ public final class ProfileModel {
                 local = .init(userID: userID, revision: state.revision, draft: state.draft, section: state.nextSection)
             }
             try persist()
+            if local?.pending != nil || local?.dirty.isEmpty == false || local?.resumeDirty == true { scheduleSave() }
         } catch { if generation == epoch { failure(error) } }
     }
     /// Persist before scheduling a request; edits made during a save remain dirty.
@@ -66,7 +68,13 @@ public final class ProfileModel {
         debounce = Task { [weak self] in
             do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
             guard let self, self.generation == epoch, !Task.isCancelled else { return }
-            await self.save()
+            self.debounce = nil
+            guard self.drainTask == nil else { return }
+            self.drainTask = Task { [weak self] in
+                guard let self, self.generation == epoch, !Task.isCancelled else { return }
+                await self.save()
+                if self.generation == epoch { self.drainTask = nil }
+            }
         }
     }
     public func save() async {

@@ -18,13 +18,13 @@ public struct ScoutAvailabilityRangeBar: View {
         self.accessibilityLabel = accessibilityLabel; self.style = style
     }
     public var body: some View {
-        VStack(spacing: 4) {
+        VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? 4) {
             HStack(spacing: 0) {
                 ForEach(Array(scaleLabels.enumerated()), id: \.offset) { index, label in
                     if index > 0 { Spacer(minLength: 0) }
                     Text(label).font(ScoutTheme.font(.caption))
                 }
-            }.foregroundStyle(style.secondaryForeground ?? ScoutTheme.secondary)
+            }.foregroundStyle(style.foreground ?? style.secondaryForeground ?? ScoutTheme.secondary)
             GeometryReader { geometry in
                 ZStack(alignment: .leading) {
                     RoundedRectangle(cornerRadius: 4).fill(ScoutTheme.disabled).frame(height: 8)
@@ -39,7 +39,11 @@ public struct ScoutAvailabilityRangeBar: View {
                 }.frame(height: 12)
             }.frame(height: 12)
         }
+        .multilineTextAlignment(style.textAlignment)
+        .frame(maxWidth: .infinity, alignment: style.frameAlignment)
         .padding(style.padding ?? EdgeInsets())
+        .background(style.background ?? .clear, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(style.border ?? .clear))
         .accessibilityElement(children: .ignore).accessibilityLabel(accessibilityLabel)
     }
 }
@@ -57,15 +61,18 @@ public struct ScoutAvailabilityDayRow: View {
     }
     public var body: some View {
         HStack(spacing: style.spacing ?? 8) {
-            Text(day).font(ScoutTheme.font(.label)).frame(minWidth: 44, alignment: .leading)
+            Text(day).font(ScoutTheme.font(.label)).frame(minWidth: 44, alignment: style.frameAlignment)
             Text(summary).font(ScoutTheme.font(.body))
                 .foregroundStyle(available ? style.foreground ?? ScoutTheme.primary : style.secondaryForeground ?? ScoutTheme.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: style.frameAlignment).fixedSize(horizontal: false, vertical: true)
             Button(actionLabel, action: action).font(ScoutTheme.font(.body))
                 .foregroundStyle(style.accent ?? ScoutTheme.cyan)
                 .padding(.horizontal, 12).frame(minWidth: 72, minHeight: 44)
         }
-        .frame(minHeight: 56).padding(style.padding ?? EdgeInsets())
+        .frame(minHeight: 56).multilineTextAlignment(style.textAlignment)
+        .padding(style.padding ?? EdgeInsets())
+        .background(style.background ?? .clear, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(style.border ?? .clear))
         .foregroundStyle(style.foreground ?? ScoutTheme.primary)
     }
 }

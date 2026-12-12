@@ -13,6 +13,14 @@ final class ProfileContractTests: XCTestCase {
         XCTAssertEqual(state.draft.firstName, "Alex")
         XCTAssertEqual(state.draft.photoIds.count, 1)
     }
+    func testProfileAllowsItsOneMiBBoundWithoutChangingOtherEnvelopeLimits() throws {
+        let data = try ContractTestSupport.fixture("profile-builder")
+        let padded = data + Data(repeating: 32, count: 600_000 - data.count)
+        XCTAssertNoThrow(try ProfileSnapshot.decode(padded, userID: actor))
+        XCTAssertThrowsError(try SwipeJSON.envelope(padded, payload: "result")) { XCTAssertEqual($0 as? ScreenFailure, .invalidResponse) }
+        let oversized = data + Data(repeating: 32, count: 1_048_577 - data.count)
+        XCTAssertThrowsError(try ProfileSnapshot.decode(oversized, userID: actor)) { XCTAssertEqual($0 as? ScreenFailure, .invalidResponse) }
+    }
     func testActorPublicationAndDayBindingFailuresAreSpecific() throws {
         let data = try ContractTestSupport.fixture("profile-builder")
         _ = try ProfileSnapshot.decode(data, userID: actor)

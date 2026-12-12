@@ -289,8 +289,8 @@ enum SwipeJSON {
         _ = try integer(template["revision"], range: 1...2_147_483_647)
         return try array(screen["components"], min: 1, max: 1)[0]
     }
-    static func envelope(_ data: Data, payload: String) throws -> [String: Any] {
-        guard data.count <= 524_288 else { throw ScreenFailure.invalidResponse }
+    static func envelope(_ data: Data, payload: String, maximumBytes: Int = 524_288) throws -> [String: Any] {
+        guard maximumBytes <= 1_048_576, data.count <= maximumBytes else { throw ScreenFailure.invalidResponse }
         let envelope = try object(JSONSerialization.jsonObject(with: data))
         try keys(envelope, required: ["version", "requestId", payload])
         _ = try integer(envelope["version"], range: 1...1)

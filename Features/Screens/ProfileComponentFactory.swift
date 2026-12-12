@@ -21,7 +21,7 @@ struct ProfileComponentFactory: View {
         case .portable(let component):
             PortableComponentFactory(component: component, style: style) { ForEach(node.children) { render($0) } }
         case .navigation(let label, let operation):
-            HStack {
+            HStack(spacing: style.spacing ?? 8) {
                 ScoutLogo(size: .onboarding)
                 Spacer()
                 Button { action(operation, nil, nil) } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
@@ -39,7 +39,7 @@ struct ProfileComponentFactory: View {
                 ScoutInputField(label: label, placeholder: placeholder, helper: helper, value: textBinding(binding), style: style, input: binding == "age" ? .integer : .name)
             }
         case .photos(let labels):
-            VStack(alignment: .leading, spacing: style.spacing ?? 12) {
+            VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? 12) {
                 Text(labels.title).font(ScoutTheme.font(.headline))
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 90), spacing: 8)], spacing: 8) {
                     ForEach(Array((model.draft?.photoIds ?? []).enumerated()), id: \.element) { index, id in
@@ -57,9 +57,9 @@ struct ProfileComponentFactory: View {
                     }
                 }.disabled(model.busy)
                 Text(labels.helper).font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary)
-            }.padding(style.padding ?? EdgeInsets()).foregroundStyle(style.foreground ?? ScoutTheme.primary)
+            }.padding(style.padding ?? EdgeInsets()).foregroundStyle(style.foreground ?? ScoutTheme.primary).profileSurface(style)
         case .choices(let binding, let title, let helper, let multiple, let options):
-            VStack(alignment: .leading, spacing: style.spacing ?? 12) {
+            VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? 12) {
                 Text(title).font(ScoutTheme.font(.headline))
                 if !helper.isEmpty { Text(helper).font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary) }
                 ForEach(options) { option in
@@ -76,9 +76,9 @@ struct ProfileComponentFactory: View {
                             .overlay(RoundedRectangle(cornerRadius: 16).stroke(selected ? ScoutTheme.accentBorder : ScoutTheme.border))
                     }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
                 }
-            }.foregroundStyle(style.foreground ?? ScoutTheme.primary).padding(style.padding ?? EdgeInsets())
+            }.foregroundStyle(style.foreground ?? ScoutTheme.primary).padding(style.padding ?? EdgeInsets()).profileSurface(style)
         case .location(let title, let helper, let radius, let unit, let use):
-            VStack(alignment: .leading, spacing: style.spacing ?? 12) {
+            VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? 12) {
                 Text(title).font(ScoutTheme.font(.headline))
                 Text(helper).font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary)
                 button(use)
@@ -88,23 +88,23 @@ struct ProfileComponentFactory: View {
                         model.edit(.location) { $0.location?.radiusKm = Int(value) }
                     }), in: 1...100, step: 1).accessibilityLabel(radius).tint(ScoutTheme.mint)
                 }
-            }.padding(style.padding ?? EdgeInsets()).foregroundStyle(style.foreground ?? ScoutTheme.primary)
+            }.padding(style.padding ?? EdgeInsets()).foregroundStyle(style.foreground ?? ScoutTheme.primary).profileSurface(style)
         case .day(let day, let label, let empty, let add, let edit, let operation):
             let ranges = model.draft?.availability?.days.first(where: { $0.day == day })?.ranges ?? []
             ScoutAvailabilityDayRow(day: label, summary: ranges.isEmpty ? empty : ranges.map { "\(time($0.startMinute))–\(time($0.endMinute))" }.joined(separator: ", "), actionLabel: ranges.isEmpty ? add : edit, available: !ranges.isEmpty, style: style) { action(operation, nil, nil) }
         case .timeZone(let labels):
             Button { action(labels.action, nil, nil) } label: {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? 8) {
                     Text(labels.label).font(ScoutTheme.font(.label))
                     Text(model.draft?.availability?.timeZone ?? TimeZone.current.identifier).font(ScoutTheme.font(.body))
                     Text(labels.helper).font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary)
                 }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            }.buttonStyle(.plain).foregroundStyle(style.foreground ?? ScoutTheme.primary).padding(style.padding ?? EdgeInsets())
+            }.buttonStyle(.plain).foregroundStyle(style.foreground ?? ScoutTheme.primary).padding(style.padding ?? EdgeInsets()).profileSurface(style)
         case .rangeBar(let day, let segments, let labels, let accessibility):
             let ranges = day == nil ? segments.map { ScoutAvailabilityRangeBar.Segment(id: $0.id, startMinute: $0.startMinute, endMinute: $0.endMinute) } : dayRanges.enumerated().map { ScoutAvailabilityRangeBar.Segment(id: String($0.offset), startMinute: $0.element.startMinute, endMinute: $0.element.endsNextDay ? 1440 : $0.element.endMinute) }
             ScoutAvailabilityRangeBar(segments: ranges, scaleLabels: labels, accessibilityLabel: accessibility, style: style)
         case .rangeEditor(let editor):
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? 12) {
                 if dayRanges.isEmpty { Text(editor.empty).foregroundStyle(ScoutTheme.secondary) }
                 ForEach(dayRanges.indices, id: \.self) { index in
                     VStack(spacing: 8) {
@@ -117,9 +117,9 @@ struct ProfileComponentFactory: View {
                     }
                 }
                 button(editor.add).disabled(dayRanges.count >= 8)
-            }.padding(style.padding ?? EdgeInsets()).foregroundStyle(style.foreground ?? ScoutTheme.primary)
+            }.padding(style.padding ?? EdgeInsets()).foregroundStyle(style.foreground ?? ScoutTheme.primary).profileSurface(style)
         case .actions(let buttons):
-            VStack(spacing: style.spacing ?? 12) { ForEach(Array(buttons.enumerated()), id: \.offset) { button($0.element) } }
+            VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? 12) { ForEach(Array(buttons.enumerated()), id: \.offset) { button($0.element) } }
                 .padding(style.padding ?? EdgeInsets()).background(style.background ?? .clear)
         }
     }
@@ -171,5 +171,14 @@ struct ProfileComponentFactory: View {
         })) {
             ForEach(Array(stride(from: 0, through: start ? 1425 : 1440, by: 15)), id: \.self) { Text(time($0)).tag($0) }
         }.pickerStyle(.menu).frame(maxWidth: .infinity, minHeight: 56).accessibilityLabel(label)
+    }
+}
+
+private extension View {
+    func profileSurface(_ style: ScoutComponentStyle) -> some View {
+        self.multilineTextAlignment(style.textAlignment)
+            .frame(maxWidth: .infinity, alignment: style.frameAlignment)
+            .background(style.background ?? .clear, in: RoundedRectangle(cornerRadius: 22))
+            .overlay(RoundedRectangle(cornerRadius: 22).stroke(style.border ?? .clear))
     }
 }

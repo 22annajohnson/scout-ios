@@ -55,7 +55,7 @@ public struct ProfileSnapshot: Sendable {
     public let messages: [ProfileMessage: String]
 
     public static func decode(_ data: Data, userID: UUID) throws -> Self {
-        let p = try SwipeJSON.envelope(data, payload: "result")
+        let p = try SwipeJSON.envelope(data, payload: "result", maximumBytes: 1_048_576)
         try SwipeJSON.keys(p, required: ["userId", "revision", "onboardingCompleted", "published", "canSwipe", "nextSection", "draft", "screens", "messages"])
         guard try SwipeJSON.uuid(p["userId"]) == userID else { throw ScreenFailure.unauthorized }
         let onboarding = try SwipeJSON.boolean(p["onboardingCompleted"])
@@ -194,7 +194,7 @@ private struct ProfileParser {
             let hasBinding = p["binding"] != nil
             try SwipeJSON.keys(p, required: ["scaleLabels", "accessibilityLabel", hasBinding ? "binding" : "segments"])
             let bound = hasBinding ? try boundDay(p["binding"]) : nil
-            if let day { guard bound == day else { throw ScreenFailure.invalidResponse } }
+            if let bound { guard day == bound else { throw ScreenFailure.invalidResponse } }
             let segments: [ProfileRangeSegment] = hasBinding ? [] : try SwipeJSON.array(p["segments"], min: 0, max: 8).map { raw in
                 let s = try SwipeJSON.object(raw); try SwipeJSON.keys(s, required: ["id", "startMinute", "endMinute"])
                 let start = try SwipeJSON.integer(s["startMinute"], range: 0...1439)

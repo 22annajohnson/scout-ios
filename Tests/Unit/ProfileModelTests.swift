@@ -43,6 +43,22 @@ final class ProfileModelTests: XCTestCase {
         XCTAssertFalse(model.canSwipe)
         model.clear()
     }
+    func testEditsDuringPausedAutosaveDrainAfterDebounceWithoutManualSave() async throws {
+        let provider = try ProfileTestProvider(data: ContractTestSupport.fixture("profile-builder"), pause: true)
+        let model = ProfileModel(provider: provider, store: ProfileMemoryStore())
+        await model.load(userID: actor)
+        model.edit(.photosBio) { $0.bio = "First autosaved edit" }
+        await provider.waitUntilPaused()
+        model.edit(.photosBio) { $0.bio = "Second autosaved edit" }
+        try await Task.sleep(for: .milliseconds(700))
+        await provider.resume()
+        for _ in 0..<2000 { if model.local?.dirty.isEmpty == true && !model.busy { break }; await Task.yield() }
+        XCTAssertEqual(model.snapshot?.draft.bio, "Second autosaved edit")
+        XCTAssertTrue(model.local?.dirty.isEmpty == true)
+        let calls = await provider.bodies
+        XCTAssertEqual(calls.count, 2)
+        model.clear()
+    }
     func testAccountClearDuringPendingSaveCannotRestoreOldIdentityOrDraft() async throws {
         let provider = try ProfileTestProvider(data: ContractTestSupport.fixture("profile-builder"), pause: true)
         let model = ProfileModel(provider: provider, store: ProfileMemoryStore())
