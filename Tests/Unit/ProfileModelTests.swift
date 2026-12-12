@@ -59,6 +59,21 @@ final class ProfileModelTests: XCTestCase {
         XCTAssertEqual(calls.count, 2)
         model.clear()
     }
+    func testEditDuringPhotoUploadSavesAfterUploadWithoutManualRetry() async throws {
+        let provider = try ProfileTestProvider(data: ContractTestSupport.fixture("profile-builder"), pause: true)
+        let model = ProfileModel(provider: provider, store: ProfileMemoryStore())
+        await model.load(userID: actor)
+        let upload = Task { await model.upload(Data([1, 2, 3]), replacing: nil) }
+        await provider.waitUntilPaused()
+        model.edit(.photosBio) { $0.bio = "Edited while photo uploads" }
+        try await Task.sleep(for: .milliseconds(700))
+        await provider.resume(); await upload.value
+        try await Task.sleep(for: .milliseconds(800))
+        XCTAssertEqual(model.snapshot?.draft.bio, "Edited while photo uploads")
+        XCTAssertTrue(model.local?.dirty.isEmpty == true)
+        XCTAssertEqual(model.draft?.photoIds.count, 1)
+        model.clear()
+    }
     func testAccountClearDuringPendingSaveCannotRestoreOldIdentityOrDraft() async throws {
         let provider = try ProfileTestProvider(data: ContractTestSupport.fixture("profile-builder"), pause: true)
         let model = ProfileModel(provider: provider, store: ProfileMemoryStore())
@@ -125,7 +140,21 @@ actor ProfileTestProvider: ProfileProviding {
         if loseFirst { loseFirst = false; throw URLError(.networkConnectionLost) }
         return try .decode(bytes, userID: userID)
     }
-    func upload(_ jpeg: Data, replacing: UUID?, revision: Int, idempotencyKey: UUID, userID: UUID) async throws -> ProfileSnapshot { throw ScreenFailure.unavailable }
+    func upload(_ jpeg: Data, replacing: UUID?, revision: Int, idempotencyKey: UUID, userID: UUID) async throws -> ProfileSnapshot {
+        if pause {
+            pause = false
+            await withCheckedContinuation { continuation in
+                self.continuation = continuation; waiting?.resume(); waiting = nil
+            }
+        }
+        var root = try JSONSerialization.jsonObject(with: bytes) as! [String: Any]
+        var result = root["result"] as! [String: Any]
+        var draft = result["draft"] as! [String: Any]
+        draft["photoIds"] = ["20000000-0000-4000-8000-000000000001"]
+        result["draft"] = draft; result["revision"] = revision + 1; root["result"] = result
+        bytes = try JSONSerialization.data(withJSONObject: root)
+        return try .decode(bytes, userID: userID)
+    }
     func photo(_ photoID: UUID, userID: UUID) async throws -> Data { throw ScreenFailure.unavailable }
     func waitUntilPaused() async {
         if continuation != nil { return }

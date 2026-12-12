@@ -103,7 +103,13 @@ public final class ProfileModel {
         guard !busy, let actor = userID, var record = local, record.pending == nil,
               record.dirty.isEmpty, !record.resumeDirty else { return }
         let epoch = generation; busy = true; message = nil
-        defer { if generation == epoch { busy = false } }
+        defer {
+            if generation == epoch {
+                busy = false
+                if message == nil, local?.pending == nil,
+                   local?.dirty.isEmpty == false || local?.resumeDirty == true { scheduleSave() }
+            }
+        }
         do {
             record.pending = .init(payload: .section(body: try ProfileMutation(expectedRevision: record.revision, change: .publish).encoded(), section: nil, savedDraft: record.draft))
             try store.write(record, userID: actor); local = record
@@ -114,7 +120,13 @@ public final class ProfileModel {
         await save()
         guard !busy, let actor = userID, var record = local, record.pending == nil, record.dirty.isEmpty else { return }
         let epoch = generation; busy = true; message = nil
-        defer { if generation == epoch { busy = false } }
+        defer {
+            if generation == epoch {
+                busy = false
+                if message == nil, local?.pending == nil,
+                   local?.dirty.isEmpty == false || local?.resumeDirty == true { scheduleSave() }
+            }
+        }
         do {
             record.pending = .init(payload: .photo(jpeg: jpeg, replacing: replacing, revision: record.revision, key: UUID()))
             try store.write(record, userID: actor); local = record
