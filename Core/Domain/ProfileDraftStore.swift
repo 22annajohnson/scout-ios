@@ -8,6 +8,14 @@ public struct ProfilePendingSave: Codable, Equatable, Sendable {
     }
     public let payload: Payload
     public init(payload: Payload) { self.payload = payload }
+    public func expectedRevision() throws -> Int {
+        switch payload {
+        case let .photo(_, _, revision, _): return revision
+        case let .section(body, _, _), let .resume(body, _):
+            let object = try SwipeJSON.object(JSONSerialization.jsonObject(with: body))
+            return try SwipeJSON.integer(object["expectedRevision"], range: 0...9_007_199_254_740_991)
+        }
+    }
 }
 public struct ProfileLocalDraft: Codable, Equatable, Sendable {
     public let version: Int

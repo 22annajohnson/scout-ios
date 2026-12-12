@@ -122,11 +122,14 @@ public final class ProfileModel {
         case let .photo(jpeg, replacing, revision, key): value = try await provider.upload(jpeg, replacing: replacing, revision: revision, idempotencyKey: key, userID: actor)
         }
         guard generation == epoch, userID == actor else { return }
+        guard value.revision > (try pending.expectedRevision()) else { throw ScreenFailure.invalidResponse }
         if value.revision < (snapshot?.revision ?? 0) { value = try await provider.load(userID: actor) }
         guard generation == epoch, userID == actor, var record = local else { return }
         switch pending.payload {
         case let .section(_, section?, saved):
             if equal(section, record.draft, saved) { record.dirty.remove(section) }
+        case .section(_, nil, _):
+            if !record.resumeDirty { record.section = value.nextSection }
         case let .resume(_, section):
             if record.section == section { record.resumeDirty = false }
         case .photo:
@@ -185,6 +188,19 @@ public final class ProfileModel {
             } catch { if generation == epoch { failure(error) }; return }
         }
         if generation == epoch { failure(error) }
+    }
+    /// Explicit user discard reloads authoritative state before replacing private unsent edits.
+    public func discardLocalChanges() async {
+        guard !busy, let actor = userID else { return }
+        debounce?.cancel(); let epoch = generation; busy = true
+        defer { if generation == epoch { busy = false } }
+        do {
+            let value = try await provider.load(userID: actor)
+            guard generation == epoch else { return }
+            let clean = ProfileLocalDraft(userID: actor, revision: value.revision, draft: value.draft, section: value.nextSection)
+            try store.write(clean, userID: actor)
+            local = clean; snapshot = value; message = nil; fieldErrors = [:]
+        } catch { if generation == epoch { failure(error) } }
     }
     public func dismissMessage() { message = nil; fieldErrors = [:] }
     public func deviceFailure(_ error: Error) {

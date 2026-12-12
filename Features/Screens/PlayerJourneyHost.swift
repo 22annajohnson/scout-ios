@@ -24,7 +24,10 @@ struct PlayerJourneyHost: View {
         Group {
             if model.snapshot != nil {
                 ScoutMainTabs(userID: userID, provider: swipe, currentPhoto: profilePhoto ?? currentPhoto,
-                    profileEntryLabel: model.snapshot?.messages[.entryLabel], openProfile: { editing = true },
+                    profileEntryLabel: model.snapshot?.messages[.entryLabel], profileReady: model.canSwipe, openProfile: {
+                        editing = true
+                        Task { await model.load(userID: userID) }
+                    },
                     authorizeDecision: {
                         guard model.canSwipe else { editing = true; return false }
                         return true

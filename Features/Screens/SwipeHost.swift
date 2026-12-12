@@ -27,7 +27,7 @@ struct SwipeHost: View {
                 if let problem = model.outboxMessage {
                     VStack(spacing: 4) {
                         Text(problem).font(ScoutTheme.font(.caption)).accessibilityIdentifier("swipe.pending.error")
-                        Button(model.text(.retryPending)) { Task { await model.retry() } }.disabled(model.sending)
+                        Button(model.text(.retryPending)) { if authorizeDecision() { Task { await model.retry() } } }.disabled(model.sending)
                         if model.canDiscardPending { Button(model.text(.discardPending)) { model.discardRejectedDecision() } }
                     }.foregroundStyle(ScoutTheme.cyan).padding(8)
                 }
@@ -73,7 +73,7 @@ struct SwipeHost: View {
                             await model.finishExit(candidateID: id)
                             offset = .zero; crossedThreshold = false
                         }
-                    } else if phase == .failed { reset() }
+                    } else if phase == .failed || model.needsProfile { exitTask?.cancel(); reset() }
                 }
         }
         .task(id: userID) {
@@ -153,6 +153,7 @@ public struct ScoutMainTabs: View {
     let signOut: () async -> Void
     let forceReduceMotion: Bool
     let currentPhoto: Data?
+    let profileReady: Bool?
     let profileEntryLabel: String?
     let openProfile: (() -> Void)?
     let authorizeDecision: () -> Bool
@@ -162,7 +163,8 @@ public struct ScoutMainTabs: View {
     @State private var selected = Tab.swipe
     @State private var model: SwipeModel
     @State private var inbox: MatchInboxModel?
-    public init(userID: UUID, provider: any SwipeProviding, forceReduceMotion: Bool = false, currentPhoto: Data? = nil, profileEntryLabel: String? = nil, openProfile: (() -> Void)? = nil, authorizeDecision: @escaping () -> Bool = { true }, signOut: @escaping () async -> Void) {
+    public init(userID: UUID, provider: any SwipeProviding, forceReduceMotion: Bool = false, currentPhoto: Data? = nil, profileEntryLabel: String? = nil, profileReady: Bool? = nil, openProfile: (() -> Void)? = nil, authorizeDecision: @escaping () -> Bool = { true }, signOut: @escaping () async -> Void) {
+        self.profileReady = profileReady
         self.profileEntryLabel = profileEntryLabel; self.openProfile = openProfile; self.authorizeDecision = authorizeDecision
         self.userID = userID; self.signOut = signOut; self.currentPhoto = currentPhoto; self.forceReduceMotion = forceReduceMotion; _model = State(initialValue: SwipeModel(provider: provider))
         _inbox = State(initialValue: (provider as? any MatchInboxProviding).map { MatchInboxModel(provider: $0) })
@@ -227,6 +229,8 @@ public struct ScoutMainTabs: View {
                 }
             }
             .animation(systemReduceMotion || forceReduceMotion ? nil : .easeOut(duration: 0.2), value: model.confirmedMatch?.id)
+            .onChange(of: model.needsProfile) { _, required in if required { openProfile?() } }
+            .onChange(of: profileReady) { _, ready in if ready == true, model.needsProfile { Task { await model.retry() } } }
             .onChange(of: model.unauthorized) { _, expired in if expired { Task { model.clear(); await signOut() } } }
             .onChange(of: scenePhase) { _, phase in if phase == .active { model.resumePending() } }
             .onDisappear { inbox?.clear(); model.clear() }

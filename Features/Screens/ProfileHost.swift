@@ -10,6 +10,7 @@ struct ProfileHost: View {
     let photoProcessor: any OnboardingPhotoPreparing
     let close: () -> Void
     let published: () -> Void
+    @State private var confirmDiscard = false
     @State private var day: Int?
     @State private var ranges: [AvailabilityRange] = []
     @State private var photos: [UUID: UIImage] = [:]
@@ -32,6 +33,7 @@ struct ProfileHost: View {
                     Text(message)
                     ForEach(model.fieldErrors.sorted(by: { $0.key < $1.key }), id: \.key) { Text($0.value) }
                     Button(model.text(.retry)) { Task { await model.save() } }.disabled(model.busy || processing)
+                    Button(model.text(.discard), role: .destructive) { confirmDiscard = true }.disabled(model.busy || processing)
                 }.font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.primary).padding(24)
             }
         }.scrollDismissesKeyboard(.interactively).background(ScoutAtmosphere())
@@ -40,6 +42,10 @@ struct ProfileHost: View {
                     ScoutLoadingIndicator(model.text(.saving)).padding(12).background(ScoutTheme.canvas, in: Capsule()).allowsHitTesting(false)
                 }
             }
+            .confirmationDialog(model.text(.discardTitle), isPresented: $confirmDiscard, titleVisibility: .visible) {
+                Button(model.text(.discard), role: .destructive) { Task { await model.discardLocalChanges() } }
+                Button(model.text(.keepEditing), role: .cancel) { }
+            } message: { Text(model.text(.discardDetail)) }
             .photosPicker(isPresented: $picker, selection: $selection, matching: .images, preferredItemEncoding: .compatible)
             .task(id: selection) {
                 guard let selection else { return }
