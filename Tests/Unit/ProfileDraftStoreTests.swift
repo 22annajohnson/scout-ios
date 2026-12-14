@@ -3,17 +3,21 @@ import XCTest
 @testable import ScoutDomain
 
 final class ProfileDraftStoreTests: XCTestCase {
-    func testPreviousDeviceDraftKeepsEditsAndRebuildsPendingLocationInMiles() throws {
+    func testObsoleteKilometreDraftIsDeletedWithoutReplayingPendingLocation() throws {
         let draft = ProfileDraft(bio: "Still private", location: .init(latitude: 40, longitude: -74, radiusMiles: 40))
         let pending = ProfilePendingSave(payload: .section(body: Data([1]), section: .location, savedDraft: draft))
         let record = ProfileLocalDraft(userID: UUID(), revision: 7, draft: draft, dirty: [.photosBio], section: .location, pending: pending)
         let old = String(decoding: try JSONEncoder().encode(record), as: UTF8.self)
             .replacingOccurrences(of: #""radiusMiles":40"#, with: #""radiusKm":64"#)
-        let migrated = try FileProfileDraftStore.decodeDraft(Data(old.utf8))
-        XCTAssertEqual(migrated.draft, draft)
-        XCTAssertEqual(migrated.dirty, [.photosBio, .location])
-        XCTAssertNil(migrated.pending)
-        XCTAssertEqual(migrated.revision, 7)
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try FileProfileDraftStore(baseURL: URL(string: "https://scout.invalid")!, root: root)
+        try store.write(record, userID: record.userID)
+        let files = try XCTUnwrap(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
+        let file = try XCTUnwrap(files.compactMap { $0 as? URL }.first { $0.pathExtension == "json" })
+        try Data(old.utf8).write(to: file)
+        XCTAssertNil(try store.read(userID: record.userID))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
 
     func testRestartPreservesFrozenRetryAndPrivateDraftButNeverCrossesAccountOrEnvironment() throws {
