@@ -2,6 +2,31 @@ import XCTest
 
 /// Explicit opt-in, local-only integration. Uses the existing native session; never handles credentials.
 final class JourneyTests: XCTestCase {
+    @MainActor func testOptInRadiusConsentOnIsolatedBackend() throws {
+        guard FileManager.default.fileExists(atPath: "/private/tmp/scout-radius-integration") else {
+            throw XCTSkip("Requires isolated development radius data on 8090")
+        }
+        let app = XCUIApplication()
+        app.launchEnvironment["SCOUT_UNIT_TEST_HOST"] = "0"
+        app.launch()
+        let decline = app.buttons["Keep my radius"]
+        XCTAssertTrue(decline.waitForExistence(timeout: 25))
+        guard decline.exists else { return }
+        let offer = XCTAttachment(screenshot: app.screenshot())
+        offer.name = "Radius offer"
+        offer.lifetime = .keepAlways
+        add(offer)
+        decline.tap()
+        XCTAssertFalse(app.scrollViews["swipe.card"].exists)
+        app.buttons["swipe.reload"].tap()
+        let accept = app.buttons["Show players within 62 mi"]
+        XCTAssertTrue(accept.waitForExistence(timeout: 15))
+        accept.tap()
+        XCTAssertTrue(app.scrollViews["swipe.card"].waitForExistence(timeout: 20))
+        app.buttons["Within 62 mi · Reset"].tap()
+        XCTAssertTrue(decline.waitForExistence(timeout: 15))
+    }
+
     @MainActor func testOptInNormalLaunchResumesRealJourney() throws {
         guard FileManager.default.fileExists(atPath: "/private/tmp/scout-local-journey-check") else {
             throw XCTSkip("Local journey integration not requested.")

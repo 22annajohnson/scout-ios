@@ -12,6 +12,7 @@ struct PlayerJourneyHost: View {
     let signOut: () async -> Void
     @State private var model: ProfileModel
     @State private var profilePhoto: Data?
+    @State private var publication = 0
     @State private var editing = false
     @State private var initialRouteChosen = false
     init(userID: UUID, provider: any ProfileProviding, store: any ProfileDraftStoring, swipe: any SwipeProviding,
@@ -24,7 +25,7 @@ struct PlayerJourneyHost: View {
         Group {
             if model.snapshot != nil {
                 ScoutMainTabs(userID: userID, provider: swipe, currentPhoto: profilePhoto ?? currentPhoto,
-                    profileEntryLabel: model.snapshot?.messages[.entryLabel], profileReady: model.canSwipe, openProfile: {
+                    profileEntryLabel: model.snapshot?.messages[.entryLabel], profileReady: model.canSwipe, publication: publication, openProfile: {
                         editing = true
                         Task { await model.load(userID: userID) }
                     },
@@ -36,7 +37,7 @@ struct PlayerJourneyHost: View {
                     .overlay {
                         if editing {
                             ProfileHost(userID: userID, model: model, location: location, photoProcessor: photos,
-                                close: { editing = false }, published: { editing = false })
+                                close: { editing = false }, published: { publication += 1; editing = false })
                                 .background(ScoutTheme.canvas).accessibilityAddTraits(.isModal)
                         }
                     }

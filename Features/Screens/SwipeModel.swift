@@ -45,10 +45,19 @@ public final class SwipeModel {
     private var worker: Task<Void, Never>?
     private var restored = false
     public init(provider: any SwipeProviding) { self.provider = provider }
+    public private(set) var expansionMiles: Int?
+    public private(set) var savedMiles: Int?
+    public private(set) var browsingMiles: Int?
+    public func declineExpansion() { expansionMiles = nil }
+    public func acceptExpansion(miles: Int) async {
+        guard let userID, phase == .ready, current == nil, outbox.isEmpty, let expansionMiles, miles <= expansionMiles, miles > (savedMiles ?? 61) else { return }
+        await loadPage(userID: userID, expanded: miles)
+    }
     public var current: SwipeCandidate? { candidates.first }
     public var canDecide: Bool { phase == .ready && restored && current != nil && !needsProfile && !outbox.contains(where: { $0.candidateID == current?.id }) && outbox.count < SwipePendingSnapshot.limit }
     public func text(_ key: SwipeMessage) -> String { messages[key] ?? key.fallback }
     public func clear() {
+        expansionMiles = nil; browsingMiles = nil; savedMiles = nil
         worker?.cancel(); worker = nil; celebrationWorker?.cancel(); celebrationWorker = nil
         freshMutations = []; pendingCelebrations = [:]; generation = UUID(); userID = nil
         for request in loadingPhotos.values { request.task.cancel() }
@@ -58,33 +67,51 @@ public final class SwipeModel {
         phase = .idle; message = nil; unauthorized = false; needsProfile = false
         // Keep the durable account-scoped outbox. Only the same verified actor may resume it.
     }
-    public func load(userID: UUID) async {
+    private var loadID = UUID()
+    public func refreshPreferences(userID: UUID) async {
+        guard self.userID == userID, !needsProfile else { return }
+        if case .exiting = phase { return }
+        candidates = []; browsingMiles = nil; savedMiles = nil; phase = .idle
+        prunePhotoWork()
+        await load(userID: userID)
+    }
+    public func load(userID: UUID) async { await loadPage(userID: userID, expanded: nil) }
+    private func loadPage(userID: UUID, expanded: Int?) async {
         if self.userID != userID { clear(); self.userID = userID }
         guard phase != .loading else { return }
         if case .exiting = phase { return }
         let epoch = generation
-        phase = .loading; message = nil
+        let requestID = UUID(); loadID = requestID
+        if expanded == nil, browsingMiles != nil {
+            candidates = []; browsingMiles = nil; prunePhotoWork()
+        }
+        phase = .loading; message = nil; expansionMiles = nil
         do {
             if !restored {
                 outbox = try provider.pendingStore.read(userID: userID)
                 handled.formUnion(outbox.map(\.candidateID)); restored = true
             }
-            let deck = try await provider.load(userID: userID)
-            guard generation == epoch else { return }
+            let deck: SwipeDeck
+            if let expanded { deck = try await provider.loadExpanded(userID: userID, miles: expanded) }
+            else { deck = try await provider.load(userID: userID) }
+            guard generation == epoch, loadID == requestID else { return }
             guard deck.userID == userID else { throw ScreenFailure.unauthorized }
             for candidate in deck.candidates { contexts[candidate.id] = candidate }
             candidates = deck.candidates.filter { !handled.contains($0.id) }
             prunePhotoWork()
+            browsingMiles = expanded
+            if expanded == nil { expansionMiles = deck.expansionMiles; savedMiles = deck.savedMiles }
             messages = deck.messages; phase = .ready
             startWorker()
         } catch {
-            guard generation == epoch else { return }
+            guard generation == epoch, loadID == requestID else { return }
             fail(error, fallback: restored ? .loadFailed : .queueStorageFailed)
         }
     }
     public func decide(_ decision: SwipeDecision) async {
         guard canDecide, let candidate = current, let userID else { return }
-        let mutation = SwipeMutation(candidateID: candidate.id, decision: decision)
+        var mutation = SwipeMutation(candidateID: candidate.id, decision: decision)
+        mutation.expandedMiles = browsingMiles
         do {
             // Local durability is the only prerequisite for animation; never wait for the network.
             try provider.pendingStore.write(outbox + [mutation], userID: userID)
@@ -159,7 +186,7 @@ public final class SwipeModel {
             }
         }
         if generation == epoch, candidates.isEmpty, phase == .ready {
-            await load(userID: userID)
+            await loadPage(userID: userID, expanded: browsingMiles)
         }
     }
     private func reconcileCelebrations() {
@@ -194,7 +221,7 @@ public final class SwipeModel {
         guard case .exiting = phase, current?.id == candidateID, let userID else { return }
         candidates.removeFirst(); phase = .ready
         prunePhotoWork()
-        if candidates.isEmpty { await load(userID: userID) }
+        if candidates.isEmpty { await loadPage(userID: userID, expanded: browsingMiles) }
     }
     func imageData(photoID: UUID, candidateID: UUID) -> Data? { photos[PhotoKey(candidateID: candidateID, photoID: photoID)] }
     public func photo(_ photo: SwipePhoto, candidateID: UUID) async {

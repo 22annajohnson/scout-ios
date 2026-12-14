@@ -78,6 +78,14 @@ public struct SwipeCandidate: Equatable, Sendable, Identifiable {
     public let matchPresentation: SwipeMatchNode
 }
 public struct SwipeDeck: Equatable, Sendable {
+    public private(set) var expansionMiles: Int? = nil
+    public private(set) var savedMiles: Int? = nil
+    public func offeringExpansion(_ header: String?, saved: String? = nil) -> Self {
+        var result = self
+        if let saved, let miles = Int(saved), (1...62).contains(miles) { result.savedMiles = miles }
+        result.expansionMiles = candidates.isEmpty && header == "62" && result.savedMiles != 62 ? 62 : nil
+        return result
+    }
     public let userID: UUID
     public let candidates: [SwipeCandidate]
     public let messages: [SwipeMessage: String]
@@ -108,6 +116,8 @@ public struct SwipeDeck: Equatable, Sendable {
     }
 }
 public struct SwipeMutation: Equatable, Sendable, Codable {
+    // Local delivery metadata only. The action JSON remains unchanged.
+    public var expandedMiles: Int? = nil
     public let idempotencyKey: UUID
     public let candidateID: UUID
     public let decision: SwipeDecision
@@ -164,8 +174,13 @@ public struct SwipeServiceError: Error, Equatable, Sendable {
 public protocol SwipeProviding: Sendable {
     var pendingStore: any SwipePendingStoring { get }
     func load(userID: UUID) async throws -> SwipeDeck
+    func loadExpanded(userID: UUID, miles: Int) async throws -> SwipeDeck
     func submit(_ mutation: SwipeMutation, userID: UUID) async throws -> SwipeReceipt
     func photo(_ photoID: UUID, candidateID: UUID, userID: UUID) async throws -> Data
+}
+
+public extension SwipeProviding {
+    func loadExpanded(userID: UUID, miles: Int) async throws -> SwipeDeck { throw ScreenFailure.unavailable }
 }
 
 private struct SwipeTreeParser {

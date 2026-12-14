@@ -4,6 +4,42 @@ import ScoutDomain
 
 @MainActor final class SwipeModelTests: XCTestCase {
     private let userID = UUID(uuidString: "10000000-0000-4000-8000-000000000001")!
+    func testPublishingNewPreferencesDropsTemporaryCardsAndConsent() async throws {
+        let provider = try SwipeTestProvider(data: ContractTestSupport.fixture("swipe-deck"))
+        await provider.offerRadius()
+        let model = SwipeModel(provider: provider)
+        await model.load(userID: userID)
+        await model.acceptExpansion(miles: 42)
+        XCTAssertNotNil(model.current)
+        await model.refreshPreferences(userID: userID)
+        XCTAssertNil(model.current)
+        XCTAssertNil(model.browsingMiles)
+        XCTAssertEqual(model.expansionMiles, 62)
+        model.clear()
+    }
+
+    func testExpansionNeedsConsentAndKeepsChosenDistanceOnDecision() async throws {
+        let provider = try SwipeTestProvider(data: ContractTestSupport.fixture("swipe-deck"))
+        await provider.offerRadius()
+        let model = SwipeModel(provider: provider)
+        await model.load(userID: userID)
+        XCTAssertEqual(model.expansionMiles, 62)
+        model.declineExpansion()
+        await model.acceptExpansion(miles: 40)
+        XCTAssertNil(model.current)
+        await model.retry()
+        await model.acceptExpansion(miles: 10)
+        XCTAssertNil(model.current)
+        await model.acceptExpansion(miles: 40)
+        XCTAssertNotNil(model.current)
+        let loads = await provider.expandedLoads
+        XCTAssertEqual(loads, [40])
+        await model.decide(.like)
+        XCTAssertEqual(model.pending?.expandedMiles, 40)
+        model.clear()
+        XCTAssertNil(model.browsingMiles)
+    }
+
     func testProfileRejectionRestoresCardAndRetainsExactDecisionUntilPublicationRetry() async throws {
         let provider = try SwipeTestProvider(data: ContractTestSupport.fixture("swipe-deck"), profileRequired: true)
         let model = SwipeModel(provider: provider)
@@ -263,6 +299,12 @@ private actor SwipeTestProvider: SwipeProviding, MatchInboxProviding {
     let profileRequired: Bool
     var submissions: [SwipeMutation] = []
     var loads = 0
+    var expandedLoads: [Int] = []
+    func offerRadius() { loads = 1 }
+    func loadExpanded(userID: UUID, miles: Int) async throws -> SwipeDeck {
+        expandedLoads.append(miles)
+        return try SwipeDeck.decode(data, userID: userID)
+    }
     var waiting = false
     var continuation: CheckedContinuation<Void, Never>?
     init(data: Data, paused: Bool = false, storage: PreviewPendingStore = PreviewPendingStore(), failFirst: Bool = true, matched: Bool = false, terminal: Bool = false, celebrationPending: Bool = true, wrongMatchPeer: Bool = false, profileRequired: Bool = false) {
@@ -274,7 +316,7 @@ private actor SwipeTestProvider: SwipeProviding, MatchInboxProviding {
         if loads == 1 { return try SwipeDeck.decode(data, userID: userID) }
         var object = try JSONSerialization.jsonObject(with: data) as! [String: Any]
         var result = object["result"] as! [String: Any]; result["candidates"] = []; object["result"] = result
-        return try SwipeDeck.decode(JSONSerialization.data(withJSONObject: object), userID: userID)
+        return try SwipeDeck.decode(JSONSerialization.data(withJSONObject: object), userID: userID).offeringExpansion("62", saved: "12")
     }
     func submit(_ mutation: SwipeMutation, userID: UUID) async throws -> SwipeReceipt {
         submissions.append(mutation)
