@@ -13,7 +13,7 @@ final class ProfileModelTests: XCTestCase {
         model.edit(.photosBio, deferSync: true) { $0.bio = "Unpublished" }
         do { try await model.saveRadius(40); XCTFail("Expected lost response") } catch is URLError {}
         try await model.saveRadius(40)
-        XCTAssertEqual(model.draft?.location?.radiusKm, 64)
+        XCTAssertEqual(model.draft?.location?.radiusMiles, 40)
         XCTAssertEqual(model.draft?.bio, "Unpublished")
         XCTAssertNotEqual(model.snapshot?.draft.bio, "Unpublished")
         let changes = await provider.radiusChanges
@@ -21,7 +21,7 @@ final class ProfileModelTests: XCTestCase {
         XCTAssertEqual(changes.first, changes.last)
         let other = ProfileModel(provider: provider, store: ProfileMemoryStore())
         await other.load(userID: actor)
-        XCTAssertEqual(other.draft?.location?.radiusKm, 64)
+        XCTAssertEqual(other.draft?.location?.radiusMiles, 40)
         model.clear()
         other.clear()
     }
@@ -196,7 +196,7 @@ actor ProfileTestProvider: ProfileProviding {
         var root = try JSONSerialization.jsonObject(with: bytes) as! [String: Any]
         var result = root["result"] as! [String: Any]
         var draft = result["draft"] as! [String: Any]
-        draft["location"] = ["latitude": 40.78, "longitude": -73.97, "radiusKm": 64]
+        draft["location"] = ["latitude": 40.78, "longitude": -73.97, "radiusMiles": change.radiusMiles]
         result["draft"] = draft
         result["revision"] = change.expectedRevision + 1
         root["result"] = result
