@@ -49,6 +49,10 @@ make test-unit   # focused dependency-injection tests
 make test        # unit tests plus the launch smoke test
 ```
 
+`make build BFF_URL=http://127.0.0.1:8089` embeds the local journey backend in a Debug build,
+so reopening the installed app keeps that environment. This changes no screen routing;
+Release ignores this development setting. `SCOUT_BFF_URL` remains an explicit test override.
+
 `make` lists commands without booting a simulator. Tests select an available iPhone
 from the newest installed iOS runtime and disable parallel simulator clones. To
 choose a specific device, use `make test SIMULATOR_ID=<UDID>`; find IDs with

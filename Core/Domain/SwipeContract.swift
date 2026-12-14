@@ -157,7 +157,7 @@ public struct SwipeServiceError: Error, Equatable, Sendable {
         let value = try SwipeJSON.envelope(data, payload: "error")
         try SwipeJSON.keys(value, required: ["code", "message", "retryable"])
         let code = try SwipeJSON.string(value["code"], max: 80)
-        guard ["invalid_input", "unsupported_capability", "onboarding_required", "candidate_unavailable", "photo_not_found", "idempotency_conflict", "already_actioned", "storage_unavailable", "unauthenticated", "forbidden", "provider_unavailable"].contains(code) else { throw ScreenFailure.unsupported }
+        guard ["invalid_input", "unsupported_capability", "onboarding_required", "profile_required", "candidate_unavailable", "photo_not_found", "idempotency_conflict", "already_actioned", "storage_unavailable", "unauthenticated", "forbidden", "provider_unavailable"].contains(code) else { throw ScreenFailure.unsupported }
         return try .init(code: code, message: SwipeJSON.string(value["message"], max: 240), retryable: SwipeJSON.boolean(value["retryable"]))
     }
 }
@@ -289,8 +289,8 @@ enum SwipeJSON {
         _ = try integer(template["revision"], range: 1...2_147_483_647)
         return try array(screen["components"], min: 1, max: 1)[0]
     }
-    static func envelope(_ data: Data, payload: String) throws -> [String: Any] {
-        guard data.count <= 524_288 else { throw ScreenFailure.invalidResponse }
+    static func envelope(_ data: Data, payload: String, maximumBytes: Int = 524_288) throws -> [String: Any] {
+        guard maximumBytes <= 1_048_576, data.count <= maximumBytes else { throw ScreenFailure.invalidResponse }
         let envelope = try object(JSONSerialization.jsonObject(with: data))
         try keys(envelope, required: ["version", "requestId", payload])
         _ = try integer(envelope["version"], range: 1...1)

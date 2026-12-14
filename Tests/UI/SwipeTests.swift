@@ -148,6 +148,19 @@ final class SwipeTests: XCTestCase {
         XCTAssertNotEqual(card.value as? String, original)
     }
 
+    @MainActor func testConfirmedMatchOpensMessages() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--swipe-fixture", "--swipe-match"]
+        app.launch()
+        XCTAssertTrue(app.buttons["swipe.like"].waitForExistence(timeout: 10))
+        app.buttons["swipe.like"].tap()
+        let messages = app.buttons["swipe.match.messages"]
+        XCTAssertTrue(messages.waitForExistence(timeout: 10))
+        messages.tap()
+        XCTAssertTrue(app.scrollViews["matches.inbox"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["swipe.match.close"].exists)
+    }
+
     @MainActor func testMatchAtAccessibilitySizeRemainsDismissible() {
         let app = XCUIApplication()
         app.launchArguments = ["--swipe-fixture", "--swipe-match", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]

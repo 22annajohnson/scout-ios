@@ -16,18 +16,25 @@ public struct OnboardingHost: View {
     private let location: any OnboardingLocationProviding
     private let photos: any OnboardingPhotoPreparing
     private let signOut: () async -> Void
+    private let profileProvider: (any ProfileProviding)?
+    private let profileStore: (any ProfileDraftStoring)?
     private let swipeProvider: (any SwipeProviding)?
 
     public init(userID: UUID, model: OnboardingModel, location: any OnboardingLocationProviding,
-                photos: any OnboardingPhotoPreparing, swipeProvider: (any SwipeProviding)? = nil, signOut: @escaping () async -> Void) {
+                photos: any OnboardingPhotoPreparing, swipeProvider: (any SwipeProviding)? = nil, profileProvider: (any ProfileProviding)? = nil, profileStore: (any ProfileDraftStoring)? = nil, signOut: @escaping () async -> Void) {
         self.userID = userID; self._model = State(initialValue: model)
         self.location = location; self.photos = photos; self.signOut = signOut
-        self.swipeProvider = swipeProvider
+        self.swipeProvider = swipeProvider; self.profileProvider = profileProvider; self.profileStore = profileStore
     }
     public var body: some View {
         Group {
             if model.snapshot?.completed == true, let swipeProvider {
-                ScoutMainTabs(userID: userID, provider: swipeProvider, currentPhoto: model.form.photoData, signOut: signOut)
+                if let profileProvider, let profileStore {
+                    PlayerJourneyHost(userID: userID, provider: profileProvider, store: profileStore, swipe: swipeProvider,
+                                      location: location, photos: photos, currentPhoto: model.form.photoData, signOut: signOut)
+                } else {
+                    ScoutMainTabs(userID: userID, provider: swipeProvider, currentPhoto: model.form.photoData, signOut: signOut)
+                }
             } else if let snapshot = model.snapshot {
                 NativeComponentFactory(node: snapshot.screen.root, form: unusedAuthForm, onboarding: model.form, actionsEnabled: !working, blockedActions: model.hasPendingPhoto ? [.submit(.savePhoto)] : [], dispatch: dispatch)
                     .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: model.snapshot?.currentStep)

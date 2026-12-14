@@ -82,7 +82,7 @@ struct MatchInboxFactory: View {
                             Text(time).font(ScoutTheme.swipeFont(size: 11, weight: .medium)).foregroundStyle(style.secondaryForeground ?? ScoutTheme.secondary)
                             if model.isUnread(event) { Circle().fill(ScoutTheme.mint).frame(width: 10, height: 10) }
                         }
-                    }.padding(.vertical, 16).contentShape(Rectangle())
+                    }.padding(.vertical, 16).padding(.horizontal, 12).contentShape(Rectangle())
                 }.buttonStyle(.plain).id(id).accessibilityLabel(label)
                     .accessibilityIdentifier("matches.row.\(id.uuidString.lowercased())")
                     .background(model.selectedEventID == id ? ScoutTheme.mint.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 16))

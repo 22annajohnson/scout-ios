@@ -1,0 +1,192 @@
+import XCTest
+
+/// Explicit opt-in, local-only integration. Uses the existing native session; never handles credentials.
+final class JourneyTests: XCTestCase {
+    @MainActor func testOptInNormalLaunchResumesRealJourney() throws {
+        guard FileManager.default.fileExists(atPath: "/private/tmp/scout-local-journey-check") else {
+            throw XCTSkip("Local journey integration not requested.")
+        }
+        let app = XCUIApplication()
+        app.launchEnvironment["SCOUT_BFF_URL"] = "http://127.0.0.1:8089"
+        app.launchEnvironment["SCOUT_UNIT_TEST_HOST"] = "0"
+        app.launch()
+        let welcome = app.buttons["Let’s get you in"]
+        if !welcome.waitForExistence(timeout: 20) {
+            if app.textFields["field.Email address"].exists { throw XCTSkip("No restored development session. Sign in within the app; no credentials in the test.") }
+            XCTFail("Normal launch did not reach the fresh backend onboarding state")
+        }
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Normal launch — real fresh onboarding"
+        screenshot.lifetime = .keepAlways; add(screenshot)
+    }
+    @MainActor func testOptInLocalOnboardingReachesPersistedProfileBuilder() throws {
+        guard FileManager.default.fileExists(atPath: "/private/tmp/scout-local-journey-write-check") else {
+            throw XCTSkip("Local fictional journey writes not requested.")
+        }
+        let app = XCUIApplication()
+        app.launchEnvironment["SCOUT_BFF_URL"] = "http://127.0.0.1:8089"
+        app.launchEnvironment["SCOUT_UNIT_TEST_HOST"] = "0"
+        app.launch()
+        func tap(_ label: String) {
+            let button = app.buttons[label].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 15), label)
+            for _ in 0..<5 where !button.isHittable { app.scrollViews.firstMatch.swipeUp() }
+            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: button)], timeout: 15), .completed)
+            button.tap()
+        }
+        if app.buttons["Let’s get you in"].waitForExistence(timeout: 10) { tap("Let’s get you in") }
+        let name = app.textFields["field.First name"]
+        if name.waitForExistence(timeout: 5) {
+            name.tap(); name.typeText("Local Journey Test"); app.buttons["keyboard.dismiss.First name"].tap()
+            let age = app.textFields["field.Age"]
+            for _ in 0..<5 where !age.isHittable { app.scrollViews.firstMatch.swipeUp() }
+            age.tap(); age.typeText("28"); app.buttons["keyboard.dismiss.Age"].tap()
+            tap("Next up")
+        }
+        if app.buttons["Use my location"].waitForExistence(timeout: 5) { tap("Use my location") }
+        if app.buttons["That’s my game"].waitForExistence(timeout: 15) { tap("That’s my game") }
+        if app.buttons["Skip for now"].waitForExistence(timeout: 10) { tap("Skip for now") }
+        XCTAssertTrue(app.textFields["About you"].waitForExistence(timeout: 20), app.debugDescription)
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Real onboarding completed — private profile builder"
+        screenshot.lifetime = .keepAlways; add(screenshot)
+        app.terminate(); app.launch()
+        XCTAssertTrue(app.textFields["About you"].waitForExistence(timeout: 20), "Incomplete profile resumes after normal restart")
+    }
+
+    @MainActor func testOptInLocalPhotoPickerAndBio() throws {
+        guard FileManager.default.fileExists(atPath: "/private/tmp/scout-local-journey-write-check") else { throw XCTSkip("Local fictional writes not requested") }
+        let app = XCUIApplication()
+        app.launchEnvironment["SCOUT_BFF_URL"] = "http://127.0.0.1:8089"
+        app.launchEnvironment["SCOUT_UNIT_TEST_HOST"] = "0"
+        app.launch()
+        let bio = app.textFields["About you"]
+        XCTAssertTrue(bio.waitForExistence(timeout: 20))
+        if (bio.value as? String)?.contains("Fictional local") != true { bio.tap(); bio.typeText("Fictional local test profile. Friendly pickleball games and weekend practice.") }
+        app.scrollViews.element(boundBy: app.scrollViews.count - 1).swipeDown()
+        let photo = app.buttons["Add a photo"].firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 5)); photo.tap()
+        let image = app.images.matching(identifier: "PXGGridLayout-Info").firstMatch
+        XCTAssertTrue(image.waitForExistence(timeout: 20))
+        image.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["Main photo"].waitForExistence(timeout: 20), app.debugDescription)
+        app.buttons["Save changes"].tap()
+        XCTAssertTrue(app.buttons["Save my profile"].waitForExistence(timeout: 15), app.debugDescription)
+        app.terminate(); app.launch()
+        XCTAssertTrue(app.buttons["Save my profile"].waitForExistence(timeout: 20), "Saved overview resumes after restart")
+        let picker = XCTAttachment(string: app.debugDescription)
+        picker.name = "Saved profile overview controls"; picker.lifetime = .keepAlways; add(picker)
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Saved profile after real photo upload and restart"; screenshot.lifetime = .keepAlways; add(screenshot)
+    }
+
+    @MainActor func testOptInLocalGameAvailabilityAndPublish() throws {
+        guard FileManager.default.fileExists(atPath: "/private/tmp/scout-local-journey-write-check") else { throw XCTSkip("Local fictional writes not requested") }
+        let app = XCUIApplication()
+        app.launchEnvironment["SCOUT_BFF_URL"] = "http://127.0.0.1:8089"
+        app.launchEnvironment["SCOUT_UNIT_TEST_HOST"] = "0"
+        app.launch()
+        func tap(_ label: String) {
+            let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 20), label)
+            for _ in 0..<8 where !button.isHittable { app.scrollViews.element(boundBy: app.scrollViews.count - 1).swipeUp() }
+            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: button)], timeout: 15), .completed)
+            button.tap()
+        }
+        tap("Your game")
+        tap("Getting comfortable"); tap("Good company"); tap("A regular partner")
+        tap("Save changes")
+        tap("Availability")
+        tap("Time zone")
+        tap("Use time zone")
+        tap("Add times")
+        tap("Add time")
+        tap("Save times")
+        tap("Save changes")
+        tap("Save my profile")
+        XCTAssertTrue(app.buttons["swipe.like"].waitForExistence(timeout: 20))
+        XCTAssertFalse(app.buttons["Close profile"].exists, app.debugDescription)
+        app.terminate(); app.launch()
+        XCTAssertTrue(app.buttons["swipe.like"].waitForExistence(timeout: 20))
+        XCTAssertFalse(app.buttons["Close profile"].exists, "Published profile opens directly into the app")
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Published profile — real seeded deck after restart"
+        screenshot.lifetime = .keepAlways; add(screenshot)
+    }
+
+    @MainActor func testOptInLocalSwipeAndMutualMatch() throws {
+        guard FileManager.default.fileExists(atPath: "/private/tmp/scout-local-journey-write-check") else { throw XCTSkip("Local fictional writes not requested") }
+        let app = XCUIApplication()
+        app.launchEnvironment["SCOUT_BFF_URL"] = "http://127.0.0.1:8089"
+        app.launchEnvironment["SCOUT_UNIT_TEST_HOST"] = "0"
+        app.launch()
+        let card = app.scrollViews["swipe.card"]
+        XCTAssertTrue(card.waitForExistence(timeout: 20))
+        let prefix = "77000000-0000-4000-8000-"
+        guard (card.value as? String)?.lowercased() == prefix + "000000000005" else { throw XCTSkip("Expected fresh seeded sequence; no decisions submitted") }
+        let start = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+        start.press(forDuration: 0.3, thenDragTo: start.withOffset(CGVector(dx: 25, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.5)
+        XCTAssertEqual((card.value as? String)?.lowercased(), prefix + "000000000005")
+        func waitFor(_ suffix: String) {
+            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                (card.value as? String)?.lowercased() == prefix + suffix
+            }, object: nil)], timeout: 15), .completed)
+        }
+        card.swipeLeft()
+        waitFor("000000000020")
+        app.buttons["swipe.like"].tap()
+        waitFor("000000000010")
+        app.buttons["swipe.pass"].tap()
+        waitFor("000000000001")
+        card.swipeRight()
+        XCTAssertTrue(app.buttons["swipe.match.close"].waitForExistence(timeout: 20), app.debugDescription)
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Real new-profile mutual match"
+        screenshot.lifetime = .keepAlways; add(screenshot)
+        app.buttons["swipe.match.close"].tap()
+        app.terminate(); app.launch()
+        XCTAssertTrue(card.waitForExistence(timeout: 20))
+        XCTAssertNotEqual((card.value as? String)?.lowercased(), prefix + "000000000001")
+        XCTAssertFalse(app.buttons["swipe.match.close"].exists, "Acknowledged match must not replay on restore")
+    }
+
+    @MainActor func testOptInBundledEnvironmentNormalRestore() throws {
+        guard FileManager.default.fileExists(atPath: "/private/tmp/scout-local-journey-check") else { throw XCTSkip("Local journey not requested") }
+        let app = XCUIApplication()
+        app.launchEnvironment["SCOUT_UNIT_TEST_HOST"] = "0"
+        app.launch()
+        XCTAssertTrue(app.scrollViews["swipe.card"].waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertFalse(app.buttons["Close profile"].exists)
+        XCTAssertFalse(app.buttons["swipe.match.close"].exists)
+    }
+
+
+    @MainActor func testOptInProfileHeaderStaysFixedAndDetailReturnsToOverview() throws {
+        guard FileManager.default.fileExists(atPath: "/private/tmp/scout-local-journey-navigation") else {
+            throw XCTSkip("Requires a completed local profile")
+        }
+        let app = XCUIApplication()
+        app.launchEnvironment["SCOUT_UNIT_TEST_HOST"] = "0"
+        app.launchEnvironment["SCOUT_BFF_URL"] = "http://127.0.0.1:8089"
+        app.launch()
+        let menu = app.buttons["navigation.toggle"]
+        continueAfterFailure = false
+        XCTAssertTrue(menu.waitForExistence(timeout: 20), app.debugDescription)
+        menu.tap()
+        app.buttons["tab.profile"].tap()
+        app.buttons["Build your profile"].tap()
+        let game = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Your game")).firstMatch
+        XCTAssertTrue(game.waitForExistence(timeout: 10))
+        let logo = app.images["brand.scout"].firstMatch
+        let top = logo.frame.minY
+        XCTAssertGreaterThan(top, 50)
+        app.swipeUp()
+        XCTAssertEqual(logo.frame.minY, top, accuracy: 1)
+        game.tap()
+        XCTAssertTrue(app.staticTexts["How is your game?"].waitForExistence(timeout: 5))
+        app.swipeUp()
+        XCTAssertEqual(logo.frame.minY, top, accuracy: 1)
+        app.buttons["xmark"].firstMatch.tap()
+        XCTAssertTrue(game.waitForExistence(timeout: 5))
+    }
+}

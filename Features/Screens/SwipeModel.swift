@@ -9,12 +9,14 @@ public final class SwipeModel {
     public private(set) var candidates: [SwipeCandidate] = []
     public private(set) var message: String?
     public private(set) var unauthorized = false
+    public private(set) var needsProfile = false
     public private(set) var outbox: [SwipeMutation] = []
     public private(set) var outboxMessage: String?
     public private(set) var canDiscardPending = false
     public private(set) var sending = false
     public struct ConfirmedMatch: Identifiable {
         public let id: UUID
+        public let event: MatchEvent
         public let candidate: SwipeCandidate
     }
     public private(set) var confirmedMatches: [ConfirmedMatch] = []
@@ -24,6 +26,7 @@ public final class SwipeModel {
     private var freshMutations: Set<UUID> = []
     private var pendingCelebrations: [UUID: SwipeCandidate] = [:]
     private var celebrationWorker: Task<Void, Never>?
+    var canOpenMatchInbox: Bool { provider is any MatchInboxProviding && confirmedMatch != nil }
     public var confirmedMatch: ConfirmedMatch? { confirmedMatches.first }
     public func dismissMatch() { if !confirmedMatches.isEmpty { confirmedMatches.removeFirst(); prunePhotoWork() } }
 
@@ -43,7 +46,7 @@ public final class SwipeModel {
     private var restored = false
     public init(provider: any SwipeProviding) { self.provider = provider }
     public var current: SwipeCandidate? { candidates.first }
-    public var canDecide: Bool { phase == .ready && restored && current != nil && outbox.count < SwipePendingSnapshot.limit }
+    public var canDecide: Bool { phase == .ready && restored && current != nil && !needsProfile && !outbox.contains(where: { $0.candidateID == current?.id }) && outbox.count < SwipePendingSnapshot.limit }
     public func text(_ key: SwipeMessage) -> String { messages[key] ?? key.fallback }
     public func clear() {
         worker?.cancel(); worker = nil; celebrationWorker?.cancel(); celebrationWorker = nil
@@ -52,7 +55,7 @@ public final class SwipeModel {
         candidates = []; photos = [:]; photoOrder = []; messages = [:]; loadingPhotos = [:]; handled = []
         contexts = [:]; confirmedMatches = []; shownMatchIDs = []; restoredMatchNotice = false
         outbox = []; outboxMessage = nil; canDiscardPending = false; sending = false; restored = false
-        phase = .idle; message = nil; unauthorized = false
+        phase = .idle; message = nil; unauthorized = false; needsProfile = false
         // Keep the durable account-scoped outbox. Only the same verified actor may resume it.
     }
     public func load(userID: UUID) async {
@@ -91,7 +94,10 @@ public final class SwipeModel {
         } catch { message = text(.queueStorageFailed) }
     }
     public func retry() async {
-        if !outbox.isEmpty { outboxMessage = nil; canDiscardPending = false; startWorker() }
+        if !outbox.isEmpty {
+            if needsProfile, let pending, current?.id == pending.candidateID { phase = .exiting(pending.decision) }
+            needsProfile = false; outboxMessage = nil; canDiscardPending = false; startWorker()
+        }
         else if let userID { await load(userID: userID) }
     }
     public func discardRejectedDecision() {
@@ -140,6 +146,13 @@ public final class SwipeModel {
                 if error as? ScreenFailure == .unauthorized { unauthorized = true }
                 if let service = error as? SwipeServiceError {
                     outboxMessage = service.message; canDiscardPending = !service.retryable
+                    if service.code == "profile_required" {
+                        needsProfile = true; canDiscardPending = false
+                        if let candidate = contexts[mutation.candidateID] {
+                            candidates.removeAll { $0.id == candidate.id }; candidates.insert(candidate, at: 0)
+                        }
+                        phase = .ready
+                    }
                     if service.code == "unauthenticated" { unauthorized = true; canDiscardPending = false }
                 } else { outboxMessage = text(.actionFailed) }
                 return
@@ -165,7 +178,7 @@ public final class SwipeModel {
                         // Persist delivery before presentation; a restored receipt must never celebrate again.
                         try await inbox.acknowledge(event.id, kind: .celebration, userID: userID)
                         guard generation == epoch, !Task.isCancelled else { return }
-                        if shownMatchIDs.insert(matchID).inserted { confirmedMatches.append(.init(id: matchID, candidate: candidate)) }
+                        if shownMatchIDs.insert(matchID).inserted { confirmedMatches.append(.init(id: matchID, event: event, candidate: candidate)) }
                     }
                     pendingCelebrations[matchID] = nil
                 } catch {

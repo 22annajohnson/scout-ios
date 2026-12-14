@@ -34,6 +34,12 @@ public actor SupabaseSessionAuthenticator: AccountCreating, PasswordRecovering {
         }
     }
 
+    public nonisolated func profileProvider(baseURL: URL) throws -> BFFProfileProvider {
+        try BFFProfileProvider(baseURL: baseURL) { [self] userID in
+            try await onboardingToken(userID: userID)
+        }
+    }
+
     public nonisolated func swipeProvider(baseURL: URL) throws -> BFFSwipeProvider {
         try BFFSwipeProvider(baseURL: baseURL) { [self] userID in
             try await onboardingToken(userID: userID)
