@@ -32,7 +32,7 @@ struct SwipeHost: View {
                         if model.canDiscardPending { Button(model.text(.discardPending)) { model.discardRejectedDecision() } }
                     }.foregroundStyle(ScoutTheme.cyan).padding(8)
                 }
-                if let preferences, model.phase == .ready || model.current != nil {
+                if let preferences, model.phase == .ready || model.phase == .failed || model.current != nil {
                     HStack {
                         if let miles = model.browsingMiles {
                             Button("Within \(miles) mi · Reset") { Task { await model.load(userID: userID) } }
@@ -43,7 +43,7 @@ struct SwipeHost: View {
                             Label("Preferences", systemImage: "slider.horizontal.3")
                                 .frame(minHeight: 44)
                         }
-                    }.font(ScoutTheme.font(.label)).disabled(model.phase != .ready)
+                    }.font(ScoutTheme.font(.label)).disabled(model.phase != .ready && model.phase != .failed)
                 }
                 if let candidate = model.current {
                     card(candidate, width: geometry.size.width)

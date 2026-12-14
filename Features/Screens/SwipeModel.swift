@@ -85,6 +85,7 @@ public final class SwipeModel {
         if expanded == nil, browsingMiles != nil {
             candidates = []; browsingMiles = nil; prunePhotoWork()
         }
+        browsingMiles = expanded
         phase = .loading; message = nil; expansionMiles = nil
         do {
             if !restored {
@@ -99,7 +100,6 @@ public final class SwipeModel {
             for candidate in deck.candidates { contexts[candidate.id] = candidate }
             candidates = deck.candidates.filter { !handled.contains($0.id) }
             prunePhotoWork()
-            browsingMiles = expanded
             if expanded == nil { expansionMiles = deck.expansionMiles; savedMiles = deck.savedMiles }
             messages = deck.messages; phase = .ready
             startWorker()
@@ -125,7 +125,7 @@ public final class SwipeModel {
             if needsProfile, let pending, current?.id == pending.candidateID { phase = .exiting(pending.decision) }
             needsProfile = false; outboxMessage = nil; canDiscardPending = false; startWorker()
         }
-        else if let userID { await load(userID: userID) }
+        else if let userID { await loadPage(userID: userID, expanded: browsingMiles) }
     }
     public func discardRejectedDecision() {
         guard canDiscardPending, !sending, let first = outbox.first, let userID else { return }
