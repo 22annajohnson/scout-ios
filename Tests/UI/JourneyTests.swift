@@ -2,6 +2,56 @@ import XCTest
 
 /// Explicit opt-in, local-only integration. Uses the existing native session; never handles credentials.
 final class JourneyTests: XCTestCase {
+    @MainActor func testOptInRadiusConsentOnIsolatedBackend() throws {
+        guard FileManager.default.fileExists(atPath: "/private/tmp/scout-radius-integration") else {
+            throw XCTSkip("Requires isolated development radius data on 8090")
+        }
+        let app = XCUIApplication()
+        app.launchEnvironment["SCOUT_BFF_URL"] = "http://127.0.0.1:8090"
+        app.launchEnvironment["SCOUT_UNIT_TEST_HOST"] = "0"
+        app.launch()
+        continueAfterFailure = false
+        let decline = app.buttons["Keep my radius"]
+        XCTAssertTrue(decline.waitForExistence(timeout: 25))
+        guard decline.exists else { return }
+        let offer = XCTAttachment(screenshot: app.screenshot())
+        offer.name = "Radius offer"
+        offer.lifetime = .keepAlways
+        add(offer)
+        decline.tap()
+        XCTAssertFalse(app.scrollViews["swipe.card"].exists)
+        app.buttons["swipe.reload"].tap()
+        let slider = app.sliders.firstMatch
+        XCTAssertTrue(slider.waitForExistence(timeout: 15))
+        slider.adjust(toNormalizedSliderPosition: 0.51)
+        for _ in 0..<6 {
+            let label = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Save radius of '")).firstMatch.label
+            let miles = try XCTUnwrap(Int(label.filter(\.isNumber)))
+            if miles == 40 { break }
+            app.buttons[miles < 40 ? "Increase radius" : "Decrease radius"].tap()
+        }
+        let accept = app.buttons["Save radius of 40 mi"]
+        XCTAssertTrue(accept.waitForExistence(timeout: 15))
+        accept.tap()
+        XCTAssertTrue(app.scrollViews["swipe.card"].waitForExistence(timeout: 20))
+        app.buttons["Preferences"].tap()
+        let location = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Where you play")).firstMatch
+        XCTAssertTrue(location.waitForExistence(timeout: 10))
+        if !location.isHittable { app.swipeUp() }
+        location.tap()
+        XCTAssertTrue(app.staticTexts["40 mi"].waitForExistence(timeout: 5))
+        app.buttons["xmark"].firstMatch.tap()
+        XCTAssertTrue(location.waitForExistence(timeout: 5))
+        app.buttons["xmark"].firstMatch.tap()
+        let restore = app.buttons["Restore 16 mi"]
+        XCTAssertTrue(restore.waitForExistence(timeout: 10))
+        restore.tap()
+        XCTAssertTrue(decline.waitForExistence(timeout: 15))
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Saved radius · 16 mi"].waitForExistence(timeout: 20))
+    }
+
     @MainActor func testOptInNormalLaunchResumesRealJourney() throws {
         guard FileManager.default.fileExists(atPath: "/private/tmp/scout-local-journey-check") else {
             throw XCTSkip("Local journey integration not requested.")

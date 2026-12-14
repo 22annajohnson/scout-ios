@@ -21,10 +21,19 @@ public struct FileProfileDraftStore: ProfileDraftStoring {
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
         let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
         guard size > 0, size <= 3_000_000 else { throw ProfileDraftStorageFailure.invalid }
-        let value = try JSONDecoder().decode(ProfileLocalDraft.self, from: Data(contentsOf: url))
-        try value.validate(userID: userID)
-        return value
+        let data = try Data(contentsOf: url)
+        do {
+            let value = try JSONDecoder().decode(ProfileLocalDraft.self, from: data)
+            try value.validate(userID: userID)
+            return value
+        } catch DecodingError.keyNotFound(let key, _) where key.stringValue == "radiusMiles"
+            && data.range(of: Data(#""radiusKm""#.utf8)) != nil {
+            // Discard obsolete development drafts. The next load uses the server profile.
+            try remove(userID: userID)
+            return nil
+        }
     }
+
     public func write(_ value: ProfileLocalDraft, userID: UUID) throws {
         try value.validate(userID: userID)
         let bytes = try JSONEncoder().encode(value)

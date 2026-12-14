@@ -19,11 +19,12 @@ public struct BFFSwipeProvider: SwipeProviding, MatchInboxProviding {
         self.session = session ?? URLSession(configuration: config, delegate: SwipeNoRedirects(), delegateQueue: nil)
     }
     public func load(userID: UUID) async throws -> SwipeDeck {
-        let data = try await request("v1/swipe/candidates", userID: userID)
+        let (data, response) = try await send("v1/swipe/candidates", userID: userID)
         return try SwipeDeck.decode(data, userID: userID, portable: true)
+            .offeringExpansion(response.value(forHTTPHeaderField: "X-Scout-Expansion-Miles"), saved: response.value(forHTTPHeaderField: "X-Scout-Radius-Miles"))
     }
     public func submit(_ mutation: SwipeMutation, userID: UUID) async throws -> SwipeReceipt {
-        let data = try await request("v1/swipe/actions", userID: userID, body: JSONEncoder().encode(mutation))
+        let (data, _) = try await send("v1/swipe/actions", userID: userID, body: JSONEncoder().encode(mutation), expanded: mutation.expandedMiles)
         return try SwipeReceipt.decode(data, userID: userID, mutation: mutation)
     }
     public func photo(_ photoID: UUID, candidateID: UUID, userID: UUID) async throws -> Data {
@@ -46,6 +47,9 @@ public struct BFFSwipeProvider: SwipeProviding, MatchInboxProviding {
         try await request("v1/matches/\(matchID.uuidString.lowercased())/photos/\(photoID.uuidString.lowercased())", userID: userID, image: true, capability: "match-inbox-v1")
     }
     private func request(_ path: String, userID: UUID, body: Data? = nil, image: Bool = false, capability: String = "swipe-v1", cursor: UUID? = nil, focus: UUID? = nil) async throws -> Data {
+        try await send(path, userID: userID, body: body, image: image, capability: capability, cursor: cursor, focus: focus).0
+    }
+    private func send(_ path: String, userID: UUID, body: Data? = nil, image: Bool = false, capability: String = "swipe-v1", cursor: UUID? = nil, focus: UUID? = nil, expanded: Int? = nil) async throws -> (Data, HTTPURLResponse) {
         guard cursor == nil || focus == nil else { throw ScreenFailure.invalidResponse }
         let accessToken = try await token(userID)
         try Task.checkCancellation()
@@ -56,6 +60,11 @@ public struct BFFSwipeProvider: SwipeProviding, MatchInboxProviding {
             guard let paged = components.url else { throw ScreenFailure.configuration }; url = paged
         }
         var request = URLRequest(url: url)
+        if let expanded {
+            guard (1...62).contains(expanded) else { throw ScreenFailure.invalidResponse }
+            request.setValue("true", forHTTPHeaderField: "X-Scout-Expand")
+            request.setValue(String(expanded), forHTTPHeaderField: "X-Scout-Expansion-Miles")
+        }
         request.httpMethod = body == nil ? "GET" : "POST"; request.httpBody = body
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
@@ -73,7 +82,7 @@ public struct BFFSwipeProvider: SwipeProviding, MatchInboxProviding {
             throw try SwipeServiceError.decode(data)
         }
         guard response.mimeType == (image ? "image/jpeg" : "application/json"), data.count <= (image ? 2_097_152 : 524_288) else { throw ScreenFailure.invalidResponse }
-        return data
+        return (data, response)
     }
 }
 private final class SwipeNoRedirects: NSObject, URLSessionTaskDelegate, Sendable {

@@ -3,6 +3,20 @@ import ScoutDomain
 import ScoutData
 
 final class SwipePendingStoreTests: XCTestCase {
+    func testRadiusStaysWithQueuedDecisionAndOutOfActionJSON() throws {
+        let user = UUID()
+        var decision = SwipeMutation(candidateID: UUID(), decision: .like)
+        decision.expandedMiles = 43
+        let nearby = SwipeMutation(candidateID: UUID(), decision: .pass)
+        let saved = try SwipePendingSnapshot(userID: user, mutations: [decision, nearby])
+        let bytes = try JSONEncoder().encode(saved)
+        XCTAssertEqual(try SwipePendingSnapshot.decode(bytes, userID: user).mutations, [decision, nearby])
+        let body = try JSONSerialization.jsonObject(with: JSONEncoder().encode(decision)) as! [String: Any]
+        XCTAssertEqual(Set(body.keys), ["candidateId", "decision", "idempotencyKey"])
+        decision.expandedMiles = 63
+        XCTAssertThrowsError(try SwipePendingSnapshot(userID: user, mutations: [decision]))
+    }
+
     func testFreshKeychainStoreRestoresOnlySameActorAndEnvironment() throws {
         let user = UUID(), other = UUID()
         let url = URL(string: "http://127.0.0.1:8083/test-\(UUID().uuidString)")!

@@ -173,9 +173,9 @@ private struct ProfileParser {
             content = try .choices(binding: binding, title: text(p, "title", 80), helper: text(p, "helper", 240, empty: true), multiple: multiple, options: options)
         case "ProfileLocation":
             guard section == .location, day == nil, singleton.insert(item).inserted else { throw ScreenFailure.invalidResponse }
-            try SwipeJSON.keys(p, required: ["binding", "title", "helper", "radiusLabel", "unitLabel", "minimumKm", "maximumKm", "useLocation"])
-            guard p["binding"] as? String == "location" else { throw ScreenFailure.unsupported }
-            _ = try SwipeJSON.integer(p["minimumKm"], range: 1...1); _ = try SwipeJSON.integer(p["maximumKm"], range: 100...100)
+            try SwipeJSON.keys(p, required: ["binding", "title", "helper", "radiusLabel", "unitLabel", "minimumMiles", "maximumMiles", "useLocation"])
+            guard p["binding"] as? String == "location", p["unitLabel"] as? String == "mi" else { throw ScreenFailure.unsupported }
+            _ = try SwipeJSON.integer(p["minimumMiles"], range: 1...1); _ = try SwipeJSON.integer(p["maximumMiles"], range: 62...62)
             content = try .location(title: text(p, "title", 80), helper: text(p, "helper", 240), radiusLabel: text(p, "radiusLabel", 80), unit: text(p, "unitLabel", 80), use: button(p["useLocation"], equals: .useLocation))
         case "AvailabilityDayRow":
             try SwipeJSON.keys(p, required: ["binding", "label", "emptySummary", "addLabel", "editLabel", "action"])
@@ -239,7 +239,19 @@ private struct ProfileParser {
     }
 }
 
+public struct ProfileRadiusChange: Encodable, Equatable, Sendable {
+    public let idempotencyKey: String
+    public let expectedRevision: Int
+    public let radiusMiles: Int
+    public init(expectedRevision: Int, radiusMiles: Int) {
+        self.idempotencyKey = UUID().uuidString.lowercased()
+        self.expectedRevision = expectedRevision
+        self.radiusMiles = radiusMiles
+    }
+}
+
 public protocol ProfileProviding: Sendable {
+    func saveRadius(_ change: ProfileRadiusChange, userID: UUID) async throws -> ProfileSnapshot
     func load(userID: UUID) async throws -> ProfileSnapshot
     func submit(_ body: Data, userID: UUID) async throws -> ProfileSnapshot
     func upload(_ jpeg: Data, replacing: UUID?, revision: Int, idempotencyKey: UUID, userID: UUID) async throws -> ProfileSnapshot

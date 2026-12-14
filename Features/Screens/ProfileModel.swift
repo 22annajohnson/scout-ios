@@ -17,6 +17,7 @@ public final class ProfileModel {
     private let store: any ProfileDraftStoring
     private var userID: UUID?
     private var generation = UUID()
+    private var radiusAttempt: ProfileRadiusChange?
     private var deferringSync = false
     private var debounce: Task<Void, Never>?
     private var drainTask: Task<Void, Never>?
@@ -25,6 +26,7 @@ public final class ProfileModel {
         snapshot?.messages[key] ?? (key == .loading ? "Loading your profile…" : key == .retry ? "Retry" : "Your profile could not be saved. Try again.")
     }
     public func clear() {
+        radiusAttempt = nil
         deferringSync = false
         debounce?.cancel(); debounce = nil; drainTask?.cancel(); drainTask = nil; generation = UUID(); userID = nil
         snapshot = nil; local = nil; busy = false; message = nil; fieldErrors = [:]; unauthorized = false
@@ -124,6 +126,47 @@ public final class ProfileModel {
                 try await sendPending(actor: actor, epoch: epoch)
             }
         } catch { if generation == epoch { await recover(error, actor: actor, epoch: epoch) } }
+    }
+    /// Only update radius. Never publish unrelated private draft edits.
+    public func saveRadius(_ miles: Int) async throws {
+        guard !busy, let actor = userID, let record = local, record.pending == nil,
+              !record.dirty.contains(.location), (1...62).contains(miles) else {
+            throw ScreenFailure.unavailable
+        }
+        let epoch = generation
+        busy = true
+        defer {
+            if generation == epoch {
+                busy = false
+                if local?.resumeDirty == true || local?.dirty.isEmpty == false { scheduleSave() }
+            }
+        }
+        if radiusAttempt?.radiusMiles != miles || radiusAttempt?.expectedRevision != record.revision {
+            radiusAttempt = ProfileRadiusChange(expectedRevision: record.revision, radiusMiles: miles)
+        }
+        guard let change = radiusAttempt else { throw ScreenFailure.invalidResponse }
+        do {
+            let state = try await provider.saveRadius(change, userID: actor)
+            guard generation == epoch else { throw CancellationError() }
+            guard state.userID == actor, state.revision > record.revision,
+                  state.draft.location?.radiusMiles == miles else {
+                throw ScreenFailure.invalidResponse
+            }
+            merge(state)
+            try persist()
+            radiusAttempt = nil
+        } catch {
+            guard generation == epoch else { throw CancellationError() }
+            if error as? ScreenFailure == .unauthorized { unauthorized = true }
+            if (error as? ProfileServiceError)?.code == "revision_conflict" {
+                let latest = try await provider.load(userID: actor)
+                guard generation == epoch else { throw CancellationError() }
+                merge(latest)
+                try persist()
+                radiusAttempt = nil
+            }
+            throw error
+        }
     }
     public func publish() async {
         await save()
