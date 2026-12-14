@@ -4,6 +4,23 @@ import ScoutDomain
 
 @MainActor final class SwipeModelTests: XCTestCase {
     private let userID = UUID(uuidString: "10000000-0000-4000-8000-000000000001")!
+    func testExpandedRetryUsesChosenMilesUntilReset() async throws {
+        let provider = try SwipeTestProvider(data: ContractTestSupport.fixture("swipe-deck"))
+        await provider.offerRadius(failOnce: true)
+        let model = SwipeModel(provider: provider)
+        await model.load(userID: userID)
+        await model.acceptExpansion(miles: 35)
+        XCTAssertEqual(model.phase, .failed)
+        await model.retry()
+        XCTAssertNotNil(model.current)
+        await model.load(userID: userID)
+        XCTAssertNil(model.browsingMiles)
+        XCTAssertNil(model.current)
+        let requests = await provider.expandedLoads
+        XCTAssertEqual(requests, [35, 35])
+        model.clear()
+    }
+
     func testPublishingNewPreferencesDropsTemporaryCardsAndConsent() async throws {
         let provider = try SwipeTestProvider(data: ContractTestSupport.fixture("swipe-deck"))
         await provider.offerRadius()
@@ -300,9 +317,11 @@ private actor SwipeTestProvider: SwipeProviding, MatchInboxProviding {
     var submissions: [SwipeMutation] = []
     var loads = 0
     var expandedLoads: [Int] = []
-    func offerRadius() { loads = 1 }
+    var failExpansion = false
+    func offerRadius(failOnce: Bool = false) { loads = 1; failExpansion = failOnce }
     func loadExpanded(userID: UUID, miles: Int) async throws -> SwipeDeck {
         expandedLoads.append(miles)
+        if failExpansion { failExpansion = false; throw ScreenFailure.unavailable }
         return try SwipeDeck.decode(data, userID: userID)
     }
     var waiting = false
