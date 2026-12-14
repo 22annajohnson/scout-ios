@@ -165,7 +165,7 @@ struct ProfileHost: View {
                 defer { deviceTask = nil }
                 do {
                     let area = try await location.requestArea(); try Task.checkCancellation()
-                    model.edit(.location, deferSync: true) { $0.location = .init(latitude: area.latitude, longitude: area.longitude, radiusKm: $0.location?.radiusKm ?? 25) }
+                    model.edit(.location, deferSync: true) { $0.location = .init(latitude: area.latitude, longitude: area.longitude, radiusMiles: $0.location?.radiusMiles ?? 16) }
                 } catch { model.deviceFailure(error) }
             }
         case .choosePhoto, .replacePhoto:
