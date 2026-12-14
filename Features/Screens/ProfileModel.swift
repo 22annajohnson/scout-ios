@@ -149,8 +149,7 @@ public final class ProfileModel {
             let state = try await provider.saveRadius(change, userID: actor)
             guard generation == epoch else { throw CancellationError() }
             guard state.userID == actor, state.revision > record.revision,
-                  let km = state.draft.location?.radiusKm,
-                  max(1, Int((Double(km) / 1.609344).rounded())) == miles else {
+                  state.draft.location?.radiusMiles == miles else {
                 throw ScreenFailure.invalidResponse
             }
             merge(state)

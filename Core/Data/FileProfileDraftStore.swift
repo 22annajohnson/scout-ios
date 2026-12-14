@@ -21,10 +21,48 @@ public struct FileProfileDraftStore: ProfileDraftStoring {
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
         let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
         guard size > 0, size <= 3_000_000 else { throw ProfileDraftStorageFailure.invalid }
-        let value = try JSONDecoder().decode(ProfileLocalDraft.self, from: Data(contentsOf: url))
+        let value = try Self.decodeDraft(Data(contentsOf: url))
         try value.validate(userID: userID)
         return value
     }
+    // Only the on-device cache predates the miles-only wire contract.
+    static func decodeDraft(_ data: Data) throws -> ProfileLocalDraft {
+        let decoder = JSONDecoder()
+        do { return try decoder.decode(ProfileLocalDraft.self, from: data) }
+        catch DecodingError.keyNotFound(let key, _) where key.stringValue == "radiusMiles" {
+            guard var root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                throw ProfileDraftStorageFailure.invalid
+            }
+            func migrate(_ value: Any?) throws -> [String: Any] {
+                guard var draft = value as? [String: Any] else { throw ProfileDraftStorageFailure.invalid }
+                if var location = draft["location"] as? [String: Any],
+                   let old = location.removeValue(forKey: "radiusKm") as? Int {
+                    guard (1...100).contains(old), location["radiusMiles"] == nil else { throw ProfileDraftStorageFailure.invalid }
+                    let miles = Measurement(value: Double(old), unit: UnitLength.kilometers).converted(to: .miles)
+                    location["radiusMiles"] = max(1, Int(miles.value.rounded()))
+                    draft["location"] = location
+                }
+                return draft
+            }
+            root["draft"] = try migrate(root["draft"])
+            if var pending = root["pending"] as? [String: Any],
+               var payload = pending["payload"] as? [String: Any],
+               var section = payload["section"] as? [String: Any] {
+                section["savedDraft"] = try migrate(section["savedDraft"])
+                payload["section"] = section
+                pending["payload"] = payload
+                root["pending"] = pending
+            }
+            var record = try decoder.decode(ProfileLocalDraft.self, from: JSONSerialization.data(withJSONObject: root))
+            if case .section(_, .location, _)? = record.pending?.payload {
+                // Rebuild in miles with a fresh key, never change a frozen request under its old key.
+                record.pending = nil
+                record.dirty.insert(.location)
+            }
+            return record
+        }
+    }
+
     public func write(_ value: ProfileLocalDraft, userID: UUID) throws {
         try value.validate(userID: userID)
         let bytes = try JSONEncoder().encode(value)

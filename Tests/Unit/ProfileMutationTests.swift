@@ -6,6 +6,15 @@ final class ProfileMutationTests: XCTestCase {
     private func object(_ change: ProfileMutation.Change) throws -> [String: Any] {
         try XCTUnwrap(JSONSerialization.jsonObject(with: ProfileMutation(idempotencyKey: key, expectedRevision: 7, change: change).encoded()) as? [String: Any])
     }
+    func testLocationSendsExactWholeMiles() throws {
+        for miles in 1...62 {
+            let command = try object(.location(.init(latitude: 40.76, longitude: -73.98, radiusMiles: miles)))
+            let location = try XCTUnwrap(command["location"] as? [String: Any])
+            XCTAssertEqual(Set(location.keys), ["latitude", "longitude", "radiusMiles"])
+            XCTAssertEqual(location["radiusMiles"] as? Int, miles)
+        }
+    }
+
     func testClearedPrivateFieldsAreExplicitNullRatherThanMissing() throws {
         let game = try object(.game(skill: nil, intensity: nil, intents: []))
         XCTAssertTrue(game["skill"] is NSNull)

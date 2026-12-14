@@ -12,9 +12,9 @@ public enum ProfileIntent: String, Codable, CaseIterable, Sendable {
 }
 public struct ProfileLocation: Codable, Equatable, Sendable {
     public var latitude, longitude: Double
-    public var radiusKm: Int
-    public init(latitude: Double, longitude: Double, radiusKm: Int) {
-        self.latitude = latitude; self.longitude = longitude; self.radiusKm = radiusKm
+    public var radiusMiles: Int
+    public init(latitude: Double, longitude: Double, radiusMiles: Int) {
+        self.latitude = latitude; self.longitude = longitude; self.radiusMiles = radiusMiles
     }
 }
 
@@ -113,8 +113,8 @@ extension ProfileDraft {
         if p["location"] is NSNull { location = nil }
         else {
             let l = try SwipeJSON.object(p["location"])
-            try SwipeJSON.keys(l, required: ["latitude", "longitude", "radiusKm"])
-            location = try .init(latitude: SwipeJSON.number(l["latitude"], range: -90...90), longitude: SwipeJSON.number(l["longitude"], range: -180...180), radiusKm: SwipeJSON.integer(l["radiusKm"], range: 1...100))
+            try SwipeJSON.keys(l, required: ["latitude", "longitude", "radiusMiles"])
+            location = try .init(latitude: SwipeJSON.number(l["latitude"], range: -90...90), longitude: SwipeJSON.number(l["longitude"], range: -180...180), radiusMiles: SwipeJSON.integer(l["radiusMiles"], range: 1...62))
         }
         let schedule = p["availability"] is NSNull ? nil : try AvailabilitySchedule.decode(p["availability"])
         return .init(firstName: name, age: age, sportId: sport, photoIds: ids, bio: bio, skill: skill, intensity: intensity, intents: intents, location: location, availability: schedule)

@@ -88,10 +88,10 @@ struct ProfileComponentFactory: View {
                 Text(helper).font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary)
                 button(use)
                 if let location = model.draft?.location {
-                    let miles = max(1, Int((Double(location.radiusKm) / 1.609344).rounded()))
-                    HStack { Text(radius); Spacer(); Text("\(miles) \(unit == "km" ? "mi" : unit)") }
+                    let miles = location.radiusMiles
+                    HStack { Text(radius); Spacer(); Text("\(miles) \(unit)") }
                     Slider(value: Binding(get: { Double(miles) }, set: { value in
-                        model.edit(.location, deferSync: true) { $0.location?.radiusKm = Int((value * 1.609344).rounded()) }
+                        model.edit(.location, deferSync: true) { $0.location?.radiusMiles = Int(value) }
                     }), in: 1...62, step: 1).accessibilityLabel(radius).accessibilityValue("\(miles) miles").tint(ScoutTheme.mint)
                 }
             }.padding(style.padding ?? EdgeInsets()).foregroundStyle(style.foreground ?? ScoutTheme.primary).profileSurface(style)
