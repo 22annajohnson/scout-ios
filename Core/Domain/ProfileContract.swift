@@ -239,7 +239,19 @@ private struct ProfileParser {
     }
 }
 
+public struct ProfileRadiusChange: Encodable, Equatable, Sendable {
+    public let idempotencyKey: String
+    public let expectedRevision: Int
+    public let radiusMiles: Int
+    public init(expectedRevision: Int, radiusMiles: Int) {
+        self.idempotencyKey = UUID().uuidString.lowercased()
+        self.expectedRevision = expectedRevision
+        self.radiusMiles = radiusMiles
+    }
+}
+
 public protocol ProfileProviding: Sendable {
+    func saveRadius(_ change: ProfileRadiusChange, userID: UUID) async throws -> ProfileSnapshot
     func load(userID: UUID) async throws -> ProfileSnapshot
     func submit(_ body: Data, userID: UUID) async throws -> ProfileSnapshot
     func upload(_ jpeg: Data, replacing: UUID?, revision: Int, idempotencyKey: UUID, userID: UUID) async throws -> ProfileSnapshot

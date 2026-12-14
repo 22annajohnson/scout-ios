@@ -21,11 +21,16 @@ struct PlayerJourneyHost: View {
         self.currentPhoto = currentPhoto; self.signOut = signOut
         _model = State(initialValue: ProfileModel(provider: provider, store: store))
     }
+    private var radiusSaver: ((Int) async throws -> Void)? {
+        guard model.canSwipe else { return nil }
+        return { miles in try await model.saveRadius(miles) }
+    }
     var body: some View {
         Group {
             if model.snapshot != nil {
                 ScoutMainTabs(userID: userID, provider: swipe, currentPhoto: profilePhoto ?? currentPhoto,
-                    profileEntryLabel: model.snapshot?.messages[.entryLabel], profileReady: model.canSwipe, publication: publication, openProfile: {
+                    profileEntryLabel: model.snapshot?.messages[.entryLabel], profileReady: model.canSwipe, publication: publication,
+                    saveRadius: radiusSaver, openProfile: {
                         editing = true
                         Task { await model.load(userID: userID) }
                     },

@@ -5,6 +5,27 @@ import XCTest
 @MainActor
 final class ProfileModelTests: XCTestCase {
     let actor = UUID(uuidString: "10000000-0000-4000-8000-000000000001")!
+    func testRadiusRetryKeepsPrivateEditsAndSurvivesRelaunch() async throws {
+        let provider = try ProfileTestProvider(data: ContractTestSupport.fixture("profile-builder"), loseFirstResponse: true)
+        let store = ProfileMemoryStore()
+        let model = ProfileModel(provider: provider, store: store)
+        await model.load(userID: actor)
+        model.edit(.photosBio, deferSync: true) { $0.bio = "Unpublished" }
+        do { try await model.saveRadius(40); XCTFail("Expected lost response") } catch is URLError {}
+        try await model.saveRadius(40)
+        XCTAssertEqual(model.draft?.location?.radiusKm, 64)
+        XCTAssertEqual(model.draft?.bio, "Unpublished")
+        XCTAssertNotEqual(model.snapshot?.draft.bio, "Unpublished")
+        let changes = await provider.radiusChanges
+        XCTAssertEqual(changes.count, 2)
+        XCTAssertEqual(changes.first, changes.last)
+        let other = ProfileModel(provider: provider, store: ProfileMemoryStore())
+        await other.load(userID: actor)
+        XCTAssertEqual(other.draft?.location?.radiusKm, 64)
+        model.clear()
+        other.clear()
+    }
+
     func testCloseChecksActualEditsAndDiscardsOnlyCurrentSection() async throws {
         let provider = try ProfileTestProvider(data: ContractTestSupport.fixture("profile-builder"))
         let model = ProfileModel(provider: provider, store: ProfileMemoryStore())
@@ -168,6 +189,22 @@ actor ProfileTestProvider: ProfileProviding {
         bytes = data; loseFirst = loseFirstResponse; self.pause = pause
     }
     func load(userID: UUID) async throws -> ProfileSnapshot { try .decode(bytes, userID: userID) }
+    private(set) var radiusChanges: [ProfileRadiusChange] = []
+    func saveRadius(_ change: ProfileRadiusChange, userID: UUID) async throws -> ProfileSnapshot {
+        radiusChanges.append(change)
+        if let receipt = receipts[change.idempotencyKey] { return try .decode(receipt, userID: userID) }
+        var root = try JSONSerialization.jsonObject(with: bytes) as! [String: Any]
+        var result = root["result"] as! [String: Any]
+        var draft = result["draft"] as! [String: Any]
+        draft["location"] = ["latitude": 40.78, "longitude": -73.97, "radiusKm": 64]
+        result["draft"] = draft
+        result["revision"] = change.expectedRevision + 1
+        root["result"] = result
+        bytes = try JSONSerialization.data(withJSONObject: root)
+        receipts[change.idempotencyKey] = bytes
+        if loseFirst { loseFirst = false; throw URLError(.networkConnectionLost) }
+        return try .decode(bytes, userID: userID)
+    }
     func submit(_ body: Data, userID: UUID) async throws -> ProfileSnapshot {
         bodies.append(body)
         if pause {

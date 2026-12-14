@@ -174,13 +174,8 @@ public struct SwipeServiceError: Error, Equatable, Sendable {
 public protocol SwipeProviding: Sendable {
     var pendingStore: any SwipePendingStoring { get }
     func load(userID: UUID) async throws -> SwipeDeck
-    func loadExpanded(userID: UUID, miles: Int) async throws -> SwipeDeck
     func submit(_ mutation: SwipeMutation, userID: UUID) async throws -> SwipeReceipt
     func photo(_ photoID: UUID, candidateID: UUID, userID: UUID) async throws -> Data
-}
-
-public extension SwipeProviding {
-    func loadExpanded(userID: UUID, miles: Int) async throws -> SwipeDeck { throw ScreenFailure.unavailable }
 }
 
 private struct SwipeTreeParser {

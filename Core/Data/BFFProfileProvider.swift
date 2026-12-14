@@ -19,6 +19,12 @@ public struct BFFProfileProvider: ProfileProviding {
     public func load(userID: UUID) async throws -> ProfileSnapshot {
         try await .decode(request(path: "v1/profile", userID: userID), userID: userID)
     }
+    public func saveRadius(_ change: ProfileRadiusChange, userID: UUID) async throws -> ProfileSnapshot {
+        guard (1...62).contains(change.radiusMiles) else { throw ScreenFailure.invalidResponse }
+        let body = try JSONEncoder().encode(change)
+        let data = try await request(path: "v1/profile/radius", method: "POST", body: body, userID: userID)
+        return try .decode(data, userID: userID)
+    }
     public func submit(_ body: Data, userID: UUID) async throws -> ProfileSnapshot {
         guard !body.isEmpty, body.count <= 65_536 else { throw ScreenFailure.invalidResponse }
         let data = try await request(path: "v1/profile/actions", method: "POST", body: body, userID: userID)

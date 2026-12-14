@@ -23,10 +23,6 @@ public struct BFFSwipeProvider: SwipeProviding, MatchInboxProviding {
         return try SwipeDeck.decode(data, userID: userID, portable: true)
             .offeringExpansion(response.value(forHTTPHeaderField: "X-Scout-Expansion-Miles"), saved: response.value(forHTTPHeaderField: "X-Scout-Radius-Miles"))
     }
-    public func loadExpanded(userID: UUID, miles: Int) async throws -> SwipeDeck {
-        let (data, _) = try await send("v1/swipe/candidates", userID: userID, expanded: miles)
-        return try SwipeDeck.decode(data, userID: userID, portable: true)
-    }
     public func submit(_ mutation: SwipeMutation, userID: UUID) async throws -> SwipeReceipt {
         let (data, _) = try await send("v1/swipe/actions", userID: userID, body: JSONEncoder().encode(mutation), expanded: mutation.expandedMiles)
         return try SwipeReceipt.decode(data, userID: userID, mutation: mutation)

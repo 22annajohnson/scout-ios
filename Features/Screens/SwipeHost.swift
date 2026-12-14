@@ -10,6 +10,7 @@ struct SwipeHost: View {
     var navigationClearance: CGFloat = 216
     var forceReduceMotion = false
     var authorizeDecision: () -> Bool = { true }
+    var saveRadius: ((Int) async throws -> Void)?
     var preferences: (() -> Void)?
     private var reduceMotion: Bool { systemReduceMotion || forceReduceMotion }
     @State private var offset = CGSize.zero
@@ -34,9 +35,12 @@ struct SwipeHost: View {
                 }
                 if let preferences, model.phase == .ready || model.phase == .failed || model.current != nil {
                     HStack {
-                        if let miles = model.browsingMiles {
-                            Button("Within \(miles) mi · Reset") { Task { await model.load(userID: userID) } }
-                                .foregroundStyle(ScoutTheme.cyan)
+                        if let miles = model.previousMiles, let saveRadius, model.phase == .ready {
+                            Button("Restore \(miles) mi") { Task { await model.changeRadius(miles: miles, save: saveRadius) } }
+                                .foregroundStyle(ScoutTheme.cyan).frame(minHeight: 44)
+                                .disabled(model.savingRadius || !model.outbox.isEmpty)
+                        } else if let miles = model.savedMiles {
+                            Text("\(miles) mi").foregroundStyle(ScoutTheme.secondary)
                         }
                         Spacer()
                         Button(action: preferences) {
@@ -44,6 +48,9 @@ struct SwipeHost: View {
                                 .frame(minHeight: 44)
                         }
                     }.font(ScoutTheme.font(.label)).disabled(model.phase != .ready && model.phase != .failed)
+                }
+                if let error = model.radiusError {
+                    Text(error).font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.primary)
                 }
                 if let candidate = model.current {
                     card(candidate, width: geometry.size.width)
@@ -68,11 +75,12 @@ struct SwipeHost: View {
                         }.clipped()
                 } else if model.phase == .idle || model.phase == .loading {
                     Spacer(); ScoutLoadingIndicator(model.text(.loading)); Spacer()
-                } else if let maximum = model.expansionMiles, model.outbox.isEmpty {
+                } else if let maximum = model.expansionMiles, let saveRadius, model.outbox.isEmpty {
                     ScrollView {
                         SwipeRadiusOffer(current: model.savedMiles, maximum: maximum, accept: { miles in
-                            Task { await model.acceptExpansion(miles: miles) }
+                            Task { await model.changeRadius(miles: miles, save: saveRadius) }
                         }, decline: model.declineExpansion)
+                        .disabled(model.savingRadius)
                         .padding(.bottom, navigationClearance)
                     }
                 } else {
@@ -174,6 +182,7 @@ public struct ScoutMainTabs: View {
     let signOut: () async -> Void
     let forceReduceMotion: Bool
     let currentPhoto: Data?
+    let saveRadius: ((Int) async throws -> Void)?
     let publication: Int
     let profileReady: Bool?
     let profileEntryLabel: String?
@@ -185,7 +194,8 @@ public struct ScoutMainTabs: View {
     @State private var selected = Tab.swipe
     @State private var model: SwipeModel
     @State private var inbox: MatchInboxModel?
-    public init(userID: UUID, provider: any SwipeProviding, forceReduceMotion: Bool = false, currentPhoto: Data? = nil, profileEntryLabel: String? = nil, profileReady: Bool? = nil, publication: Int = 0, openProfile: (() -> Void)? = nil, authorizeDecision: @escaping () -> Bool = { true }, signOut: @escaping () async -> Void) {
+    public init(userID: UUID, provider: any SwipeProviding, forceReduceMotion: Bool = false, currentPhoto: Data? = nil, profileEntryLabel: String? = nil, profileReady: Bool? = nil, publication: Int = 0, saveRadius: ((Int) async throws -> Void)? = nil, openProfile: (() -> Void)? = nil, authorizeDecision: @escaping () -> Bool = { true }, signOut: @escaping () async -> Void) {
+        self.saveRadius = saveRadius
         self.publication = publication
         self.profileReady = profileReady
         self.profileEntryLabel = profileEntryLabel; self.openProfile = openProfile; self.authorizeDecision = authorizeDecision
@@ -197,7 +207,7 @@ public struct ScoutMainTabs: View {
             ZStack(alignment: .bottom) {
                 Group {
                     if selected == .swipe {
-                        SwipeHost(userID: userID, model: model, signOut: signOut, navigationClearance: geometry.size.width - 32 < 376 ? 280 : 216, forceReduceMotion: forceReduceMotion, authorizeDecision: authorizeDecision, preferences: openProfile)
+                        SwipeHost(userID: userID, model: model, signOut: signOut, navigationClearance: geometry.size.width - 32 < 376 ? 280 : 216, forceReduceMotion: forceReduceMotion, authorizeDecision: authorizeDecision, saveRadius: saveRadius, preferences: openProfile)
                     } else if selected == .messages, let inbox {
                         MatchInboxHost(model: inbox, userID: userID)
                     } else if selected == .profile, let openProfile, let profileEntryLabel {

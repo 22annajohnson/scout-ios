@@ -20,17 +20,25 @@ struct SwipeRadiusOffer: View {
         VStack(spacing: 16) {
             Image(systemName: "location.circle").font(.largeTitle).foregroundStyle(ScoutTheme.mint)
             Text("Look a little farther?").font(ScoutTheme.font(.headline))
-            Text("You've seen the nearby players. Your saved search radius won’t change.")
+            Text("This updates your search radius in Profile and shows players within that distance.")
                 .foregroundStyle(ScoutTheme.secondary)
             if let current {
                 Text("Saved radius · \(current) mi").font(ScoutTheme.font(.label))
                 if current + 1 < maximum {
-                    Slider(value: $choice, in: Double(current + 1)...Double(maximum), step: 1)
-                        .tint(ScoutTheme.mint).accessibilityLabel("Temporary search radius")
-                        .accessibilityValue("\(Int(choice)) miles")
+                    HStack(spacing: 8) {
+                        Button { choice -= 1 } label: {
+                            Image(systemName: "minus.circle").frame(width: 44, height: 44)
+                        }.disabled(choice <= Double(current + 1)).accessibilityLabel("Decrease radius")
+                        Slider(value: $choice, in: Double(current + 1)...Double(maximum), step: 1)
+                            .tint(ScoutTheme.mint).accessibilityLabel("Search radius")
+                            .accessibilityValue("\(Int(choice)) miles")
+                        Button { choice += 1 } label: {
+                            Image(systemName: "plus.circle").frame(width: 44, height: 44)
+                        }.disabled(choice >= Double(maximum)).accessibilityLabel("Increase radius")
+                    }.font(.title2).foregroundStyle(ScoutTheme.mint)
                 }
             }
-            Button("Show players within \(Int(choice)) mi") { accept(Int(choice)) }
+            Button("Save radius of \(Int(choice)) mi") { accept(Int(choice)) }
                 .buttonStyle(ScoutPrimaryButtonStyle())
             Button("Keep my radius", action: decline).foregroundStyle(ScoutTheme.cyan).frame(minHeight: 44)
         }.multilineTextAlignment(.center).foregroundStyle(ScoutTheme.primary)
@@ -39,7 +47,7 @@ struct SwipeRadiusOffer: View {
 }
 
 #if DEBUG
-#Preview("Temporary search radius") {
+#Preview("Search radius") {
     SwipeRadiusOffer(current: 12, maximum: 62, accept: { _ in }, decline: {})
         .padding().background(ScoutTheme.canvas)
 }
