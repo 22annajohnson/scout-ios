@@ -26,6 +26,7 @@ public final class SwipeModel {
     private var freshMutations: Set<UUID> = []
     private var pendingCelebrations: [UUID: SwipeCandidate] = [:]
     private var celebrationWorker: Task<Void, Never>?
+    var canOpenMatchInbox: Bool { provider is any MatchInboxProviding && confirmedMatch != nil }
     public var confirmedMatch: ConfirmedMatch? { confirmedMatches.first }
     public func dismissMatch() { if !confirmedMatches.isEmpty { confirmedMatches.removeFirst(); prunePhotoWork() } }
 

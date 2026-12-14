@@ -62,7 +62,8 @@ struct SwipeMatchFactory: View {
                                 candidatePhoto: model.imageData(photoID: portraits.candidatePhotoID, candidateID: candidateID), style: style)
                 .task(id: portraits.candidatePhotoID) { await model.photo(.init(id: portraits.candidatePhotoID, accessibilityLabel: portraits.candidateName), candidateID: candidateID) }
         case .actions(let label, let buttonStyle):
-            if let openMessages {
+            // Native tab shortcut, available only for a confirmed match with an inbox provider.
+            if let openMessages, model.canOpenMatchInbox {
                 Button("View in Messages", action: openMessages)
                     .buttonStyle(ScoutPrimaryButtonStyle(style: .init()))
                     .accessibilityIdentifier("swipe.match.messages")
