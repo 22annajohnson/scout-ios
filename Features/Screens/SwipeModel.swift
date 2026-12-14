@@ -47,17 +47,40 @@ public final class SwipeModel {
     public init(provider: any SwipeProviding) { self.provider = provider }
     public private(set) var expansionMiles: Int?
     public private(set) var savedMiles: Int?
-    public private(set) var browsingMiles: Int?
-    public func declineExpansion() { expansionMiles = nil }
-    public func acceptExpansion(miles: Int) async {
-        guard let userID, phase == .ready, current == nil, outbox.isEmpty, let expansionMiles, miles <= expansionMiles, miles > (savedMiles ?? 61) else { return }
-        await loadPage(userID: userID, expanded: miles)
+    public private(set) var previousMiles: Int?
+    public private(set) var savingRadius = false
+    public private(set) var radiusError: String?
+    public func declineExpansion() {
+        guard !savingRadius else { return }
+        expansionMiles = nil
+        radiusError = nil
+    }
+    public func changeRadius(miles: Int, save: (Int) async throws -> Void) async {
+        guard let userID, phase == .ready, !savingRadius, (1...62).contains(miles) else { return }
+        let restoring = previousMiles == miles
+        guard restoring || (current == nil && outbox.isEmpty && miles <= (expansionMiles ?? 0) && miles > (savedMiles ?? 61)) else { return }
+        let epoch = generation
+        savingRadius = true
+        radiusError = nil
+        do {
+            try await save(miles)
+            guard generation == epoch else { return }
+            let previous = savedMiles
+            savedMiles = miles
+            savingRadius = false
+            await refreshPreferences(userID: userID)
+            if generation == epoch, !restoring { previousMiles = previous }
+        } catch {
+            guard generation == epoch else { return }
+            savingRadius = false
+            radiusError = (error as? ProfileServiceError)?.message ?? "Couldn't save the radius. Try again or check your profile."
+        }
     }
     public var current: SwipeCandidate? { candidates.first }
-    public var canDecide: Bool { phase == .ready && restored && current != nil && !needsProfile && !outbox.contains(where: { $0.candidateID == current?.id }) && outbox.count < SwipePendingSnapshot.limit }
+    public var canDecide: Bool { !savingRadius && phase == .ready && restored && current != nil && !needsProfile && !outbox.contains(where: { $0.candidateID == current?.id }) && outbox.count < SwipePendingSnapshot.limit }
     public func text(_ key: SwipeMessage) -> String { messages[key] ?? key.fallback }
     public func clear() {
-        expansionMiles = nil; browsingMiles = nil; savedMiles = nil
+        expansionMiles = nil; previousMiles = nil; radiusError = nil; savingRadius = false; savedMiles = nil
         worker?.cancel(); worker = nil; celebrationWorker?.cancel(); celebrationWorker = nil
         freshMutations = []; pendingCelebrations = [:]; generation = UUID(); userID = nil
         for request in loadingPhotos.values { request.task.cancel() }
@@ -71,36 +94,29 @@ public final class SwipeModel {
     public func refreshPreferences(userID: UUID) async {
         guard self.userID == userID, !needsProfile else { return }
         if case .exiting = phase { return }
-        candidates = []; browsingMiles = nil; savedMiles = nil; phase = .idle
+        candidates = []; previousMiles = nil; radiusError = nil; savingRadius = false; savedMiles = nil; phase = .idle
         prunePhotoWork()
         await load(userID: userID)
     }
-    public func load(userID: UUID) async { await loadPage(userID: userID, expanded: nil) }
-    private func loadPage(userID: UUID, expanded: Int?) async {
+    public func load(userID: UUID) async {
         if self.userID != userID { clear(); self.userID = userID }
-        guard phase != .loading else { return }
+        guard !savingRadius, phase != .loading else { return }
         if case .exiting = phase { return }
         let epoch = generation
         let requestID = UUID(); loadID = requestID
-        if expanded == nil, browsingMiles != nil {
-            candidates = []; browsingMiles = nil; prunePhotoWork()
-        }
-        browsingMiles = expanded
         phase = .loading; message = nil; expansionMiles = nil
         do {
             if !restored {
                 outbox = try provider.pendingStore.read(userID: userID)
                 handled.formUnion(outbox.map(\.candidateID)); restored = true
             }
-            let deck: SwipeDeck
-            if let expanded { deck = try await provider.loadExpanded(userID: userID, miles: expanded) }
-            else { deck = try await provider.load(userID: userID) }
+            let deck = try await provider.load(userID: userID)
             guard generation == epoch, loadID == requestID else { return }
             guard deck.userID == userID else { throw ScreenFailure.unauthorized }
             for candidate in deck.candidates { contexts[candidate.id] = candidate }
             candidates = deck.candidates.filter { !handled.contains($0.id) }
             prunePhotoWork()
-            if expanded == nil { expansionMiles = deck.expansionMiles; savedMiles = deck.savedMiles }
+            expansionMiles = deck.expansionMiles; savedMiles = deck.savedMiles
             messages = deck.messages; phase = .ready
             startWorker()
         } catch {
@@ -110,8 +126,7 @@ public final class SwipeModel {
     }
     public func decide(_ decision: SwipeDecision) async {
         guard canDecide, let candidate = current, let userID else { return }
-        var mutation = SwipeMutation(candidateID: candidate.id, decision: decision)
-        mutation.expandedMiles = browsingMiles
+        let mutation = SwipeMutation(candidateID: candidate.id, decision: decision)
         do {
             // Local durability is the only prerequisite for animation; never wait for the network.
             try provider.pendingStore.write(outbox + [mutation], userID: userID)
@@ -125,7 +140,7 @@ public final class SwipeModel {
             if needsProfile, let pending, current?.id == pending.candidateID { phase = .exiting(pending.decision) }
             needsProfile = false; outboxMessage = nil; canDiscardPending = false; startWorker()
         }
-        else if let userID { await loadPage(userID: userID, expanded: browsingMiles) }
+        else if let userID { await load(userID: userID) }
     }
     public func discardRejectedDecision() {
         guard canDiscardPending, !sending, let first = outbox.first, let userID else { return }
@@ -186,7 +201,7 @@ public final class SwipeModel {
             }
         }
         if generation == epoch, candidates.isEmpty, phase == .ready {
-            await loadPage(userID: userID, expanded: browsingMiles)
+            await load(userID: userID)
         }
     }
     private func reconcileCelebrations() {
@@ -221,7 +236,7 @@ public final class SwipeModel {
         guard case .exiting = phase, current?.id == candidateID, let userID else { return }
         candidates.removeFirst(); phase = .ready
         prunePhotoWork()
-        if candidates.isEmpty { await loadPage(userID: userID, expanded: browsingMiles) }
+        if candidates.isEmpty { await load(userID: userID) }
     }
     func imageData(photoID: UUID, candidateID: UUID) -> Data? { photos[PhotoKey(candidateID: candidateID, photoID: photoID)] }
     public func photo(_ photo: SwipePhoto, candidateID: UUID) async {
