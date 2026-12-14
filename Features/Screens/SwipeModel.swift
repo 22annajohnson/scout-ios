@@ -6,6 +6,8 @@ import ScoutDomain
 public final class SwipeModel {
     public enum Phase: Equatable { case idle, loading, ready, exiting(SwipeDecision), failed }
     public private(set) var phase: Phase = .idle
+    private(set) var retryPhase: Phase?
+    var displayedPhase: Phase { retryPhase ?? phase }
     public private(set) var candidates: [SwipeCandidate] = []
     public private(set) var message: String?
     public private(set) var unauthorized = false
@@ -87,7 +89,7 @@ public final class SwipeModel {
         candidates = []; photos = [:]; photoOrder = []; messages = [:]; loadingPhotos = [:]; handled = []
         contexts = [:]; confirmedMatches = []; shownMatchIDs = []; restoredMatchNotice = false
         outbox = []; outboxMessage = nil; canDiscardPending = false; sending = false; restored = false
-        phase = .idle; message = nil; unauthorized = false; needsProfile = false
+        retryPhase = nil; phase = .idle; message = nil; unauthorized = false; needsProfile = false
         // Keep the durable account-scoped outbox. Only the same verified actor may resume it.
     }
     private var loadID = UUID()
@@ -98,13 +100,18 @@ public final class SwipeModel {
         prunePhotoWork()
         await load(userID: userID)
     }
-    public func load(userID: UUID) async {
+    public func load(userID: UUID) async { await load(userID: userID, retrying: false) }
+    private func load(userID: UUID, retrying: Bool) async {
         if self.userID != userID { clear(); self.userID = userID }
         guard !savingRadius, phase != .loading else { return }
         if case .exiting = phase { return }
         let epoch = generation
         let requestID = UUID(); loadID = requestID
-        phase = .loading; message = nil; expansionMiles = nil
+        // Lock the request immediately, but keep the previous empty/error layout intact.
+        retryPhase = retrying && current == nil && (phase == .ready || phase == .failed) ? phase : nil
+        if retryPhase == nil { message = nil }
+        phase = .loading; expansionMiles = nil
+        defer { if generation == epoch, loadID == requestID { retryPhase = nil } }
         do {
             if !restored {
                 outbox = try provider.pendingStore.read(userID: userID)
@@ -117,7 +124,7 @@ public final class SwipeModel {
             candidates = deck.candidates.filter { !handled.contains($0.id) }
             prunePhotoWork()
             expansionMiles = deck.expansionMiles; savedMiles = deck.savedMiles
-            messages = deck.messages; phase = .ready
+            messages = deck.messages; message = nil; phase = .ready
             startWorker()
         } catch {
             guard generation == epoch, loadID == requestID else { return }
@@ -140,7 +147,7 @@ public final class SwipeModel {
             if needsProfile, let pending, current?.id == pending.candidateID { phase = .exiting(pending.decision) }
             needsProfile = false; outboxMessage = nil; canDiscardPending = false; startWorker()
         }
-        else if let userID { await load(userID: userID) }
+        else if let userID { await load(userID: userID, retrying: true) }
     }
     public func discardRejectedDecision() {
         guard canDiscardPending, !sending, let first = outbox.first, let userID else { return }

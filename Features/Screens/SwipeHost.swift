@@ -33,9 +33,9 @@ struct SwipeHost: View {
                         if model.canDiscardPending { Button(model.text(.discardPending)) { model.discardRejectedDecision() } }
                     }.foregroundStyle(ScoutTheme.cyan).padding(8)
                 }
-                if let preferences, model.phase == .ready || model.phase == .failed || model.current != nil {
+                if let preferences, model.displayedPhase == .ready || model.displayedPhase == .failed || model.current != nil {
                     HStack {
-                        if let miles = model.previousMiles, let saveRadius, model.phase == .ready {
+                        if let miles = model.previousMiles, let saveRadius, model.displayedPhase == .ready {
                             Button("Restore \(miles) mi") { Task { await model.changeRadius(miles: miles, save: saveRadius) } }
                                 .foregroundStyle(ScoutTheme.cyan).frame(minHeight: 44)
                                 .disabled(model.savingRadius || !model.outbox.isEmpty)
@@ -73,7 +73,7 @@ struct SwipeHost: View {
                                 }
                             }.allowsHitTesting(false).accessibilityHidden(true)
                         }.clipped()
-                } else if model.phase == .idle || model.phase == .loading {
+                } else if model.displayedPhase == .idle || model.displayedPhase == .loading {
                     Spacer(); ScoutLoadingIndicator(model.text(.loading)); Spacer()
                 } else if let maximum = model.expansionMiles, let saveRadius, model.outbox.isEmpty {
                     ScrollView {
@@ -85,9 +85,9 @@ struct SwipeHost: View {
                     }
                 } else {
                     ContentUnavailableView {
-                        Label(model.text(model.phase == .failed ? .loadFailed : model.outbox.isEmpty ? .emptyTitle : .pendingSaves), systemImage: "person.2")
+                        Label(model.text(model.displayedPhase == .failed ? .loadFailed : model.outbox.isEmpty ? .emptyTitle : .pendingSaves), systemImage: "person.2").accessibilityIdentifier("swipe.empty.title")
                     } description: { Text(model.message ?? model.text(model.outbox.isEmpty ? .emptyDetail : .pendingSaves)) }
-                    actions: { Button(model.text(.retry)) { Task { await model.retry() } }.accessibilityIdentifier("swipe.reload") }
+                    actions: { SwipeRetryButton(model: model) }
                 }
             }.padding(.horizontal, 16).padding(.top, 16).background(ScoutTheme.canvas).foregroundStyle(ScoutTheme.primary)
                 .onChange(of: model.phase) { _, phase in
@@ -274,5 +274,35 @@ public struct ScoutMainTabs: View {
             .onChange(of: model.unauthorized) { _, expired in if expired { Task { model.clear(); await signOut() } } }
             .onChange(of: scenePhase) { _, phase in if phase == .active { model.resumePending() } }
             .onDisappear { inbox?.clear(); model.clear() }
+    }
+}
+
+private struct SwipeRetryButton: View {
+    let model: SwipeModel
+    @State private var showProgress = false
+
+    var body: some View {
+        Button {
+            Task { await model.retry() }
+        } label: {
+            Text(model.text(.retry))
+                .opacity(showProgress ? 0 : 1)
+                .frame(minWidth: 44, minHeight: 44)
+                .overlay {
+                    if showProgress {
+                        ProgressView().controlSize(.small).tint(ScoutTheme.mint)
+                    }
+                }
+        }
+        .accessibilityIdentifier("swipe.reload")
+        .accessibilityLabel(showProgress ? model.text(.loading) : model.text(.retry))
+        .allowsHitTesting(model.retryPhase == nil)
+        .task(id: model.retryPhase) {
+            showProgress = false
+            guard model.retryPhase != nil else { return }
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            guard !Task.isCancelled, model.retryPhase != nil else { return }
+            showProgress = true
+        }
     }
 }
