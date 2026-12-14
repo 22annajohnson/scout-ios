@@ -36,7 +36,7 @@ public struct OnboardingHost: View {
                     ScoutMainTabs(userID: userID, provider: swipeProvider, currentPhoto: model.form.photoData, signOut: signOut)
                 }
             } else if let snapshot = model.snapshot {
-                NativeComponentFactory(node: snapshot.screen.root, form: unusedAuthForm, onboarding: model.form, actionsEnabled: !working, blockedActions: model.hasPendingPhoto ? [.submit(.savePhoto)] : [], dispatch: dispatch)
+                NativeComponentFactory(node: snapshot.screen.root, form: unusedAuthForm, onboarding: model.form, actionsEnabled: !working, confirmPhoto: photoConfirmation, dispatch: dispatch)
                     .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: model.snapshot?.currentStep)
             } else if model.isBusy || !model.hasAttemptedLoad {
                 ScoutLoadingScreen(model.text(.loading))
@@ -51,13 +51,7 @@ public struct OnboardingHost: View {
             }
         }
         .overlay(alignment: .bottom) {
-            if model.canRetryPhoto && !working && model.snapshot != nil {
-                Button { Task { guard !working else { return }; await model.retryPhoto() } } label: {
-                    Text(model.text(.pendingPhoto) + " · " + model.text(.retryPhoto))
-                }
-                    .font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.cyan)
-                    .padding(12).background(ScoutTheme.canvas, in: Capsule()).padding(.bottom, 8)
-            } else if showActivity && model.snapshot != nil {
+            if showActivity && model.snapshot != nil {
                 ScoutLoadingIndicator(activityTitle)
                     .padding(.horizontal, 16).padding(.vertical, 10)
                     .background(ScoutTheme.canvas.opacity(0.95), in: Capsule())
@@ -81,7 +75,7 @@ public struct OnboardingHost: View {
                 guard let data = try await item.loadTransferable(type: Data.self) else { throw OnboardingDeviceFailure.invalidPhoto }
                 let jpeg = try await photos.prepare(data)
                 try Task.checkCancellation()
-                await model.upload(jpeg)
+                model.stagePhoto(jpeg)
             } catch is CancellationError {} catch { model.deviceFailure(error) }
             selectedPhoto = nil
         }
@@ -90,11 +84,18 @@ public struct OnboardingHost: View {
         }
         .onDisappear { deviceTask?.cancel(); deviceTask = nil; model.clear(); unusedAuthForm.clear() }
         .alert(model.text(.alertTitle), isPresented: Binding(get: { model.snapshot != nil && model.message != nil }, set: { if !$0 { model.dismissMessage() } })) {
-            if model.canRetryPhoto && !working { Button(model.text(.retryPhoto)) { Task { guard !working else { return }; await model.retryPhoto() } } }
+            if model.canRetryPhoto && !working { Button(model.text(.retryPhoto)) { confirmPhoto() } }
             Button(model.text(.dismiss)) { model.dismissMessage() }
         } message: {
             Text(([model.message].compactMap { $0 } + model.fieldErrors.sorted { $0.key < $1.key }.map(\.value)).joined(separator: "\n"))
         }
+    }
+    private var photoConfirmation: (() -> Void)? {
+        guard model.hasPendingPhoto else { return nil }
+        return { confirmPhoto() }
+    }
+    private func confirmPhoto() {
+        Task { guard !working else { return }; await model.confirmPhoto() }
     }
     private var working: Bool { model.isBusy || deviceTask != nil || photoProcessing }
     private var activityTitle: String {

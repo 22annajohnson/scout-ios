@@ -34,7 +34,14 @@ import XCTest
         let model = OnboardingModel(provider: provider)
         await model.load(userID: state.userID)
         let jpeg = Data([4, 5, 6])
-        let task = Task { await model.upload(jpeg) }
+        model.stagePhoto(Data([9]))
+        model.stagePhoto(jpeg)
+        XCTAssertEqual(model.form.photoData, jpeg)
+        XCTAssertFalse(model.canRetryPhoto)
+        XCTAssertFalse(model.isBusy)
+        let before = await provider.uploads
+        XCTAssertTrue(before.isEmpty)
+        let task = Task { await model.confirmPhoto() }
         await provider.waitForUpload()
         XCTAssertEqual(model.form.photoData, jpeg)
         XCTAssertEqual(model.snapshot?.photoID, state.photoID)
@@ -55,13 +62,24 @@ import XCTest
         let model = OnboardingModel(provider: provider)
         await model.load(userID: state.userID)
         let jpeg = Data([4, 5, 6])
-        let task = Task { await model.upload(jpeg) }
+        model.stagePhoto(Data([9]))
+        model.stagePhoto(jpeg)
+        XCTAssertEqual(model.form.photoData, jpeg)
+        XCTAssertFalse(model.canRetryPhoto)
+        XCTAssertFalse(model.isBusy)
+        let before = await provider.uploads
+        XCTAssertTrue(before.isEmpty)
+        let task = Task { await model.confirmPhoto() }
         await provider.waitForUpload(); await provider.finishUpload(); await task.value
         XCTAssertEqual(model.form.photoData, jpeg)
         XCTAssertFalse(model.hasPendingPhoto)
         let reads = await provider.photoReads
         XCTAssertEqual(reads, 1, "Only the original saved image is downloaded; the matching upload uses local preview bytes")
-        XCTAssertFalse(try XCTUnwrap(model.snapshot).completed)
+        let uploads = await provider.uploads
+        let submitted = await provider.submitted
+        XCTAssertEqual(uploads, [jpeg])
+        XCTAssertEqual(submitted?.expectedRevision, state.revision + 1)
+        XCTAssertEqual(submitted?.values, .photo(try XCTUnwrap(model.snapshot?.photoID)))
     }
     func testUncertainSubmissionRetryReusesKeyButChangedValuesUseNewKey() async throws {
         let state = try snapshot()
@@ -160,6 +178,8 @@ private actor PendingPhotoProvider: OnboardingProviding {
     var state: OnboardingSnapshot
     let succeeds: Bool
     var submissions = 0
+    var uploads: [Data] = []
+    var submitted: OnboardingMutation?
     var photoReads = 0
     private var uploadContinuation: CheckedContinuation<Void, Never>?
     private var startedContinuation: CheckedContinuation<Void, Never>?
@@ -171,9 +191,10 @@ private actor PendingPhotoProvider: OnboardingProviding {
     }
     func finishUpload() { uploadContinuation?.resume(); uploadContinuation = nil }
     func load(userID: UUID) async throws -> OnboardingSnapshot { state }
-    func submit(_ mutation: OnboardingMutation, userID: UUID) async throws -> OnboardingSnapshot { submissions += 1; return state }
+    func submit(_ mutation: OnboardingMutation, userID: UUID) async throws -> OnboardingSnapshot { submissions += 1; submitted = mutation; return state }
     func photo(_ photoID: UUID, userID: UUID) async throws -> Data { photoReads += 1; return Data([1, 2, 3]) }
     func upload(_ jpeg: Data, revision: Int, idempotencyKey: UUID, userID: UUID) async throws -> OnboardingPhotoReceipt {
+        uploads.append(jpeg)
         started = true
         await withCheckedContinuation { continuation in
             uploadContinuation = continuation; startedContinuation?.resume(); startedContinuation = nil

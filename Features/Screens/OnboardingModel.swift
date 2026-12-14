@@ -8,7 +8,7 @@ public final class OnboardingModel {
     public func text(_ key: OnboardingMessageKey) -> String { snapshot?.screen.onboardingMessages[key] ?? key.offlineFallback }
     public private(set) var activity: Activity?
     public var hasPendingPhoto: Bool { pendingUpload != nil }
-    public var canRetryPhoto: Bool { pendingUpload != nil && !isBusy }
+    public var canRetryPhoto: Bool { pendingUpload?.attempted == true && !isBusy }
     public private(set) var snapshot: OnboardingSnapshot?
     public private(set) var isBusy = false
     public private(set) var hasAttemptedLoad = false
@@ -20,7 +20,7 @@ public final class OnboardingModel {
     private var accountID: UUID?
     private var generation = UUID()
     private var pendingMutation: OnboardingMutation?
-    private var pendingUpload: (data: Data, revision: Int, key: UUID)?
+    private var pendingUpload: (data: Data, revision: Int, key: UUID, attempted: Bool)?
 
     public init(provider: any OnboardingProviding) { self.provider = provider }
 
@@ -68,15 +68,19 @@ public final class OnboardingModel {
             await reconcile(error, userID: userID, epoch: epoch)
         }
     }
-    public func upload(_ jpeg: Data) async {
-        guard !isBusy, let state = snapshot, state.currentStep == .photo, let userID = accountID else { return }
-        let epoch = generation
-        if pendingUpload?.data != jpeg || pendingUpload?.revision != state.revision {
-            pendingUpload = (jpeg, state.revision, UUID())
-        }
-        guard let upload = pendingUpload else { return }
-        isBusy = true; activity = .uploading; message = nil
+    public func stagePhoto(_ jpeg: Data) {
+        guard !isBusy, let state = snapshot, state.currentStep == .photo else { return }
+        pendingUpload = (jpeg, state.revision, UUID(), false)
         form.photoData = jpeg
+        dismissMessage()
+    }
+
+    public func confirmPhoto() async {
+        guard !isBusy, let state = snapshot, state.currentStep == .photo,
+              let userID = accountID, let upload = pendingUpload, upload.revision == state.revision else { return }
+        let epoch = generation
+        pendingUpload?.attempted = true
+        isBusy = true; activity = .uploading; message = nil
         defer { if generation == epoch { isBusy = false; activity = nil } }
         do {
             let receipt = try await provider.upload(upload.data, revision: upload.revision, idempotencyKey: upload.key, userID: userID)
@@ -84,17 +88,19 @@ public final class OnboardingModel {
             guard receipt.userID == userID, receipt.revision > state.revision else { throw ScreenFailure.invalidResponse }
             let value = try await provider.load(userID: userID)
             guard generation == epoch else { return }
-            guard value.revision >= receipt.revision else { throw ScreenFailure.invalidResponse }
+            guard value.userID == userID, value.currentStep == .photo,
+                  value.revision == receipt.revision, value.photoID == receipt.photoID else {
+                throw ScreenFailure.invalidResponse
+            }
             pendingUpload = nil
-            try await accept(value, epoch: epoch, uploadedPhoto: (receipt.photoID, jpeg))
+            try await accept(value, epoch: epoch, uploadedPhoto: (receipt.photoID, upload.data))
+            guard generation == epoch else { return }
+            isBusy = false
+            await submit(.savePhoto, values: .photo(receipt.photoID))
         } catch {
             guard generation == epoch else { return }
             await reconcile(error, userID: userID, epoch: epoch)
         }
-    }
-    public func retryPhoto() async {
-        guard let upload = pendingUpload else { return }
-        await self.upload(upload.data)
     }
     public func dismissMessage() { message = nil; fieldErrors = [:] }
     public func saveBasics() async {
