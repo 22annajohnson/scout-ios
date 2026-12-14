@@ -17,7 +17,7 @@ public final class ProfileModel {
     private let store: any ProfileDraftStoring
     private var userID: UUID?
     private var generation = UUID()
-    private var deferringText = false
+    private var deferringSync = false
     private var debounce: Task<Void, Never>?
     private var drainTask: Task<Void, Never>?
     public init(provider: any ProfileProviding, store: any ProfileDraftStoring) { self.provider = provider; self.store = store }
@@ -25,7 +25,7 @@ public final class ProfileModel {
         snapshot?.messages[key] ?? (key == .loading ? "Loading your profile…" : key == .retry ? "Retry" : "Your profile could not be saved. Try again.")
     }
     public func clear() {
-        deferringText = false
+        deferringSync = false
         debounce?.cancel(); debounce = nil; drainTask?.cancel(); drainTask = nil; generation = UUID(); userID = nil
         snapshot = nil; local = nil; busy = false; message = nil; fieldErrors = [:]; unauthorized = false
     }
@@ -55,19 +55,40 @@ public final class ProfileModel {
         change(&next.draft); next.dirty.insert(section)
         do {
             try store.write(next, userID: next.userID); local = next
-            deferringText = deferSync
+            deferringSync = deferSync
             if deferSync { debounce?.cancel() } else { scheduleSave() }
         } catch { failure(error) }
     }
+    public var hasUnsavedChanges: Bool {
+        guard let local, let snapshot else { return false }
+        return local.dirty.contains {
+            (section == .overview || section == $0) && !equal($0, local.draft, snapshot.draft)
+        }
+    }
+
+    /// Never undo an upload or another section's draft when closing an editor.
+    @discardableResult public func discardSection() -> Bool {
+        guard var record = local, let snapshot, record.section != .overview, record.pending == nil else { return false }
+        copy(record.section, from: snapshot.draft, to: &record.draft)
+        record.dirty.remove(record.section)
+        do {
+            try store.write(record, userID: record.userID)
+            local = record
+            deferringSync = false
+            dismissMessage()
+            return true
+        } catch { failure(error); return false }
+    }
+
     public func select(_ section: ProfileSection) {
         guard var next = local else { return }
-        deferringText = false
+        deferringSync = false
         next.section = section; next.resumeDirty = true
         do { try store.write(next, userID: next.userID); local = next; scheduleSave() }
         catch { failure(error) }
     }
     private func scheduleSave() {
-        guard !deferringText else { return }
+        guard !deferringSync else { return }
         debounce?.cancel()
         let epoch = generation
         debounce = Task { [weak self] in
@@ -77,19 +98,19 @@ public final class ProfileModel {
             guard self.drainTask == nil else { return }
             self.drainTask = Task { [weak self] in
                 guard let self, self.generation == epoch, !Task.isCancelled else { return }
-                if !self.deferringText { await self.save() }
+                if !self.deferringSync { await self.save() }
                 if self.generation == epoch { self.drainTask = nil }
             }
         }
     }
     public func save() async {
-        deferringText = false
+        deferringSync = false
         guard !busy, let actor = userID, local != nil else { return }
         let epoch = generation; busy = true; message = nil; fieldErrors = [:]
         defer { if generation == epoch { busy = false } }
         do {
             while generation == epoch, !Task.isCancelled {
-                guard !deferringText, var record = local else { return }
+                guard !deferringSync, var record = local else { return }
                 if record.pending == nil {
                     if let section = ProfileSection.allCases.first(where: { record.dirty.contains($0) }) {
                         let mutation = try mutation(section, record: record)

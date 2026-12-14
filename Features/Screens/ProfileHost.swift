@@ -10,6 +10,7 @@ struct ProfileHost: View {
     let photoProcessor: any OnboardingPhotoPreparing
     let close: () -> Void
     let published: () -> Void
+    @State private var confirmExit = false
     @State private var confirmDiscard = false
     @State private var day: Int?
     @State private var selectedDays = Set<Int>()
@@ -63,6 +64,25 @@ struct ProfileHost: View {
                 if processing {
                     ScoutLoadingIndicator(model.text(.saving)).padding(12).background(ScoutTheme.canvas, in: Capsule()).allowsHitTesting(false)
                 }
+            }
+            .alert("Unsaved changes", isPresented: $confirmExit) {
+                if let day {
+                    Button("Save times") { dispatch(.applyDay(day), nil, nil) }
+                    Button("Discard changes", role: .destructive) { leaveEditor() }
+                } else {
+                    Button("Save draft") {
+                        leaveEditor()
+                        Task { await model.save() }
+                    }
+                    if model.section != .overview && model.local?.pending == nil {
+                        Button("Discard changes", role: .destructive) {
+                            if model.discardSection() { leaveEditor() }
+                        }
+                    }
+                }
+                Button("Keep editing", role: .cancel) {}
+            } message: {
+                Text(day == nil ? "Save your changes to your private draft before leaving?" : "Save these times for the selected days before leaving?")
             }
             .confirmationDialog(model.text(.discardTitle), isPresented: $confirmDiscard, titleVisibility: .visible) {
                 Button(model.text(.discard), role: .destructive) { Task { await model.discardLocalChanges() } }
@@ -118,12 +138,20 @@ struct ProfileHost: View {
             }
             .onDisappear { deviceTask?.cancel(); deviceTask = nil; photos = [:] }
     }
+    private func leaveEditor() {
+        if day != nil { day = nil; ranges = [] }
+        else if model.section != .overview { model.select(.overview) }
+        else { close() }
+    }
+
     private func dispatch(_ action: ProfileAction, _ photoID: UUID?, _ index: Int?) {
         switch action {
-        case .close:
-            if day != nil { day = nil; ranges = [] } else if model.section != .overview { model.select(.overview) } else { close() }
-        case .back:
-            if day != nil { day = nil; ranges = [] } else { model.select(.overview) }
+        case .close, .back:
+            if let day {
+                let original = model.draft?.availability?.days.first { $0.day == day }?.ranges ?? []
+                if original != ranges || selectedDays != [day] { confirmExit = true; return }
+            } else if model.hasUnsavedChanges { confirmExit = true; return }
+            leaveEditor()
         case .editSection(let section): day = nil; model.select(section)
         case .saveSection:
             model.select(.overview)
@@ -137,7 +165,7 @@ struct ProfileHost: View {
                 defer { deviceTask = nil }
                 do {
                     let area = try await location.requestArea(); try Task.checkCancellation()
-                    model.edit(.location) { $0.location = .init(latitude: area.latitude, longitude: area.longitude, radiusKm: $0.location?.radiusKm ?? 25) }
+                    model.edit(.location, deferSync: true) { $0.location = .init(latitude: area.latitude, longitude: area.longitude, radiusKm: $0.location?.radiusKm ?? 25) }
                 } catch { model.deviceFailure(error) }
             }
         case .choosePhoto, .replacePhoto:
@@ -145,10 +173,10 @@ struct ProfileHost: View {
             replacing = photoID; picker = true
         case .removePhoto:
             guard !model.busy, !processing, let photoID else { return }
-            model.edit(.photosBio) { $0.photoIds.removeAll { $0 == photoID } }
+            model.edit(.photosBio, deferSync: true) { $0.photoIds.removeAll { $0 == photoID } }
         case .makeMain:
             guard !model.busy, !processing, let photoID else { return }
-            model.edit(.photosBio) { $0.photoIds.removeAll { $0 == photoID }; $0.photoIds.insert(photoID, at: 0) }
+            model.edit(.photosBio, deferSync: true) { $0.photoIds.removeAll { $0 == photoID }; $0.photoIds.insert(photoID, at: 0) }
         case .chooseTimeZone:
             guard let current else { return }
             zoneLabels = findZone(current); zone = model.draft?.availability?.timeZone ?? TimeZone.current.identifier; zoneSearch = ""

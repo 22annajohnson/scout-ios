@@ -91,7 +91,7 @@ struct ProfileComponentFactory: View {
                     let miles = max(1, Int((Double(location.radiusKm) / 1.609344).rounded()))
                     HStack { Text(radius); Spacer(); Text("\(miles) \(unit == "km" ? "mi" : unit)") }
                     Slider(value: Binding(get: { Double(miles) }, set: { value in
-                        model.edit(.location) { $0.location?.radiusKm = Int((value * 1.609344).rounded()) }
+                        model.edit(.location, deferSync: true) { $0.location?.radiusKm = Int((value * 1.609344).rounded()) }
                     }), in: 1...62, step: 1).accessibilityLabel(radius).accessibilityValue("\(miles) miles").tint(ScoutTheme.mint)
                 }
             }.padding(style.padding ?? EdgeInsets()).foregroundStyle(style.foreground ?? ScoutTheme.primary).profileSurface(style)
@@ -178,7 +178,7 @@ struct ProfileComponentFactory: View {
         }
     }
     private func choose(_ binding: String, _ id: String, multiple: Bool) {
-        model.edit(binding == "sportId" ? .basics : .game) {
+        model.edit(binding == "sportId" ? .basics : .game, deferSync: true) {
             switch binding {
             case "skill": $0.skill = ProfileSkill(rawValue: id)
             case "intensity": $0.intensity = ProfileIntensity(rawValue: id)

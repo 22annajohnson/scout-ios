@@ -5,6 +5,28 @@ import XCTest
 @MainActor
 final class ProfileModelTests: XCTestCase {
     let actor = UUID(uuidString: "10000000-0000-4000-8000-000000000001")!
+    func testCloseChecksActualEditsAndDiscardsOnlyCurrentSection() async throws {
+        let provider = try ProfileTestProvider(data: ContractTestSupport.fixture("profile-builder"))
+        let model = ProfileModel(provider: provider, store: ProfileMemoryStore())
+        await model.load(userID: actor)
+        model.select(.photosBio)
+        let original = try XCTUnwrap(model.draft?.bio)
+        XCTAssertFalse(model.hasUnsavedChanges)
+        model.edit(.photosBio, deferSync: true) { $0.bio = "Typing" }
+        XCTAssertTrue(model.hasUnsavedChanges)
+        model.edit(.photosBio, deferSync: true) { $0.bio = original }
+        XCTAssertFalse(model.hasUnsavedChanges)
+        model.edit(.basics, deferSync: true) { $0.firstName = "Retained" }
+        model.edit(.photosBio, deferSync: true) { $0.bio = "Discard me" }
+        XCTAssertTrue(model.discardSection())
+        XCTAssertEqual(model.draft?.bio, original)
+        XCTAssertEqual(model.draft?.firstName, "Retained")
+        XCTAssertFalse(model.hasUnsavedChanges)
+        model.select(.overview)
+        XCTAssertTrue(model.hasUnsavedChanges)
+        model.clear()
+    }
+
     func testEarlierReceiptDoesNotFlushOrReplaceActiveTyping() async throws {
         let provider = try ProfileTestProvider(data: ContractTestSupport.fixture("profile-builder"), pause: true)
         let model = ProfileModel(provider: provider, store: ProfileMemoryStore())
