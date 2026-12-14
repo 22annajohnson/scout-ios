@@ -1,7 +1,7 @@
 import Foundation
 
 public enum AvailabilityValidation: Error, Equatable, Sendable {
-    case invalidRange, tooManyRanges, invalidTimeZone, invalidDays
+    case overlap, invalidRange, tooManyRanges, invalidTimeZone, invalidDays
 }
 
 public struct AvailabilityRange: Codable, Equatable, Sendable {
@@ -23,7 +23,7 @@ public struct AvailabilitySchedule: Codable, Equatable, Sendable {
         self.timeZone = timeZone; self.days = days
     }
     /// Local draft normalization mirrors the agreed save boundary. The server remains authoritative.
-    public func normalized() throws -> Self {
+    public func normalized(rejectOverlaps: Bool = false) throws -> Self {
         guard timeZone.unicodeScalars.count <= 80,
               TimeZone.knownTimeZoneIdentifiers.contains(timeZone) || timeZone == "UTC" else {
             throw AvailabilityValidation.invalidTimeZone
@@ -49,6 +49,7 @@ public struct AvailabilitySchedule: Codable, Equatable, Sendable {
             var merged: [AvailabilityRange] = []
             for range in ranges.sorted(by: { $0.startMinute < $1.startMinute }) {
                 if let last = merged.last, range.startMinute <= last.endMinute {
+                    if rejectOverlaps && range.startMinute < last.endMinute { throw AvailabilityValidation.overlap }
                     merged[merged.count - 1].endMinute = max(last.endMinute, range.endMinute)
                 } else { merged.append(range) }
             }
@@ -56,5 +57,30 @@ public struct AvailabilitySchedule: Codable, Equatable, Sendable {
             return AvailabilityDay(day: index + 1, ranges: merged)
         }
         return .init(timeZone: timeZone, days: canonical)
+    }
+}
+
+public extension AvailabilitySchedule {
+    func replacing(_ selected: Set<Int>, with ranges: [AvailabilityRange]) throws -> Self {
+        guard !selected.isEmpty, selected.isSubset(of: Set(1...7)) else { throw AvailabilityValidation.invalidDays }
+        var result = self
+        for i in result.days.indices where selected.contains(result.days[i].day) {
+            result.days[i].ranges = ranges
+        }
+        return try result.normalized(rejectOverlaps: true)
+    }
+
+    static func nextFreeRange(in ranges: [AvailabilityRange]) -> AvailabilityRange? {
+        guard ranges.count < 8 else { return nil }
+        let slots = (0..<96).map { ($0 * 15 + 1080) % 1440 }
+        for length in [120, 60, 30, 15] {
+            for start in slots where start + length <= 1440 {
+                let end = start + length
+                if !ranges.contains(where: { start < ($0.endsNextDay ? 1440 : $0.endMinute) && end > $0.startMinute }) {
+                    return .init(startMinute: start, endMinute: end)
+                }
+            }
+        }
+        return nil
     }
 }

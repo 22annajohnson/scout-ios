@@ -10,6 +10,7 @@ struct ProfileComponentFactory: View {
     @Binding var dayRanges: [AvailabilityRange]
     let action: (ProfileAction, UUID?, Int?) -> Void
     var omitNavigation = false
+    var selectedDays: Binding<Set<Int>> = .constant([])
     private var style: ScoutComponentStyle { node.presentation.nativeStyle }
     var body: some View {
         switch node.content {
@@ -105,6 +106,7 @@ struct ProfileComponentFactory: View {
                     Text(labels.helper).font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary)
                 }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             }.buttonStyle(.plain).foregroundStyle(style.foreground ?? ScoutTheme.primary).padding(style.padding ?? EdgeInsets()).profileSurface(style)
+            WeeklyAvailabilitySummary(days: model.draft?.availability?.days ?? AvailabilitySchedule(timeZone: "UTC").days)
         case .rangeBar(let day, let segments, let labels, let accessibility):
             let ranges = day == nil ? segments.map { ScoutAvailabilityRangeBar.Segment(id: $0.id, startMinute: $0.startMinute, endMinute: $0.endMinute) } : dayRanges.enumerated().map { ScoutAvailabilityRangeBar.Segment(id: String($0.offset), startMinute: $0.element.startMinute, endMinute: $0.element.endsNextDay ? 1440 : $0.element.endMinute) }
             ScoutAvailabilityRangeBar(segments: ranges, scaleLabels: labels, accessibilityLabel: accessibility, style: style)
@@ -121,26 +123,48 @@ struct ProfileComponentFactory: View {
                         Button(editor.remove.label, role: .destructive) { action(editor.remove.action, nil, index) }.frame(minHeight: 44)
                     }
                 }
-                button(editor.add).disabled(dayRanges.count >= 8)
+                button(editor.add).disabled(AvailabilitySchedule.nextFreeRange(in: dayRanges) == nil)
+                ScheduleTargets(selection: selectedDays, source: editor.day)
+                if let issue = scheduleIssue {
+                    Label(issue, systemImage: "exclamationmark.circle").font(ScoutTheme.font(.body))
+                        .foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                }
             }.padding(style.padding ?? EdgeInsets()).foregroundStyle(style.foreground ?? ScoutTheme.primary).profileSurface(style)
         case .actions(let buttons):
             VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? 12) { ForEach(Array(buttons.enumerated()), id: \.offset) { button($0.element) } }
                 .padding(style.padding ?? EdgeInsets()).background(style.background ?? .clear)
         }
     }
-    private func render(_ child: ProfileNode) -> AnyView { AnyView(Self(node: child, model: model, photos: photos, dayRanges: $dayRanges, action: action)) }
+    private func render(_ child: ProfileNode) -> AnyView { AnyView(Self(node: child, model: model, photos: photos, dayRanges: $dayRanges, action: action, selectedDays: selectedDays)) }
+    private var scheduleIssue: String? {
+        do {
+            let schedule = model.draft?.availability ?? AvailabilitySchedule(timeZone: TimeZone.current.identifier)
+            _ = try schedule.replacing(selectedDays.wrappedValue, with: dayRanges)
+            return nil
+        } catch AvailabilityValidation.overlap { return "These times overlap. Adjust a range or check the next day." }
+        catch AvailabilityValidation.invalidDays { return "Choose at least one day." }
+        catch AvailabilityValidation.tooManyRanges { return model.text(.tooManyRanges) }
+        catch { return model.text(.invalidRange) }
+    }
+    private func blocked(_ operation: ProfileAction) -> Bool {
+        switch operation {
+        case .applyDay: return scheduleIssue != nil
+        case .publish: return model.busy
+        default: return false
+        }
+    }
     @ViewBuilder private func button(_ button: ProfileButton) -> some View {
         switch button.style {
-        case .primary: Button(button.label) { action(button.action, nil, nil) }.buttonStyle(ScoutPrimaryButtonStyle(style: button.presentation.nativeStyle)).disabled(model.busy)
+        case .primary: Button(button.label) { action(button.action, nil, nil) }.buttonStyle(ScoutPrimaryButtonStyle(style: button.presentation.nativeStyle)).disabled(blocked(button.action))
         case .secondary, .text:
-            Button(button.label) { action(button.action, nil, nil) }.buttonStyle(ScoutTextButtonStyle(style: button.presentation.nativeStyle)).frame(maxWidth: .infinity).disabled(model.busy)
+            Button(button.label) { action(button.action, nil, nil) }.buttonStyle(ScoutTextButtonStyle(style: button.presentation.nativeStyle)).frame(maxWidth: .infinity).disabled(blocked(button.action))
         }
     }
     private func textBinding(_ field: String) -> Binding<String> {
         Binding(get: {
             switch field { case "firstName": model.draft?.firstName ?? ""; case "age": model.draft?.age.map(String.init) ?? ""; default: model.draft?.bio ?? "" }
         }, set: { value in
-            model.edit(field == "bio" ? .photosBio : .basics) {
+            model.edit(field == "bio" ? .photosBio : .basics, deferSync: true) {
                 switch field { case "firstName": $0.firstName = value; case "age": $0.age = Int(value); default: $0.bio = value }
             }
         })
@@ -181,7 +205,13 @@ struct ProfileComponentFactory: View {
                     } label: {
                         if selected == minute { Label(time(minute), systemImage: "checkmark") }
                         else { Text(time(minute)) }
-                    }
+                    }.disabled(dayRanges.indices.contains { other in
+                        guard other != index, dayRanges.indices.contains(index) else { return false }
+                        let range = dayRanges[other]
+                        let end = range.endsNextDay ? 1440 : range.endMinute
+                        if start { return minute >= range.startMinute && minute < end }
+                        return !dayRanges[index].endsNextDay && minute > range.startMinute && minute <= end
+                    })
                 }
             } label: {
                 Text(time(selected)).font(ScoutTheme.font(.body)).foregroundStyle(ScoutTheme.primary)

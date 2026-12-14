@@ -17,6 +17,7 @@ public final class ProfileModel {
     private let store: any ProfileDraftStoring
     private var userID: UUID?
     private var generation = UUID()
+    private var deferringText = false
     private var debounce: Task<Void, Never>?
     private var drainTask: Task<Void, Never>?
     public init(provider: any ProfileProviding, store: any ProfileDraftStoring) { self.provider = provider; self.store = store }
@@ -24,6 +25,7 @@ public final class ProfileModel {
         snapshot?.messages[key] ?? (key == .loading ? "Loading your profile…" : key == .retry ? "Retry" : "Your profile could not be saved. Try again.")
     }
     public func clear() {
+        deferringText = false
         debounce?.cancel(); debounce = nil; drainTask?.cancel(); drainTask = nil; generation = UUID(); userID = nil
         snapshot = nil; local = nil; busy = false; message = nil; fieldErrors = [:]; unauthorized = false
     }
@@ -33,9 +35,9 @@ public final class ProfileModel {
         let epoch = generation; busy = true; message = nil
         defer { if generation == epoch { busy = false } }
         do {
-            let saved = try store.read(userID: userID)
             let state = try await provider.load(userID: userID)
             guard generation == epoch else { return }
+            let saved = try store.read(userID: userID)
             snapshot = state
             if let saved {
                 local = saved
@@ -48,21 +50,24 @@ public final class ProfileModel {
         } catch { if generation == epoch { failure(error) } }
     }
     /// Persist before scheduling a request; edits made during a save remain dirty.
-    public func edit(_ section: ProfileSection, change: (inout ProfileDraft) -> Void) {
+    public func edit(_ section: ProfileSection, deferSync: Bool = false, change: (inout ProfileDraft) -> Void) {
         guard section != .overview, var next = local else { return }
         change(&next.draft); next.dirty.insert(section)
         do {
             try store.write(next, userID: next.userID); local = next
-            scheduleSave()
+            deferringText = deferSync
+            if deferSync { debounce?.cancel() } else { scheduleSave() }
         } catch { failure(error) }
     }
     public func select(_ section: ProfileSection) {
         guard var next = local else { return }
+        deferringText = false
         next.section = section; next.resumeDirty = true
         do { try store.write(next, userID: next.userID); local = next; scheduleSave() }
         catch { failure(error) }
     }
     private func scheduleSave() {
+        guard !deferringText else { return }
         debounce?.cancel()
         let epoch = generation
         debounce = Task { [weak self] in
@@ -72,18 +77,19 @@ public final class ProfileModel {
             guard self.drainTask == nil else { return }
             self.drainTask = Task { [weak self] in
                 guard let self, self.generation == epoch, !Task.isCancelled else { return }
-                await self.save()
+                if !self.deferringText { await self.save() }
                 if self.generation == epoch { self.drainTask = nil }
             }
         }
     }
     public func save() async {
+        deferringText = false
         guard !busy, let actor = userID, local != nil else { return }
         let epoch = generation; busy = true; message = nil; fieldErrors = [:]
         defer { if generation == epoch { busy = false } }
         do {
             while generation == epoch, !Task.isCancelled {
-                guard var record = local else { return }
+                guard !deferringText, var record = local else { return }
                 if record.pending == nil {
                     if let section = ProfileSection.allCases.first(where: { record.dirty.contains($0) }) {
                         let mutation = try mutation(section, record: record)

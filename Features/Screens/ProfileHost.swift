@@ -12,6 +12,7 @@ struct ProfileHost: View {
     let published: () -> Void
     @State private var confirmDiscard = false
     @State private var day: Int?
+    @State private var selectedDays = Set<Int>()
     @State private var ranges: [AvailabilityRange] = []
     @State private var photos: [UUID: UIImage] = [:]
     @State private var picker = false
@@ -33,7 +34,7 @@ struct ProfileHost: View {
                 ScrollView {
                     VStack(spacing: 16) {
                         if let current {
-                            ProfileComponentFactory(node: current, model: model, photos: photos, dayRanges: $ranges, action: dispatch, omitNavigation: true)
+                            ProfileComponentFactory(node: current, model: model, photos: photos, dayRanges: $ranges, action: dispatch, omitNavigation: true, selectedDays: $selectedDays)
                         } else { ScoutLoadingScreen(model.text(.loading)) }
                         if let message = model.message {
                             VStack(alignment: .leading, spacing: 12) {
@@ -59,7 +60,7 @@ struct ProfileHost: View {
             }
         }.scrollDismissesKeyboard(.interactively).background(ScoutAtmosphere())
             .overlay(alignment: .bottom) {
-                if model.busy || processing {
+                if processing {
                     ScoutLoadingIndicator(model.text(.saving)).padding(12).background(ScoutTheme.canvas, in: Capsule()).allowsHitTesting(false)
                 }
             }
@@ -125,7 +126,8 @@ struct ProfileHost: View {
             if day != nil { day = nil; ranges = [] } else { model.select(.overview) }
         case .editSection(let section): day = nil; model.select(section)
         case .saveSection:
-            Task { await model.save(); if model.message == nil && model.local?.pending == nil { model.select(.overview) } }
+            model.select(.overview)
+            Task { await model.save() }
         case .publish:
             guard !model.busy, !processing else { return }
             Task { await model.publish(); if model.canSwipe && model.message == nil { published() } }
@@ -151,18 +153,17 @@ struct ProfileHost: View {
             guard let current else { return }
             zoneLabels = findZone(current); zone = model.draft?.availability?.timeZone ?? TimeZone.current.identifier; zoneSearch = ""
         case .editDay(let value):
-            day = value; ranges = model.draft?.availability?.days.first(where: { $0.day == value })?.ranges ?? []
+            day = value; selectedDays = [value]; ranges = model.draft?.availability?.days.first(where: { $0.day == value })?.ranges ?? []
         case .addRange(let value):
             guard day == value, ranges.count < 8 else { return }
-            ranges.append(.init(startMinute: 1080, endMinute: 1200))
+            if let free = AvailabilitySchedule.nextFreeRange(in: ranges) { ranges.append(free) }
         case .removeRange(let value):
             guard day == value, let index, ranges.indices.contains(index) else { return }; ranges.remove(at: index)
         case .applyDay(let value):
             guard day == value else { return }
             do {
                 var schedule = model.draft?.availability ?? .init(timeZone: TimeZone.current.identifier)
-                schedule.days[value - 1].ranges = ranges
-                schedule = try schedule.normalized()
+                schedule = try schedule.replacing(selectedDays, with: ranges)
                 model.edit(.availability) { $0.availability = schedule }
                 day = nil; ranges = []
             } catch { model.deviceFailure(error) }

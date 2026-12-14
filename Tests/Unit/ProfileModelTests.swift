@@ -5,6 +5,40 @@ import XCTest
 @MainActor
 final class ProfileModelTests: XCTestCase {
     let actor = UUID(uuidString: "10000000-0000-4000-8000-000000000001")!
+    func testEarlierReceiptDoesNotFlushOrReplaceActiveTyping() async throws {
+        let provider = try ProfileTestProvider(data: ContractTestSupport.fixture("profile-builder"), pause: true)
+        let model = ProfileModel(provider: provider, store: ProfileMemoryStore())
+        await model.load(userID: actor)
+        model.edit(.photosBio) { $0.bio = "Earlier" }
+        let saving = Task { await model.save() }
+        await provider.waitUntilPaused()
+        model.edit(.photosBio, deferSync: true) { $0.bio = "Still composing" }
+        await provider.resume()
+        await saving.value
+        let calls = await provider.bodies
+        XCTAssertEqual(calls.count, 1)
+        XCTAssertEqual(model.draft?.bio, "Still composing")
+        model.select(.overview)
+        await model.save()
+        XCTAssertEqual(model.snapshot?.draft.bio, "Still composing")
+        model.clear()
+    }
+
+    func testTypingRetainsDraftWithoutNetworkUntilSectionSave() async throws {
+        let provider = try ProfileTestProvider(data: ContractTestSupport.fixture("profile-builder"))
+        let store = ProfileMemoryStore()
+        let model = ProfileModel(provider: provider, store: store)
+        await model.load(userID: actor)
+        model.edit(.photosBio, deferSync: true) { $0.bio = "Still typing" }
+        try await Task.sleep(for: .milliseconds(750))
+        let requests = await provider.bodies
+        XCTAssertTrue(requests.isEmpty)
+        XCTAssertEqual(try store.read(userID: actor)?.draft.bio, "Still typing")
+        await model.save()
+        XCTAssertEqual(model.snapshot?.draft.bio, "Still typing")
+        model.clear()
+    }
+
     func testLostResponseRetriesIdenticalBodyBeforeSavingNewEditsAndSurvivesModelRestart() async throws {
         let provider = try ProfileTestProvider(data: ContractTestSupport.fixture("profile-builder"), loseFirstResponse: true)
         let store = ProfileMemoryStore()
