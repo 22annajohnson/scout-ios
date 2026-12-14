@@ -244,7 +244,7 @@ public struct ScoutMainTabs: View {
                 if let match = model.confirmedMatch {
                     GeometryReader { geometry in
                         ScrollView {
-                            SwipeMatchFactory(node: match.candidate.matchPresentation, candidateID: match.candidate.id, model: model, currentPhoto: currentPhoto, dismiss: model.dismissMatch, openMessages: {
+                            SwipeMatchFactory(node: match.candidate.matchPresentation, candidateID: match.candidate.id, model: model, currentPhoto: currentPhoto, dismiss: model.dismissMatch, animateEntrance: !forceReduceMotion, openMessages: {
                                 model.dismissMatch()
                                 selected = .messages
                                 Task { await inbox?.open(match.event) }

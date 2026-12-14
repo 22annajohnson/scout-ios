@@ -6,7 +6,13 @@ public struct ScoutMatchPortraits: View {
     let currentPhoto, candidatePhoto: Data?
     let style: ScoutComponentStyle
     @Environment(\.dynamicTypeSize) private var dynamicType
-    public init(you: String, status: String, name: String, sport: String, currentPhoto: Data?, candidatePhoto: Data?, style: ScoutComponentStyle = .init()) {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var settled = false
+    private let animateEntrance: Bool
+    private var atRest: Bool { settled || reduceMotion || !animateEntrance }
+
+    public init(you: String, status: String, name: String, sport: String, currentPhoto: Data?, candidatePhoto: Data?, style: ScoutComponentStyle = .init(), animateEntrance: Bool = true) {
+        self.animateEntrance = animateEntrance
         self.you = you; self.status = status; self.name = name; self.sport = sport
         self.currentPhoto = currentPhoto; self.candidatePhoto = candidatePhoto; self.style = style
     }
@@ -20,6 +26,7 @@ public struct ScoutMatchPortraits: View {
                     Text(status).font(ScoutTheme.swipeFont(size: 10, weight: .bold)).foregroundStyle(Color("scout-brand-violet", bundle: .module))
                 }.padding(.horizontal, 8).frame(width: available * 156 / 340, height: dynamicType.isAccessibilitySize ? 350 : 250)
                     .background(Color("scout-promo-violet", bundle: .module), in: RoundedRectangle(cornerRadius: 28))
+                    .offset(x: atRest ? 0 : -20, y: atRest ? 0 : 10)
                 VStack(spacing: 12) {
                     portrait(candidatePhoto).frame(width: available * 184 / 340, height: 210).clipped()
                     Text(name).font(ScoutTheme.swipeFont(size: 22, weight: .bold)).lineLimit(2)
@@ -27,8 +34,13 @@ public struct ScoutMatchPortraits: View {
                     Spacer(minLength: 0)
                 }.frame(width: available * 184 / 340, height: dynamicType.isAccessibilitySize ? 390 : 290)
                     .background(ScoutTheme.panel).clipShape(RoundedRectangle(cornerRadius: 28))
+                    .offset(x: atRest ? 0 : 20, y: atRest ? 0 : 10)
             }.frame(maxWidth: .infinity, maxHeight: .infinity).multilineTextAlignment(style.alignment == nil ? .center : style.textAlignment)
         }.frame(height: dynamicType.isAccessibilitySize ? 410 : 310).foregroundStyle(style.foreground ?? ScoutTheme.primary)
+        .onAppear {
+            guard !atRest else { settled = true; return }
+            withAnimation(.spring(duration: 0.4, bounce: 0.12)) { settled = true }
+        }
     }
     @ViewBuilder private func portrait(_ data: Data?) -> some View {
         if let data, let image = UIImage(data: data) {
