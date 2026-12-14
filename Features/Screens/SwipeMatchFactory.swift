@@ -9,6 +9,7 @@ struct SwipeMatchFactory: View {
     let model: SwipeModel
     let currentPhoto: Data?
     let dismiss: () -> Void
+    var openMessages: (() -> Void)? = nil
     private var style: ScoutComponentStyle { node.presentation.nativeStyle }
     var body: some View {
         if case .portable(let component) = node.content {
@@ -61,11 +62,16 @@ struct SwipeMatchFactory: View {
                                 candidatePhoto: model.imageData(photoID: portraits.candidatePhotoID, candidateID: candidateID), style: style)
                 .task(id: portraits.candidatePhotoID) { await model.photo(.init(id: portraits.candidatePhotoID, accessibilityLabel: portraits.candidateName), candidateID: candidateID) }
         case .actions(let label, let buttonStyle):
+            if let openMessages {
+                Button("View in Messages", action: openMessages)
+                    .buttonStyle(ScoutPrimaryButtonStyle(style: .init()))
+                    .accessibilityIdentifier("swipe.match.messages")
+            }
             Button(label, action: dismiss).buttonStyle(ScoutMatchButtonStyle(style: buttonStyle.nativeStyle))
                 .accessibilityIdentifier("swipe.match.continue")
         }
     }
     private func render(_ child: SwipeMatchNode) -> AnyView {
-        AnyView(SwipeMatchFactory(node: child, candidateID: candidateID, model: model, currentPhoto: currentPhoto, dismiss: dismiss))
+        AnyView(SwipeMatchFactory(node: child, candidateID: candidateID, model: model, currentPhoto: currentPhoto, dismiss: dismiss, openMessages: openMessages))
     }
 }

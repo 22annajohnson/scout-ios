@@ -29,7 +29,7 @@ struct PlayerJourneyHost: View {
                         Task { await model.load(userID: userID) }
                     },
                     authorizeDecision: {
-                        guard model.canSwipe else { editing = true; return false }
+                        guard model.canSwipe else { model.select(.overview); editing = true; return false }
                         return true
                     }, signOut: signOut)
                     .accessibilityHidden(editing).allowsHitTesting(!editing)

@@ -24,17 +24,38 @@ struct ProfileHost: View {
     @State private var zoneSearch = ""
     private var current: ProfileNode? { day.flatMap { model.snapshot?.days[$0] } ?? model.snapshot?.screens[model.section] }
     var body: some View {
-        ScrollView {
-            if let current {
-                ProfileComponentFactory(node: current, model: model, photos: photos, dayRanges: $ranges, action: dispatch)
-            } else { ScoutLoadingScreen(model.text(.loading)) }
-            if let message = model.message {
-                VStack(spacing: 8) {
-                    Text(message)
-                    ForEach(model.fieldErrors.sorted(by: { $0.key < $1.key }), id: \.key) { Text($0.value) }
-                    Button(model.text(.retry)) { Task { await model.save() } }.disabled(model.busy || processing)
-                    Button(model.text(.discard), role: .destructive) { confirmDiscard = true }.disabled(model.busy || processing)
-                }.font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.primary).padding(24)
+        VStack(spacing: 0) {
+            if let header = current?.children.first(where: { if case .navigation = $0.content { return true }; return false }) {
+                ProfileComponentFactory(node: header, model: model, photos: photos, dayRanges: $ranges, action: dispatch)
+                    .padding(.horizontal, 24).padding(.top, 8)
+            }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 16) {
+                        if let current {
+                            ProfileComponentFactory(node: current, model: model, photos: photos, dayRanges: $ranges, action: dispatch, omitNavigation: true)
+                        } else { ScoutLoadingScreen(model.text(.loading)) }
+                        if let message = model.message {
+                            VStack(alignment: .leading, spacing: 12) {
+                                Text(message).font(ScoutTheme.font(.headline))
+                                ForEach(model.fieldErrors.sorted(by: { $0.key < $1.key }), id: \.key) { Text($0.value) }
+                                if model.fieldErrors.isEmpty {
+                                    Button(model.text(.retry)) { Task { await model.save() } }.disabled(model.busy || processing)
+                                    Button(model.text(.discard), role: .destructive) { confirmDiscard = true }.disabled(model.busy || processing)
+                                } else {
+                                    Button(model.text(.keepEditing)) { model.dismissMessage() }
+                                }
+                            }.font(ScoutTheme.font(.body)).foregroundStyle(ScoutTheme.primary)
+                                .fixedSize(horizontal: false, vertical: true).padding(16)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(ScoutTheme.panel, in: RoundedRectangle(cornerRadius: 16))
+                                .padding(.horizontal, 24).padding(.bottom, 32).id("profile.error")
+                        }
+                    }
+                }.id(day.map(String.init) ?? model.section.rawValue)
+                    .onChange(of: model.message) { _, message in
+                        if message != nil { proxy.scrollTo("profile.error", anchor: .bottom) }
+                    }
             }
         }.scrollDismissesKeyboard(.interactively).background(ScoutAtmosphere())
             .overlay(alignment: .bottom) {
@@ -99,7 +120,7 @@ struct ProfileHost: View {
     private func dispatch(_ action: ProfileAction, _ photoID: UUID?, _ index: Int?) {
         switch action {
         case .close:
-            if day != nil { day = nil; ranges = [] } else { close() }
+            if day != nil { day = nil; ranges = [] } else if model.section != .overview { model.select(.overview) } else { close() }
         case .back:
             if day != nil { day = nil; ranges = [] } else { model.select(.overview) }
         case .editSection(let section): day = nil; model.select(section)

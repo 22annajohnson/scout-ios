@@ -160,4 +160,33 @@ final class JourneyTests: XCTestCase {
         XCTAssertFalse(app.buttons["swipe.match.close"].exists)
     }
 
+
+    @MainActor func testOptInProfileHeaderStaysFixedAndDetailReturnsToOverview() throws {
+        guard FileManager.default.fileExists(atPath: "/private/tmp/scout-local-journey-navigation") else {
+            throw XCTSkip("Requires a completed local profile")
+        }
+        let app = XCUIApplication()
+        app.launchEnvironment["SCOUT_UNIT_TEST_HOST"] = "0"
+        app.launchEnvironment["SCOUT_BFF_URL"] = "http://127.0.0.1:8089"
+        app.launch()
+        let menu = app.buttons["navigation.toggle"]
+        continueAfterFailure = false
+        XCTAssertTrue(menu.waitForExistence(timeout: 20), app.debugDescription)
+        menu.tap()
+        app.buttons["tab.profile"].tap()
+        app.buttons["Build your profile"].tap()
+        let game = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Your game")).firstMatch
+        XCTAssertTrue(game.waitForExistence(timeout: 10))
+        let logo = app.images["brand.scout"].firstMatch
+        let top = logo.frame.minY
+        XCTAssertGreaterThan(top, 50)
+        app.swipeUp()
+        XCTAssertEqual(logo.frame.minY, top, accuracy: 1)
+        game.tap()
+        XCTAssertTrue(app.staticTexts["How is your game?"].waitForExistence(timeout: 5))
+        app.swipeUp()
+        XCTAssertEqual(logo.frame.minY, top, accuracy: 1)
+        app.buttons["xmark"].firstMatch.tap()
+        XCTAssertTrue(game.waitForExistence(timeout: 5))
+    }
 }

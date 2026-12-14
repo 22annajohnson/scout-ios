@@ -16,6 +16,7 @@ public final class SwipeModel {
     public private(set) var sending = false
     public struct ConfirmedMatch: Identifiable {
         public let id: UUID
+        public let event: MatchEvent
         public let candidate: SwipeCandidate
     }
     public private(set) var confirmedMatches: [ConfirmedMatch] = []
@@ -176,7 +177,7 @@ public final class SwipeModel {
                         // Persist delivery before presentation; a restored receipt must never celebrate again.
                         try await inbox.acknowledge(event.id, kind: .celebration, userID: userID)
                         guard generation == epoch, !Task.isCancelled else { return }
-                        if shownMatchIDs.insert(matchID).inserted { confirmedMatches.append(.init(id: matchID, candidate: candidate)) }
+                        if shownMatchIDs.insert(matchID).inserted { confirmedMatches.append(.init(id: matchID, event: event, candidate: candidate)) }
                     }
                     pendingCelebrations[matchID] = nil
                 } catch {

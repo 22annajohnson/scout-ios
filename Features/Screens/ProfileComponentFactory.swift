@@ -9,12 +9,16 @@ struct ProfileComponentFactory: View {
     let photos: [UUID: UIImage]
     @Binding var dayRanges: [AvailabilityRange]
     let action: (ProfileAction, UUID?, Int?) -> Void
+    var omitNavigation = false
     private var style: ScoutComponentStyle { node.presentation.nativeStyle }
     var body: some View {
         switch node.content {
         case .screen:
             VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? 20) {
-                ForEach(node.children) { render($0) }
+                ForEach(node.children) { child in
+                    if case .navigation = child.content, omitNavigation { EmptyView() }
+                    else { render(child) }
+                }
             }.frame(maxWidth: .infinity, alignment: style.frameAlignment)
                 .padding(style.padding ?? EdgeInsets(top: 24, leading: 24, bottom: 24, trailing: 24))
                 .background(style.background ?? .clear)
@@ -83,10 +87,11 @@ struct ProfileComponentFactory: View {
                 Text(helper).font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary)
                 button(use)
                 if let location = model.draft?.location {
-                    HStack { Text(radius); Spacer(); Text("\(location.radiusKm.formatted()) \(unit)") }
-                    Slider(value: Binding(get: { Double(model.draft?.location?.radiusKm ?? 25) }, set: { value in
-                        model.edit(.location) { $0.location?.radiusKm = Int(value) }
-                    }), in: 1...100, step: 1).accessibilityLabel(radius).tint(ScoutTheme.mint)
+                    let miles = max(1, Int((Double(location.radiusKm) / 1.609344).rounded()))
+                    HStack { Text(radius); Spacer(); Text("\(miles) \(unit == "km" ? "mi" : unit)") }
+                    Slider(value: Binding(get: { Double(miles) }, set: { value in
+                        model.edit(.location) { $0.location?.radiusKm = Int((value * 1.609344).rounded()) }
+                    }), in: 1...62, step: 1).accessibilityLabel(radius).accessibilityValue("\(miles) miles").tint(ScoutTheme.mint)
                 }
             }.padding(style.padding ?? EdgeInsets()).foregroundStyle(style.foreground ?? ScoutTheme.primary).profileSurface(style)
         case .day(let day, let label, let empty, let add, let edit, let operation):
@@ -165,12 +170,26 @@ struct ProfileComponentFactory: View {
         return (calendar.date(from: components) ?? .distantPast).formatted(date: .omitted, time: .shortened)
     }
     private func minutePicker(_ label: String, index: Int, start: Bool) -> some View {
-        Picker(label, selection: Binding(get: { dayRanges.indices.contains(index) ? (start ? dayRanges[index].startMinute : dayRanges[index].endMinute) : 0 }, set: { value in
-            guard dayRanges.indices.contains(index) else { return }
-            if start { dayRanges[index].startMinute = value } else { dayRanges[index].endMinute = value }
-        })) {
-            ForEach(Array(stride(from: 0, through: start ? 1425 : 1440, by: 15)), id: \.self) { Text(time($0)).tag($0) }
-        }.pickerStyle(.menu).frame(maxWidth: .infinity, minHeight: 56).accessibilityLabel(label)
+        let selected = dayRanges.indices.contains(index) ? (start ? dayRanges[index].startMinute : dayRanges[index].endMinute) : 0
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(label).font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary)
+            Menu {
+                ForEach(Array(stride(from: 0, through: start ? 1425 : 1440, by: 15)), id: \.self) { minute in
+                    Button {
+                        guard dayRanges.indices.contains(index) else { return }
+                        if start { dayRanges[index].startMinute = minute } else { dayRanges[index].endMinute = minute }
+                    } label: {
+                        if selected == minute { Label(time(minute), systemImage: "checkmark") }
+                        else { Text(time(minute)) }
+                    }
+                }
+            } label: {
+                Text(time(selected)).font(ScoutTheme.font(.body)).foregroundStyle(ScoutTheme.primary)
+                    .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+                    .background(ScoutTheme.canvas, in: RoundedRectangle(cornerRadius: 18))
+                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(ScoutTheme.border))
+            }.accessibilityLabel(label).accessibilityValue(time(selected))
+        }
     }
 }
 

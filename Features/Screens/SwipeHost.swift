@@ -194,7 +194,7 @@ public struct ScoutMainTabs: View {
                     guard model.canDecide, authorizeDecision() else { return }
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     Task { await model.decide(decision) }
-                }.padding(.bottom, 12)
+                }.padding(.bottom, 2)
             }
         }.background(ScoutTheme.canvas).foregroundStyle(ScoutTheme.primary)
             .overlay(alignment: .top) {
@@ -221,7 +221,11 @@ public struct ScoutMainTabs: View {
                 if let match = model.confirmedMatch {
                     GeometryReader { geometry in
                         ScrollView {
-                            SwipeMatchFactory(node: match.candidate.matchPresentation, candidateID: match.candidate.id, model: model, currentPhoto: currentPhoto, dismiss: model.dismissMatch)
+                            SwipeMatchFactory(node: match.candidate.matchPresentation, candidateID: match.candidate.id, model: model, currentPhoto: currentPhoto, dismiss: model.dismissMatch, openMessages: {
+                                model.dismissMatch()
+                                selected = .messages
+                                Task { await inbox?.open(match.event) }
+                            })
                                 .frame(minHeight: geometry.size.height, alignment: .top).id(match.id)
                         }.background(ScoutTheme.canvas).accessibilityAddTraits(.isModal).accessibilityIdentifier("swipe.match")
                             .transition(.opacity)

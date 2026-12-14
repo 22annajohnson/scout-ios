@@ -13,7 +13,7 @@ public struct ScoutProfilePhotoTile: View {
     }
     public var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(spacing: 8) {
                 if let image {
                     image.resizable().scaledToFill().frame(width: 78, height: 78)
                         .clipShape(RoundedRectangle(cornerRadius: 12)).accessibilityHidden(true)
@@ -21,13 +21,13 @@ public struct ScoutProfilePhotoTile: View {
                 } else if state == .uploading || state == .saved {
                     ProgressView().tint(ScoutTheme.cyan).frame(width: 78, height: 78)
                 } else {
-                    Text("+").font(ScoutTheme.swipeFont(size: 24, weight: .black))
+                    Image(systemName: "plus").font(.title2.bold()).frame(height: 78)
                         .foregroundStyle(ScoutTheme.cyan).accessibilityHidden(true)
                 }
                 Text(label).font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary)
-                    .frame(width: 78, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             }
-            .frame(minHeight: 114).padding(8)
+            .frame(maxWidth: .infinity, minHeight: 114).padding(8)
             .background(ScoutTheme.panel, in: RoundedRectangle(cornerRadius: 16))
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(ScoutTheme.border))
         }.buttonStyle(.plain).disabled(state == .uploading)
