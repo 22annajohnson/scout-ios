@@ -149,13 +149,24 @@ struct ProfileComponentFactory: View {
     private func blocked(_ operation: ProfileAction) -> Bool {
         switch operation {
         case .applyDay: return scheduleIssue != nil
-        case .publish: return model.busy
+        case .publish: return model.busy || model.publishing
         default: return false
         }
     }
     @ViewBuilder private func button(_ button: ProfileButton) -> some View {
         switch button.style {
-        case .primary: Button(button.label) { action(button.action, nil, nil) }.buttonStyle(ScoutPrimaryButtonStyle(style: button.presentation.nativeStyle)).disabled(blocked(button.action))
+        case .primary:
+            Button { action(button.action, nil, nil) } label: {
+                if button.action == .publish && model.publishing {
+                    ProgressView().tint(ScoutTheme.inverse)
+                        .accessibilityLabel(model.text(.saving))
+                        .accessibilityIdentifier("profile.publishing")
+                } else {
+                    Text(button.label)
+                }
+            }
+            .buttonStyle(ScoutPrimaryButtonStyle(style: button.presentation.nativeStyle))
+            .disabled(blocked(button.action))
         case .secondary, .text:
             Button(button.label) { action(button.action, nil, nil) }.buttonStyle(ScoutTextButtonStyle(style: button.presentation.nativeStyle)).frame(maxWidth: .infinity).disabled(blocked(button.action))
         }
