@@ -81,6 +81,22 @@ import XCTest
         XCTAssertEqual(submitted?.expectedRevision, state.revision + 1)
         XCTAssertEqual(submitted?.values, .photo(try XCTUnwrap(model.snapshot?.photoID)))
     }
+    func testNewerServerDraftAbandonsStalePhotoWithoutFinalizingIt() async throws {
+        let state = try snapshot("onboarding-saved-photo")
+        let provider = PendingPhotoProvider(state: state, succeeds: true, advanced: true)
+        let model = OnboardingModel(provider: provider)
+        await model.load(userID: state.userID)
+        model.stagePhoto(Data([9]))
+        let task = Task { await model.confirmPhoto() }
+        await provider.waitForUpload()
+        await provider.finishUpload()
+        await task.value
+        XCTAssertEqual(model.snapshot?.revision, state.revision + 2)
+        XCTAssertFalse(model.hasPendingPhoto)
+        XCTAssertEqual(model.form.photoData, Data([1, 2, 3]))
+        let calls = await provider.submissions
+        XCTAssertEqual(calls, 0)
+    }
     func testUncertainSubmissionRetryReusesKeyButChangedValuesUseNewKey() async throws {
         let state = try snapshot()
         let provider = OnboardingModelStub(state: state)
@@ -184,7 +200,10 @@ private actor PendingPhotoProvider: OnboardingProviding {
     private var uploadContinuation: CheckedContinuation<Void, Never>?
     private var startedContinuation: CheckedContinuation<Void, Never>?
     private var started = false
-    init(state: OnboardingSnapshot, succeeds: Bool = false) { self.state = state; self.succeeds = succeeds }
+    let advanced: Bool
+    init(state: OnboardingSnapshot, succeeds: Bool = false, advanced: Bool = false) {
+        self.state = state; self.succeeds = succeeds; self.advanced = advanced
+    }
     func waitForUpload() async {
         if started { return }
         await withCheckedContinuation { startedContinuation = $0 }
@@ -200,10 +219,10 @@ private actor PendingPhotoProvider: OnboardingProviding {
             uploadContinuation = continuation; startedContinuation?.resume(); startedContinuation = nil
         }
         guard succeeds else { throw ScreenFailure.unavailable }
-        state = OnboardingSnapshot(userID: state.userID, revision: revision + 1, currentStep: state.currentStep,
+        state = OnboardingSnapshot(userID: state.userID, revision: revision + (advanced ? 2 : 1), currentStep: state.currentStep,
             reachedStep: state.reachedStep, completed: false, firstName: state.firstName, age: state.age,
             sportID: state.sportID, locationStatus: state.locationStatus, latitude: state.latitude,
-            longitude: state.longitude, photoStatus: .saved, photoID: idempotencyKey, screen: state.screen)
+            longitude: state.longitude, photoStatus: .saved, photoID: advanced ? UUID() : idempotencyKey, screen: state.screen)
         return OnboardingPhotoReceipt(userID: userID, photoID: idempotencyKey, revision: revision + 1)
     }
 }

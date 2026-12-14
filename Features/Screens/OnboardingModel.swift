@@ -88,8 +88,17 @@ public final class OnboardingModel {
             guard receipt.userID == userID, receipt.revision > state.revision else { throw ScreenFailure.invalidResponse }
             let value = try await provider.load(userID: userID)
             guard generation == epoch else { return }
-            guard value.userID == userID, value.currentStep == .photo,
-                  value.revision == receipt.revision, value.photoID == receipt.photoID else {
+            guard value.userID == userID, value.revision >= receipt.revision else {
+                throw ScreenFailure.invalidResponse
+            }
+            if value.revision > receipt.revision {
+                // Another device advanced the draft. Never finalize its photo or replay a stale upload.
+                pendingUpload = nil
+                form.photoData = nil
+                try await accept(value, epoch: epoch)
+                return
+            }
+            guard value.currentStep == .photo, value.photoID == receipt.photoID else {
                 throw ScreenFailure.invalidResponse
             }
             pendingUpload = nil
