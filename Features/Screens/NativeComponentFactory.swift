@@ -9,11 +9,11 @@ public struct NativeComponentFactory: View {
     let legal: LegalConfiguration?
     let onboarding: OnboardingFormState?
     let actionsEnabled: Bool
-    let blockedActions: [ScreenAction]
+    let confirmPhoto: (() -> Void)?
     let dispatch: (ScreenAction) -> Void
     private var style: ScoutComponentStyle { node.presentation.nativeStyle }
-    public init(node: ScreenNode, form: NativeFormState, legal: LegalConfiguration? = nil, onboarding: OnboardingFormState? = nil, actionsEnabled: Bool = true, blockedActions: [ScreenAction] = [], dispatch: @escaping (ScreenAction) -> Void) {
-        self.actionsEnabled = actionsEnabled; self.blockedActions = blockedActions; self.onboarding = onboarding; self.node = node; self.form = form; self.legal = legal; self.dispatch = dispatch
+    public init(node: ScreenNode, form: NativeFormState, legal: LegalConfiguration? = nil, onboarding: OnboardingFormState? = nil, actionsEnabled: Bool = true, confirmPhoto: (() -> Void)? = nil, dispatch: @escaping (ScreenAction) -> Void) {
+        self.actionsEnabled = actionsEnabled; self.confirmPhoto = confirmPhoto; self.onboarding = onboarding; self.node = node; self.form = form; self.legal = legal; self.dispatch = dispatch
     }
     public var body: some View {
         switch node.content {
@@ -143,13 +143,17 @@ public struct NativeComponentFactory: View {
         }
     }
     private func render(_ child: ScreenNode) -> AnyView {
-        AnyView(NativeComponentFactory(node: child, form: form, legal: legal, onboarding: onboarding, actionsEnabled: actionsEnabled, blockedActions: blockedActions, dispatch: dispatch).id(child.id))
+        AnyView(NativeComponentFactory(node: child, form: form, legal: legal, onboarding: onboarding, actionsEnabled: actionsEnabled, confirmPhoto: confirmPhoto, dispatch: dispatch).id(child.id))
     }
     @ViewBuilder private func button(_ descriptor: ScreenButton, primary: Bool) -> some View {
-        if primary {
-            Button(descriptor.label) { dispatch(descriptor.action) }.disabled(!actionsEnabled || blockedActions.contains(descriptor.action) || descriptor.action == .native(.signUp) && legal?.allowsAccountCreation != true).buttonStyle(ScoutPrimaryButtonStyle(style: descriptor.presentation.nativeStyle))
+        if primary, let confirmPhoto, descriptor.action == .device(.choosePhoto) || descriptor.action == .submit(.savePhoto) {
+            Button("Save photo", action: confirmPhoto)
+                .disabled(!actionsEnabled)
+                .buttonStyle(ScoutPrimaryButtonStyle(style: descriptor.presentation.nativeStyle))
+        } else if primary {
+            Button(descriptor.label) { dispatch(descriptor.action) }.disabled(!actionsEnabled || descriptor.action == .native(.signUp) && legal?.allowsAccountCreation != true).buttonStyle(ScoutPrimaryButtonStyle(style: descriptor.presentation.nativeStyle))
         } else {
-            Button(descriptor.label) { dispatch(descriptor.action) }.disabled(!actionsEnabled || blockedActions.contains(descriptor.action) || descriptor.action == .native(.signUp) && legal?.allowsAccountCreation != true).buttonStyle(ScoutTextButtonStyle(style: descriptor.presentation.nativeStyle))
+            Button(descriptor.label) { dispatch(descriptor.action) }.disabled(!actionsEnabled || descriptor.action == .native(.signUp) && legal?.allowsAccountCreation != true).buttonStyle(ScoutTextButtonStyle(style: descriptor.presentation.nativeStyle))
         }
     }
 }
