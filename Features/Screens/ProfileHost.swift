@@ -158,7 +158,11 @@ struct ProfileHost: View {
             Task { await model.save() }
         case .publish:
             guard !model.busy, !processing else { return }
-            Task { await model.publish(); if model.canSwipe && model.message == nil { published() } }
+            Task {
+                guard !model.publishing, !model.busy else { return }
+                await model.publish()
+                if model.canSwipe && model.message == nil { published() }
+            }
         case .useLocation:
             guard deviceTask == nil, !processing else { return }
             deviceTask = Task {

@@ -106,6 +106,23 @@ final class ProfileModelTests: XCTestCase {
         XCTAssertFalse(restored.canSwipe)
         restored.clear()
     }
+    func testPublishShowsProgressUntilResponseAndIgnoresDoubleTap() async throws {
+        let provider = try ProfileTestProvider(data: ContractTestSupport.fixture("profile-builder"), pause: true)
+        let model = ProfileModel(provider: provider, store: ProfileMemoryStore())
+        await model.load(userID: actor)
+        XCTAssertFalse(model.publishing)
+        let task = Task { await model.publish() }
+        await provider.waitUntilPaused()
+        XCTAssertTrue(model.publishing)
+        await model.publish()
+        XCTAssertTrue(model.publishing)
+        await provider.resume()
+        await task.value
+        XCTAssertFalse(model.publishing)
+        XCTAssertNotNil(model.message)
+        let calls = await provider.bodies
+        XCTAssertEqual(calls.count, 1)
+    }
     func testIncompletePublicationDoesNotTrapLaterPrivateEditsBehindRejectedRequest() async throws {
         let provider = try ProfileTestProvider(data: ContractTestSupport.fixture("profile-builder"))
         let model = ProfileModel(provider: provider, store: ProfileMemoryStore())

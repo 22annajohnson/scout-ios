@@ -7,6 +7,7 @@ public final class ProfileModel {
     public private(set) var snapshot: ProfileSnapshot?
     public private(set) var local: ProfileLocalDraft?
     public private(set) var busy = false
+    public private(set) var publishing = false
     public private(set) var message: String?
     public private(set) var fieldErrors: [String: String] = [:]
     public private(set) var unauthorized = false
@@ -29,7 +30,7 @@ public final class ProfileModel {
         radiusAttempt = nil
         deferringSync = false
         debounce?.cancel(); debounce = nil; drainTask?.cancel(); drainTask = nil; generation = UUID(); userID = nil
-        snapshot = nil; local = nil; busy = false; message = nil; fieldErrors = [:]; unauthorized = false
+        snapshot = nil; local = nil; busy = false; publishing = false; message = nil; fieldErrors = [:]; unauthorized = false
     }
     public func load(userID: UUID) async {
         if self.userID != userID { clear(); self.userID = userID }
@@ -169,8 +170,12 @@ public final class ProfileModel {
         }
     }
     public func publish() async {
+        guard !publishing, !busy, userID != nil else { return }
+        let publicationEpoch = generation
+        publishing = true
+        defer { if generation == publicationEpoch { publishing = false } }
         await save()
-        guard !busy, let actor = userID, var record = local, record.pending == nil,
+        guard generation == publicationEpoch, !busy, let actor = userID, var record = local, record.pending == nil,
               record.dirty.isEmpty, !record.resumeDirty else { return }
         let epoch = generation; busy = true; message = nil
         defer {
