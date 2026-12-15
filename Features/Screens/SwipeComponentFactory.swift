@@ -58,6 +58,15 @@ struct SwipeComponentFactory: View {
     }
 }
 
+/// Only the gallery sets layout bounds. Aspect-fill overflow must never move the badge or identity.
+struct SwipePhotoSurface<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ScoutTheme.panel.overlay { content() }.clipped()
+    }
+}
+
 private struct SwipePhotoGallery: View {
     let photos: [SwipePhoto]
     let distance: String?
@@ -72,8 +81,7 @@ private struct SwipePhotoGallery: View {
     var body: some View {
         ZStack(alignment: .bottomLeading) {
             let photo = photos[selected]
-            ZStack {
-                ScoutTheme.panel
+            SwipePhotoSurface {
                 if let data = model.imageData(photoID: photo.id, candidateID: candidateID), let image = UIImage(data: data) {
                     Image(uiImage: image).resizable().scaledToFill()
                 } else {
@@ -82,7 +90,7 @@ private struct SwipePhotoGallery: View {
                         Text(model.text(.photoUnavailable)).font(ScoutTheme.font(.caption))
                     }.foregroundStyle(style.secondaryForeground ?? ScoutTheme.secondary)
                 }
-            }.clipped().accessibilityLabel(photo.accessibilityLabel)
+            }.accessibilityLabel(photo.accessibilityLabel)
                 .task(id: photo.id) { await model.photo(photo, candidateID: candidateID) }
             LinearGradient(stops: [.init(color: ScoutTheme.canvas.opacity(0.05), location: 0.35), .init(color: ScoutTheme.canvas.opacity(0.7), location: 0.7), .init(color: ScoutTheme.canvas, location: 1)], startPoint: .top, endPoint: .bottom).allowsHitTesting(false)
             if let identity {
