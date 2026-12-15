@@ -1,6 +1,17 @@
 import XCTest
 
 final class SwipeTests: XCTestCase {
+    @MainActor func testWrappedNameAndAgeShareOneAccessibleLabel() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--swipe-fixture", "--swipe-long-name", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXL"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Demo Luis Diaz, 40"].waitForExistence(timeout: 10))
+        let capture = XCTAttachment(screenshot: app.screenshot())
+        capture.name = "Wrapped name and age"
+        capture.lifetime = .keepAlways
+        add(capture)
+    }
+
     @MainActor func testSlowRetryKeepsEmptyStateInPlace() {
         let app = XCUIApplication()
         app.launchArguments = ["--swipe-fixture", "--swipe-retry-demo"]

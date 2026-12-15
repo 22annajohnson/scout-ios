@@ -53,6 +53,14 @@ private actor SwipePreviewProvider: SwipeProviding, MatchInboxProviding {
                 galleryParameters["photos"] = (1...2).map { photo in
                     ["id": String(format: "30000000-0000-4000-8000-%012d", photo), "accessibilityLabel": "Development photo \(photo)"]
                 }
+                if ProcessInfo.processInfo.arguments.contains("--swipe-long-name"),
+                   var identities = gallery["components"] as? [[String: Any]],
+                   var identity = identities.first?["parameters"] as? [String: Any] {
+                    identity["name"] = "Demo Luis Diaz"
+                    identity["age"] = 40
+                    identities[0]["parameters"] = identity
+                    gallery["components"] = identities
+                }
                 gallery["parameters"] = galleryParameters; children[galleryIndex] = gallery
             }
             if ProcessInfo.processInfo.arguments.contains("--swipe-traits"),
