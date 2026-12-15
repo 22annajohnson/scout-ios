@@ -2,6 +2,24 @@ import XCTest
 
 /// Explicit opt-in, local-only integration. Uses the existing native session; never handles credentials.
 final class JourneyTests: XCTestCase {
+    @MainActor func testBioKeyboardDismissalPreservesMultilineDraft() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--bio-editor-fixture"]
+        app.launch()
+        let bio = app.textFields["About you"]
+        XCTAssertTrue(bio.waitForExistence(timeout: 10))
+        let done = app.buttons["profile.bio.dismiss"]
+        XCTAssertFalse(done.exists)
+        bio.tap()
+        bio.typeText("Weekend games\nDoubles")
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        done.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(bio.value as? String, "Weekend games\nDoubles")
+    }
+
     @MainActor func testOptInRadiusConsentOnIsolatedBackend() throws {
         guard FileManager.default.fileExists(atPath: "/private/tmp/scout-radius-integration") else {
             throw XCTSkip("Requires isolated development radius data on 8090")
