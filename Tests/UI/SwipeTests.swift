@@ -44,6 +44,18 @@ final class SwipeTests: XCTestCase {
         XCTAssertEqual(card.value as? String, candidate)
     }
 
+    @MainActor func testFindingPlayersIsCentered() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--swipe-fixture", "--swipe-loading-demo"]
+        app.launch()
+        let indicator = app.descendants(matching: .any)["swipe.searching"]
+        XCTAssertTrue(indicator.waitForExistence(timeout: 5))
+        XCTAssertEqual(indicator.frame.midX, app.frame.midX, accuracy: 2)
+        XCTAssertEqual(indicator.frame.midY, app.frame.midY, accuracy: 48)
+        XCTAssertTrue(app.scrollViews["swipe.card"].waitForExistence(timeout: 8))
+        XCTAssertFalse(indicator.exists)
+    }
+
     @MainActor func testSlowRetryKeepsEmptyStateInPlace() {
         let app = XCUIApplication()
         app.launchArguments = ["--swipe-fixture", "--swipe-retry-demo"]
@@ -237,14 +249,22 @@ final class SwipeTests: XCTestCase {
 
     @MainActor func testMatchAtAccessibilitySizeRemainsDismissible() {
         let app = XCUIApplication()
-        app.launchArguments = ["--swipe-fixture", "--swipe-match", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launchArguments = ["--swipe-fixture", "--swipe-match", "--long-match-name", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
         XCTAssertTrue(app.buttons["swipe.like"].waitForExistence(timeout: 10))
         app.buttons["swipe.like"].tap()
         XCTAssertTrue(app.buttons["swipe.match.close"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["swipe.match.close"].isHittable)
         let continuation = app.buttons["swipe.match.continue"]
-        for _ in 0..<6 { if continuation.isHittable { break }; app.swipeUp() }
+        XCTAssertTrue(app.buttons["swipe.match.messages"].isHittable)
+        XCTAssertFalse(app.scrollViews["swipe.match"].exists)
+        let name = app.staticTexts["swipe.match.name"]
+        XCTAssertEqual(name.label, "Demo Luis Alejandro Diaz")
+        let original = name.frame
+        app.swipeUp()
+        XCTAssertEqual(name.frame, original)
+        let capture = XCTAttachment(screenshot: app.screenshot())
+        capture.name = "Fixed match with long name"; capture.lifetime = .keepAlways; add(capture)
         XCTAssertTrue(continuation.isHittable)
         continuation.tap()
         XCTAssertTrue(app.buttons["swipe.like"].waitForExistence(timeout: 5))
@@ -310,6 +330,17 @@ final class SwipeTests: XCTestCase {
             }, evaluatedWith: nil)
             waitForExpectations(timeout: 5)
         }
+    }
+
+    @MainActor func testWrappedNameAndAgeShareOneAccessibleLabel() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--swipe-fixture", "--swipe-long-name", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXL"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Demo Luis Diaz, 40"].waitForExistence(timeout: 10))
+        let capture = XCTAttachment(screenshot: app.screenshot())
+        capture.name = "Wrapped name and age"
+        capture.lifetime = .keepAlways
+        add(capture)
     }
 
     @MainActor func testPhotoAreaSwipesDecideCardsBothWays() {

@@ -77,7 +77,10 @@ struct SwipeHost: View {
                             }.allowsHitTesting(false).accessibilityHidden(true)
                         }.clipped()
                 } else if model.displayedPhase == .idle || model.displayedPhase == .loading {
-                    Spacer(); ScoutLoadingIndicator(model.text(.loading)); Spacer()
+                    ScoutLoadingIndicator(model.text(.loading))
+                        .multilineTextAlignment(.center)
+                        .accessibilityIdentifier("swipe.searching")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 } else if showsSearchControls, let maximum = model.expansionMiles, let saveRadius {
                     ScrollView {
                         SwipeRadiusOffer(current: model.savedMiles, maximum: maximum, accept: { miles in
@@ -250,17 +253,17 @@ public struct ScoutMainTabs: View {
             .allowsHitTesting(model.confirmedMatch == nil)
             .overlay {
                 if let match = model.confirmedMatch {
-                    GeometryReader { geometry in
-                        ScrollView {
-                            SwipeMatchFactory(node: match.candidate.matchPresentation, candidateID: match.candidate.id, model: model, currentPhoto: currentPhoto, dismiss: model.dismissMatch, animateEntrance: !forceReduceMotion, openMessages: {
-                                model.dismissMatch()
-                                selected = .messages
-                                Task { await inbox?.open(match.event) }
-                            })
-                                .frame(minHeight: geometry.size.height, alignment: .top).id(match.id)
-                        }.background(ScoutTheme.canvas).accessibilityAddTraits(.isModal).accessibilityIdentifier("swipe.match")
-                            .transition(.opacity)
-                    }.background(ScoutTheme.canvas)
+                    SwipeMatchFactory(node: match.candidate.matchPresentation, candidateID: match.candidate.id,
+                        model: model, currentPhoto: currentPhoto, dismiss: model.dismissMatch,
+                        animateEntrance: !forceReduceMotion, openMessages: {
+                            model.dismissMatch()
+                            selected = .messages
+                            Task { await inbox?.open(match.event) }
+                        })
+                        .id(match.id)
+                        .background(ScoutTheme.canvas.ignoresSafeArea())
+                        .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal).accessibilityIdentifier("swipe.match")
+                        .transition(.opacity)
                 }
             }
             .animation(systemReduceMotion || forceReduceMotion ? nil : .easeOut(duration: 0.2), value: model.confirmedMatch?.id)

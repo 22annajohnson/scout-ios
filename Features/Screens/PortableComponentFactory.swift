@@ -38,10 +38,14 @@ struct PortableComponentFactory<Children: View>: View {
             ScoutStepProgress(label: label, accessibilityText: accessibility, current: current, total: total, style: style)
         case .identity(let identity):
             VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? 8) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(identity.name).font(ScoutTheme.swipeFont(size: 40, weight: .black))
-                    Text(identity.age.formatted()).font(ScoutTheme.swipeFont(size: 24, weight: .black)).foregroundStyle(style.secondaryForeground ?? ScoutTheme.secondary)
-                }.accessibilityElement(children: .combine)
+                // Keep the age attached to the last word, including when the name wraps.
+                let age = Text(identity.age.formatted())
+                    .font(ScoutTheme.swipeFont(size: 24, weight: .black))
+                    .foregroundStyle(style.secondaryForeground ?? ScoutTheme.secondary)
+                Text("\(identity.name)\u{00A0}\(age)")
+                    .font(ScoutTheme.swipeFont(size: 40, weight: .black))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel("\(identity.name), \(identity.age.formatted())")
                 if let introduction = identity.introduction { Text(introduction).font(ScoutTheme.font(.body)) }
                 Text(identity.sportLabel).font(ScoutTheme.font(.label)).foregroundStyle(style.accent ?? ScoutTheme.cyan)
                 if let level = identity.levelLabel { Text(level).font(ScoutTheme.font(.caption)).foregroundStyle(style.secondaryForeground ?? ScoutTheme.secondary) }

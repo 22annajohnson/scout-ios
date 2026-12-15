@@ -24,6 +24,9 @@ private actor SwipePreviewProvider: SwipeProviding, MatchInboxProviding {
         var object = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
         var result = object["result"] as! [String: Any]
         deckRequests += 1
+        if ProcessInfo.processInfo.arguments.contains("--swipe-loading-demo") {
+            try await Task.sleep(for: .seconds(4))
+        }
         if ProcessInfo.processInfo.arguments.contains("--swipe-retry-demo") {
             if deckRequests > 1 { try await Task.sleep(for: .seconds(2)) }
             result["candidates"] = []
@@ -42,6 +45,20 @@ private actor SwipePreviewProvider: SwipeProviding, MatchInboxProviding {
             var matchRoot = (match["components"] as! [[String: Any]])[0]
             var matchParameters = matchRoot["parameters"] as! [String: Any]
             matchParameters["candidateId"] = id; matchRoot["parameters"] = matchParameters
+            if ProcessInfo.processInfo.arguments.contains("--long-match-name"),
+               var nodes = matchRoot["components"] as? [[String: Any]],
+               let slot = nodes.firstIndex(where: { $0["item"] as? String == "MatchPortraits" }),
+               var fields = nodes[slot]["parameters"] as? [String: Any] {
+                fields["candidateName"] = "Demo Luis Alejandro Diaz"
+                nodes[slot]["parameters"] = fields
+                if let heading = nodes.firstIndex(where: { $0["id"] as? String == "match.heading" }),
+                   var labels = nodes[heading]["components"] as? [[String: Any]],
+                   let detail = labels.firstIndex(where: { $0["id"] as? String == "match.detail" }) {
+                    labels[detail]["parameters"] = ["role": "body", "text": "You and Demo Luis Alejandro Diaz both want to play."]
+                    nodes[heading]["components"] = labels
+                }
+                matchRoot["components"] = nodes
+            }
             match["components"] = [matchRoot]; candidate["matchPresentation"] = match
             var screen = candidate["screen"] as! [String: Any]
             var root = (screen["components"] as! [[String: Any]])[0]
@@ -52,6 +69,14 @@ private actor SwipePreviewProvider: SwipeProviding, MatchInboxProviding {
                 var galleryParameters = gallery["parameters"] as! [String: Any]
                 galleryParameters["photos"] = (1...2).map { photo in
                     ["id": String(format: "30000000-0000-4000-8000-%012d", photo), "accessibilityLabel": "Development photo \(photo)"]
+                }
+                if ProcessInfo.processInfo.arguments.contains("--swipe-long-name"),
+                   var identities = gallery["components"] as? [[String: Any]],
+                   var identity = identities.first?["parameters"] as? [String: Any] {
+                    identity["name"] = "Demo Luis Diaz"
+                    identity["age"] = 40
+                    identities[0]["parameters"] = identity
+                    gallery["components"] = identities
                 }
                 gallery["parameters"] = galleryParameters; children[galleryIndex] = gallery
             }

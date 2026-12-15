@@ -5,7 +5,6 @@ public struct ScoutMatchPortraits: View {
     let you, status, name, sport: String
     let currentPhoto, candidatePhoto: Data?
     let style: ScoutComponentStyle
-    @Environment(\.dynamicTypeSize) private var dynamicType
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var settled = false
     private let animateEntrance: Bool
@@ -18,25 +17,37 @@ public struct ScoutMatchPortraits: View {
     }
     public var body: some View {
         GeometryReader { geometry in
-            let available = max(0, geometry.size.width - 36)
+            let available = max(0, geometry.size.width - 12)
+            let height = min(320, geometry.size.height)
+            let compact = height < 255
+            let diameter = max(0, min(112, available * 0.42 - 16, height * 0.44))
             HStack(spacing: 12) {
-                VStack(spacing: 20) {
-                    portrait(currentPhoto).frame(width: 112, height: 112).clipShape(Circle())
-                    Text(you).font(ScoutTheme.swipeFont(size: 22, weight: .bold))
-                    Text(status).font(ScoutTheme.swipeFont(size: 10, weight: .bold)).foregroundStyle(Color("scout-brand-violet", bundle: .module))
-                }.padding(.horizontal, 8).frame(width: available * 156 / 340, height: dynamicType.isAccessibilitySize ? 350 : 250)
+                VStack(spacing: compact ? 8 : 16) {
+                    portrait(currentPhoto).frame(width: diameter, height: diameter).clipShape(Circle())
+                    Text(you).font(ScoutTheme.swipeFont(size: 22, weight: .bold)).minimumScaleFactor(0.65)
+                    Text(status).font(ScoutTheme.swipeFont(size: 10, weight: .bold))
+                        .foregroundStyle(Color("scout-brand-violet", bundle: .module)).minimumScaleFactor(0.7)
+                }.padding(.horizontal, 8).frame(width: available * 156 / 340, height: height * 0.88)
                     .background(Color("scout-promo-violet", bundle: .module), in: RoundedRectangle(cornerRadius: 28))
                     .offset(x: atRest ? 0 : -20, y: atRest ? 0 : 10)
-                VStack(spacing: 12) {
-                    portrait(candidatePhoto).frame(width: available * 184 / 340, height: 210).clipped()
-                    Text(name).font(ScoutTheme.swipeFont(size: 22, weight: .bold)).lineLimit(2)
-                    Text(sport).font(ScoutTheme.swipeFont(size: 10, weight: .bold)).foregroundStyle(ScoutTheme.mint).lineLimit(2)
-                    Spacer(minLength: 0)
-                }.frame(width: available * 184 / 340, height: dynamicType.isAccessibilitySize ? 390 : 290)
+                VStack(spacing: 0) {
+                    ScoutTheme.panel.overlay { portrait(candidatePhoto) }.clipped()
+                    VStack(spacing: 5) {
+                        Text(name).font(ScoutTheme.swipeFont(size: 22, weight: .bold))
+                            .lineLimit(6).minimumScaleFactor(0.45)
+                            .accessibilityIdentifier("swipe.match.name")
+                        Text(sport).font(ScoutTheme.swipeFont(size: 10, weight: .bold))
+                            .foregroundStyle(ScoutTheme.mint).lineLimit(2).minimumScaleFactor(0.7)
+                    }
+                    .padding(.horizontal, 8).padding(.vertical, compact ? 8 : 12)
+                    .frame(maxHeight: height * 0.7)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .layoutPriority(1)
+                }.frame(width: available * 184 / 340, height: height)
                     .background(ScoutTheme.panel).clipShape(RoundedRectangle(cornerRadius: 28))
                     .offset(x: atRest ? 0 : 20, y: atRest ? 0 : 10)
             }.frame(maxWidth: .infinity, maxHeight: .infinity).multilineTextAlignment(style.alignment == nil ? .center : style.textAlignment)
-        }.frame(height: dynamicType.isAccessibilitySize ? 410 : 310).foregroundStyle(style.foreground ?? ScoutTheme.primary)
+        }.foregroundStyle(style.foreground ?? ScoutTheme.primary)
         .onAppear {
             guard !atRest else { settled = true; return }
             withAnimation(.spring(duration: 0.4, bounce: 0.12)) { settled = true }
