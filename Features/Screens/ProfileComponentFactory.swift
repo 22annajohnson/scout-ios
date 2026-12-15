@@ -149,7 +149,7 @@ struct ProfileComponentFactory: View {
     private func blocked(_ operation: ProfileAction) -> Bool {
         switch operation {
         case .applyDay: return scheduleIssue != nil
-        case .publish: return model.busy || model.publishing
+        case .publish: return model.busy
         default: return false
         }
     }
@@ -157,7 +157,7 @@ struct ProfileComponentFactory: View {
         switch button.style {
         case .primary:
             Button { action(button.action, nil, nil) } label: {
-                if button.action == .publish && model.publishing {
+                if button.action == .publish && model.phase == .publishing {
                     ProgressView().tint(ScoutTheme.inverse)
                         .accessibilityLabel(model.text(.saving))
                         .accessibilityIdentifier("profile.publishing")

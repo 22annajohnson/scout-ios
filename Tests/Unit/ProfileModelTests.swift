@@ -110,18 +110,32 @@ final class ProfileModelTests: XCTestCase {
         let provider = try ProfileTestProvider(data: ContractTestSupport.fixture("profile-builder"), pause: true)
         let model = ProfileModel(provider: provider, store: ProfileMemoryStore())
         await model.load(userID: actor)
-        XCTAssertFalse(model.publishing)
+        XCTAssertEqual(model.phase, .idle)
         let task = Task { await model.publish() }
         await provider.waitUntilPaused()
-        XCTAssertTrue(model.publishing)
+        XCTAssertEqual(model.phase, .publishing)
         await model.publish()
-        XCTAssertTrue(model.publishing)
+        XCTAssertEqual(model.phase, .publishing)
         await provider.resume()
         await task.value
-        XCTAssertFalse(model.publishing)
+        XCTAssertEqual(model.phase, .idle)
         XCTAssertNotNil(model.message)
         let calls = await provider.bodies
         XCTAssertEqual(calls.count, 1)
+    }
+    func testPublishKeepsPublicationPhaseWhileSavingDirtyDraft() async throws {
+        let provider = try ProfileTestProvider(data: ContractTestSupport.fixture("profile-builder"), pause: true)
+        let model = ProfileModel(provider: provider, store: ProfileMemoryStore())
+        await model.load(userID: actor)
+        model.edit(.photosBio, deferSync: true) { $0.bio = "Unsaved text" }
+        let task = Task { await model.publish() }
+        await provider.waitUntilPaused()
+        XCTAssertEqual(model.phase, .publishing)
+        await provider.resume()
+        await task.value
+        XCTAssertEqual(model.phase, .idle)
+        let calls = await provider.bodies
+        XCTAssertEqual(calls.count, 2)
     }
     func testIncompletePublicationDoesNotTrapLaterPrivateEditsBehindRejectedRequest() async throws {
         let provider = try ProfileTestProvider(data: ContractTestSupport.fixture("profile-builder"))
@@ -143,6 +157,7 @@ final class ProfileModelTests: XCTestCase {
         await model.load(userID: actor)
         model.edit(.photosBio) { $0.bio = "First autosaved edit" }
         await provider.waitUntilPaused()
+        XCTAssertEqual(model.phase, .savingDraft)
         model.edit(.photosBio) { $0.bio = "Second autosaved edit" }
         try await Task.sleep(for: .milliseconds(700))
         await provider.resume()
@@ -159,6 +174,7 @@ final class ProfileModelTests: XCTestCase {
         await model.load(userID: actor)
         let upload = Task { await model.upload(Data([1, 2, 3]), replacing: nil) }
         await provider.waitUntilPaused()
+        XCTAssertEqual(model.phase, .uploadingPhoto)
         model.edit(.photosBio) { $0.bio = "Edited while photo uploads" }
         try await Task.sleep(for: .milliseconds(700))
         await provider.resume(); await upload.value
@@ -175,6 +191,7 @@ final class ProfileModelTests: XCTestCase {
         model.edit(.photosBio) { $0.bio = "Private" }
         let task = Task { await model.save() }
         await provider.waitUntilPaused()
+        XCTAssertEqual(model.phase, .savingDraft)
         model.clear()
         await provider.resume()
         await task.value
