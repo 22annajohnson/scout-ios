@@ -129,14 +129,9 @@ struct SwipeHost: View {
         return ScrollView(.vertical) {
             VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? 16) {
                 ForEach(candidate.root.children) { node in
-                    if case .gallery = node.content {
-                        SwipeComponentFactory(node: node, candidateID: candidate.id, model: model, swipeChanged: { value in updateDrag(value, width: width) }, swipeEnded: { endDrag($0, velocity: $1, cancelled: $2, width: width) })
-                    } else {
-                        SwipeComponentFactory(node: node, candidateID: candidate.id, model: model)
-                        .overlay { SwipePanSurface(enabled: model.canDecide, changed: { value in
-                            updateDrag(value, width: width)
-                        }, ended: { endDrag($0, velocity: $1, cancelled: $2, width: width) }).accessibilityHidden(true) }
-                    }
+                    SwipeComponentFactory(node: node, candidateID: candidate.id, model: model,
+                        swipeChanged: { updateDrag($0, width: width) },
+                        swipeEnded: { endDrag($0, velocity: $1, cancelled: $2, width: width) })
                 }
                 Text(model.text(.hint)).font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary).padding(.horizontal, 12)
                 Color.clear.frame(height: navigationClearance).accessibilityHidden(true)

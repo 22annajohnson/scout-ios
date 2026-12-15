@@ -60,6 +60,7 @@ public struct BFFSwipeProvider: SwipeProviding, MatchInboxProviding {
             guard let paged = components.url else { throw ScreenFailure.configuration }; url = paged
         }
         var request = URLRequest(url: url)
+        if path == "v1/swipe/candidates" { request.setValue("week-v1", forHTTPHeaderField: "X-Scout-Availability") }
         if let expanded {
             guard (1...62).contains(expanded) else { throw ScreenFailure.invalidResponse }
             request.setValue("true", forHTTPHeaderField: "X-Scout-Expand")

@@ -25,19 +25,11 @@ public struct ScoutAvailabilityRangeBar: View {
                     Text(label).font(ScoutTheme.font(.caption))
                 }
             }.foregroundStyle(style.foreground ?? style.secondaryForeground ?? ScoutTheme.secondary)
-            GeometryReader { geometry in
-                ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 4).fill(ScoutTheme.disabled).frame(height: 8)
-                    ForEach(segments) { segment in
-                        let start = min(1440, max(0, segment.startMinute))
-                        let end = min(1440, max(start, segment.endMinute))
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill((style.accent ?? ScoutTheme.blue).opacity(0.35))
-                            .frame(width: geometry.size.width * CGFloat(end - start) / 1440, height: 8)
-                            .offset(x: geometry.size.width * CGFloat(start) / 1440)
-                    }
-                }.frame(height: 12)
-            }.frame(height: 12)
+            ScoutTimeTrack(ranges: segments.map { segment in
+                let start = min(1440, max(0, segment.startMinute))
+                let end = min(1440, max(start, segment.endMinute))
+                return (CGFloat(start) / 1440)...(CGFloat(end) / 1440)
+            }, color: (style.accent ?? ScoutTheme.blue).opacity(0.35)).frame(height: 12)
         }
         .multilineTextAlignment(style.textAlignment)
         .frame(maxWidth: .infinity, alignment: style.frameAlignment)
@@ -74,5 +66,28 @@ public struct ScoutAvailabilityDayRow: View {
         .background(style.background ?? .clear, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(style.border ?? .clear))
         .foregroundStyle(style.foreground ?? ScoutTheme.primary)
+    }
+}
+
+/// Shared normalized axis for the profile editor and the swipe comparison.
+public struct ScoutTimeTrack: View {
+    let ranges: [ClosedRange<CGFloat>]
+    let color: Color
+    public init(ranges: [ClosedRange<CGFloat>], color: Color) {
+        self.ranges = ranges
+        self.color = color
+    }
+    public var body: some View {
+        GeometryReader { geometry in
+            ZStack(alignment: .leading) {
+                Capsule().fill(ScoutTheme.disabled)
+                ForEach(ranges.indices, id: \.self) { index in
+                    let range = ranges[index]
+                    Capsule().fill(color)
+                        .frame(width: geometry.size.width * (range.upperBound - range.lowerBound))
+                        .offset(x: geometry.size.width * range.lowerBound)
+                }
+            }
+        }.frame(height: 8)
     }
 }

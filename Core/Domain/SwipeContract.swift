@@ -65,6 +65,7 @@ public struct SwipeNode: Equatable, Sendable, Identifiable {
         case stack(spacing: Int)
         case stats([SwipeStat])
         case iconRows([SwipeIconRow])
+        case availability(SwipeAvailability)
     }
     public let id: String
     public let content: Content
@@ -199,8 +200,8 @@ private struct SwipeTreeParser {
         let allowed: Set<String>
         switch parent {
         case nil: allowed = ["SwipeCard"]
-        case "SwipeCard": allowed = ["PhotoGallery", "ProfileIdentity", "MatchVibe", "Text", "Stack", "StatGrid", "IconRows"]
-        case "Stack": allowed = ["ProfileIdentity", "MatchVibe", "Text", "Stack", "StatGrid", "IconRows"]
+        case "SwipeCard": allowed = ["PhotoGallery", "ProfileIdentity", "MatchVibe", "Text", "Stack", "StatGrid", "IconRows", "AvailabilityOverlap"]
+        case "Stack": allowed = ["ProfileIdentity", "MatchVibe", "Text", "Stack", "StatGrid", "IconRows", "AvailabilityOverlap"]
         case "PhotoGallery": allowed = ["ProfileIdentity"]
         default: allowed = []
         }
@@ -253,6 +254,9 @@ private struct SwipeTreeParser {
             try SwipeJSON.keys(p, required: ["spacing"])
             guard let spacing = p["spacing"] as? String, let amount = ["compact": 8, "regular": 16, "spacious": 24][spacing] else { throw ScreenFailure.unsupported }
             content = .stack(spacing: amount)
+        case "AvailabilityOverlap":
+            guard value["presentation"] == nil else { throw ScreenFailure.invalidResponse }
+            content = .availability(try SwipeAvailability.decode(p))
         case "StatGrid":
             try SwipeJSON.keys(p, required: ["columns", "items"])
             _ = try SwipeJSON.integer(p["columns"], range: 3...3)
