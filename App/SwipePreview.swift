@@ -18,10 +18,18 @@ private actor SwipePreviewProvider: SwipeProviding, MatchInboxProviding {
     var saved: Set<UUID> = []
     var receipts: [UUID: SwipeReceipt] = [:]
     var attempts = 0
+    private var deckRequests = 0
     func load(userID: UUID) async throws -> SwipeDeck {
         guard let url = Bundle.main.url(forResource: "swipe-deck", withExtension: "json") else { throw ScreenFailure.configuration }
         var object = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
         var result = object["result"] as! [String: Any]
+        deckRequests += 1
+        if ProcessInfo.processInfo.arguments.contains("--swipe-retry-demo") {
+            if deckRequests > 1 { try await Task.sleep(for: .seconds(2)) }
+            result["candidates"] = []
+            object["result"] = result
+            return try SwipeDeck.decode(JSONSerialization.data(withJSONObject: object), userID: userID)
+        }
         let original = (result["candidates"] as! [[String: Any]])[0]
         // Distinct data cases reuse one independently authored compatibility example.
         var candidates: [[String: Any]] = []

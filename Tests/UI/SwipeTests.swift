@@ -1,6 +1,25 @@
 import XCTest
 
 final class SwipeTests: XCTestCase {
+    @MainActor func testSlowRetryKeepsEmptyStateInPlace() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--swipe-fixture", "--swipe-retry-demo"]
+        app.launch()
+        continueAfterFailure = false
+        let retry = app.buttons["swipe.reload"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 10))
+        let original = retry.frame
+        let label = retry.label
+        retry.tap()
+        let progress = NSPredicate(format: "label != %@", label)
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: progress, object: retry)], timeout: 1.8), .completed)
+        XCTAssertEqual(retry.frame, original)
+        XCTAssertTrue(app.staticTexts["swipe.empty.title"].exists)
+        let done = NSPredicate(format: "label == %@", label)
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: done, object: retry)], timeout: 5), .completed)
+        XCTAssertEqual(retry.frame, original)
+    }
+
     @MainActor func testProfileDetailsEmptyStatesAndVerticalBrowsingDoNotSubmit() {
         inspectProfileDetails(accessibilitySize: false)
     }

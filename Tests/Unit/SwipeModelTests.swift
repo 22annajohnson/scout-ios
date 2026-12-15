@@ -4,6 +4,27 @@ import ScoutDomain
 
 @MainActor final class SwipeModelTests: XCTestCase {
     private let userID = UUID(uuidString: "10000000-0000-4000-8000-000000000001")!
+    func testRetryPreservesEmptyLayoutAndRejectsDuplicateRequests() async throws {
+        let provider = try SwipeTestProvider(data: ContractTestSupport.fixture("swipe-deck"))
+        await provider.offerRadius()
+        let model = SwipeModel(provider: provider)
+        await model.load(userID: userID)
+        model.declineExpansion()
+        await provider.pauseReload()
+        let request = Task { await model.retry() }
+        for _ in 0..<1000 { if await provider.waiting { break }; await Task.yield() }
+        XCTAssertEqual(model.phase, .loading)
+        XCTAssertEqual(model.displayedPhase, .ready)
+        await model.retry()
+        let count = await provider.loads
+        XCTAssertEqual(count, 3)
+        await provider.resume()
+        await request.value
+        XCTAssertNil(model.retryPhase)
+        XCTAssertEqual(model.expansionMiles, 62)
+        model.clear()
+    }
+
     func testRadiusIsSavedOnlyWithConsentAndReloadsNormalDeck() async throws {
         let provider = try SwipeTestProvider(data: ContractTestSupport.fixture("swipe-deck"))
         await provider.offerRadius()
@@ -288,6 +309,8 @@ private actor SwipeTestProvider: SwipeProviding, MatchInboxProviding {
     let profileRequired: Bool
     var submissions: [SwipeMutation] = []
     var loads = 0
+    private var holdReload = false
+    func pauseReload() { holdReload = true }
     var radius = 12
     func offerRadius() { loads = 1 }
     func setRadius(_ miles: Int) { radius = miles }
@@ -299,6 +322,10 @@ private actor SwipeTestProvider: SwipeProviding, MatchInboxProviding {
     }
     func load(userID: UUID) async throws -> SwipeDeck {
         loads += 1
+        if holdReload {
+            holdReload = false
+            await withCheckedContinuation { continuation = $0; waiting = true }
+        }
         if loads == 1 || radius > 12 { return try SwipeDeck.decode(data, userID: userID).offeringExpansion(nil, saved: String(radius)) }
         var object = try JSONSerialization.jsonObject(with: data) as! [String: Any]
         var result = object["result"] as! [String: Any]; result["candidates"] = []; object["result"] = result
