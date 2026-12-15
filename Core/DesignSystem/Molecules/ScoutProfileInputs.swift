@@ -35,6 +35,7 @@ public struct ScoutProfileSectionRow: View {
 public struct ScoutProfileTextArea: View {
     let label, placeholder, helper: String
     @Binding var text: String
+    @FocusState private var focused: Bool
     let style: ScoutComponentStyle
     public init(label: String, placeholder: String, helper: String, text: Binding<String>, style: ScoutComponentStyle = .init()) {
         self.label = label; self.placeholder = placeholder; self.helper = helper
@@ -42,8 +43,22 @@ public struct ScoutProfileTextArea: View {
     }
     public var body: some View {
         VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? 12) {
-            Text(label).font(ScoutTheme.font(.label))
+            HStack {
+                Text(label).font(ScoutTheme.font(.label))
+                Spacer()
+                if focused {
+                    Button { focused = false } label: {
+                        Text("Done").font(ScoutTheme.font(.label))
+                            .foregroundStyle(style.accent ?? ScoutTheme.cyan)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityIdentifier("profile.bio.dismiss")
+                }
+            }
+            .frame(minHeight: 44)
             TextField(placeholder, text: $text, axis: .vertical)
+                .focused($focused)
                 .lineLimit(3...6).font(ScoutTheme.font(.body))
                 .textInputAutocapitalization(.sentences).tint(style.accent ?? ScoutTheme.cyan)
                 .accessibilityLabel(label).padding(16)
