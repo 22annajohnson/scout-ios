@@ -1,6 +1,49 @@
 import XCTest
 
 final class SwipeTests: XCTestCase {
+    @MainActor func testBrowseSharedDaysWithoutDecidingCard() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--swipe-fixture", "--swipe-week"]
+        app.launch()
+        continueAfterFailure = false
+        let card = app.scrollViews["swipe.card"]
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        let candidate = card.value as? String
+        let summary = app.staticTexts["swipe.sharedTimes"]
+        for _ in 0..<8 {
+            if summary.exists && summary.isHittable && summary.frame.midY < app.frame.midY + 50 { break }
+            let start = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -140)))
+        }
+        XCTAssertEqual(summary.label, "Tue · 6:30–8 PM")
+        let capture = XCTAttachment(screenshot: app.screenshot())
+        capture.name = "Shared week"; capture.lifetime = .keepAlways; add(capture)
+        app.buttons["swipe.day.3"].tap()
+        XCTAssertEqual(summary.label, "Wed · No shared times")
+        summary.swipeLeft()
+        XCTAssertEqual(summary.label, "Thu · 6:30–8 PM")
+        XCTAssertEqual(card.value as? String, candidate)
+    }
+
+    @MainActor func testSharedDaysAtAccessibilitySizeRemainSelectable() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--swipe-fixture", "--swipe-week", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        continueAfterFailure = false
+        let card = app.scrollViews["swipe.card"]
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        let candidate = card.value as? String
+        let sunday = app.buttons["swipe.day.7"]
+        for _ in 0..<18 {
+            if sunday.exists && sunday.isHittable && sunday.frame.midY < app.frame.midY + 50 { break }
+            let start = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -150)))
+        }
+        sunday.tap()
+        XCTAssertEqual(app.staticTexts["swipe.sharedTimes"].label, "Sun · No shared times")
+        XCTAssertEqual(card.value as? String, candidate)
+    }
+
     @MainActor func testSlowRetryKeepsEmptyStateInPlace() {
         let app = XCUIApplication()
         app.launchArguments = ["--swipe-fixture", "--swipe-retry-demo"]

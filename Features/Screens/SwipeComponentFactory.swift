@@ -10,8 +10,19 @@ struct SwipeComponentFactory: View {
     var swipeChanged: ((CGSize) -> Void)? = nil
     var swipeEnded: ((CGSize, CGFloat, Bool) -> Void)? = nil
     var style: ScoutComponentStyle { node.presentation.nativeStyle }
+    // Keep gestures on the nearest noninteractive subtree, never over a day selector.
     var body: some View {
+        content.overlay {
+            if !node.hasOwnGestureRegion, let swipeChanged, let swipeEnded {
+                SwipePanSurface(enabled: model.canDecide, changed: swipeChanged, ended: swipeEnded)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+    @ViewBuilder private var content: some View {
         switch node.content {
+        case .availability(let week):
+            SwipeAvailabilityPanel(week: week).id(candidateID)
         case .portable(let component):
             PortableComponentFactory(component: component, style: style) { ForEach(node.children) { render($0) } }
         case .card:
@@ -42,7 +53,11 @@ struct SwipeComponentFactory: View {
                 .padding(style.padding ?? EdgeInsets()).background(style.background ?? .clear)
         }
     }
-    private func render(_ child: SwipeNode) -> AnyView { AnyView(SwipeComponentFactory(node: child, candidateID: candidateID, model: model)) }
+    private func render(_ child: SwipeNode) -> AnyView {
+        AnyView(SwipeComponentFactory(node: child, candidateID: candidateID, model: model,
+            swipeChanged: node.hasOwnGestureRegion ? swipeChanged : nil,
+            swipeEnded: node.hasOwnGestureRegion ? swipeEnded : nil))
+    }
     private func identityView(_ identity: SwipeIdentity) -> some View {
         VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -121,5 +136,15 @@ private struct SwipePhotoGallery: View {
         .padding(style.padding ?? EdgeInsets()).background(style.background ?? .clear)
         .accessibilityAction(named: model.text(.previousPhoto)) { selected = max(0, selected - 1) }
         .accessibilityAction(named: model.text(.nextPhoto)) { selected = min(photos.count - 1, selected + 1) }
+    }
+}
+
+
+private extension SwipeNode {
+    var hasOwnGestureRegion: Bool {
+        switch content {
+        case .gallery, .availability: true
+        default: children.contains { $0.hasOwnGestureRegion }
+        }
     }
 }

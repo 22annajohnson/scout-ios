@@ -4,6 +4,22 @@ import XCTest
 import ScoutDomain
 
 final class MatchTransportTests: XCTestCase {
+    func testWeekHeaderOnlyOnCandidateReadsAndLegacyDeckStillLoads() async throws {
+        let user = UUID(uuidString: "10000000-0000-4000-8000-000000000001")!
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [MatchTransportProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel(); MatchTransportProtocol.state.reset() }
+        let provider = try BFFSwipeProvider(baseURL: URL(string: "https://scout.invalid")!, session: session, token: { _ in "offline" })
+        MatchTransportProtocol.state.set(data: try ContractTestSupport.fixture("swipe-deck"))
+        let deck = try await provider.load(userID: user)
+        XCTAssertEqual(deck.candidates.count, 1)
+        XCTAssertEqual(MatchTransportProtocol.state.request?.value(forHTTPHeaderField: "X-Scout-Availability"), "week-v1")
+        MatchTransportProtocol.state.set(data: try InboxTestPayload.page(user: user))
+        _ = try await provider.matches(userID: user, cursor: nil, focus: nil)
+        XCTAssertNil(MatchTransportProtocol.state.request?.value(forHTTPHeaderField: "X-Scout-Availability"))
+    }
+
     func testFocusCapabilityActorBoundAcknowledgmentAndNoRedirectConfiguration() async throws {
         let user = UUID(uuidString: "10000000-0000-4000-8000-000000000001")!
         let configuration = URLSessionConfiguration.ephemeral

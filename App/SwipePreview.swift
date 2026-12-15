@@ -55,6 +55,22 @@ private actor SwipePreviewProvider: SwipeProviding, MatchInboxProviding {
                 }
                 gallery["parameters"] = galleryParameters; children[galleryIndex] = gallery
             }
+            if ProcessInfo.processInfo.arguments.contains("--swipe-week"),
+               let index = children.firstIndex(where: { $0["item"] as? String == "Stack" }),
+               var nodes = children[index]["components"] as? [[String: Any]],
+               let slot = nodes.firstIndex(where: { $0["id"] as? String == "profile.availability" }) {
+                let days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].enumerated().map { i, name -> [String: Any] in
+                    let shared = [1, 3, 5].contains(i)
+                    let both = shared ? [["start": 375, "end": 750]] : []
+                    return ["day": i + 1, "label": name, "summary": name + (shared ? " · 6:30–8 PM" : " · No shared times"),
+                            "scaleLabels": ["5 PM", "7 PM", "9 PM"], "viewer": [["start": 125, "end": 750]], "player": both, "both": both]
+                }
+                let data: [String: Any] = ["eyebrow": "AVAILABILITY OVERLAP", "title": "3 shared windows",
+                    "bestFit": "Best fit · Tue, 6:30–8 PM", "hint": "Swipe days ↔  ·  Your local time",
+                    "viewerLabel": "You", "playerLabel": "Player", "bothLabel": "Both", "selectedDay": 2, "days": days]
+                nodes[slot] = ["id": "profile.availability", "item": "AvailabilityOverlap", "version": 1, "parameters": data]
+                children[index]["components"] = nodes
+            }
             if ProcessInfo.processInfo.arguments.contains("--swipe-traits"),
                let bodyIndex = children.firstIndex(where: { $0["item"] as? String == "Stack" }) {
                 var body = children[bodyIndex]
