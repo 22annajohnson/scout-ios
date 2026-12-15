@@ -12,6 +12,9 @@ struct SwipeHost: View {
     var authorizeDecision: () -> Bool = { true }
     var saveRadius: ((Int) async throws -> Void)?
     var preferences: (() -> Void)?
+    private var showsSearchControls: Bool {
+        model.displayedPhase == .ready && model.current == nil && model.outbox.isEmpty
+    }
     private var reduceMotion: Bool { systemReduceMotion || forceReduceMotion }
     @State private var offset = CGSize.zero
     @State private var crossedThreshold = false
@@ -33,12 +36,12 @@ struct SwipeHost: View {
                         if model.canDiscardPending { Button(model.text(.discardPending)) { model.discardRejectedDecision() } }
                     }.foregroundStyle(ScoutTheme.cyan).padding(8)
                 }
-                if let preferences, model.displayedPhase == .ready || model.displayedPhase == .failed || model.current != nil {
+                if showsSearchControls, let preferences {
                     HStack {
-                        if let miles = model.previousMiles, let saveRadius, model.displayedPhase == .ready {
+                        if let miles = model.previousMiles, let saveRadius {
                             Button("Restore \(miles) mi") { Task { await model.changeRadius(miles: miles, save: saveRadius) } }
                                 .foregroundStyle(ScoutTheme.cyan).frame(minHeight: 44)
-                                .disabled(model.savingRadius || !model.outbox.isEmpty)
+                                .disabled(model.savingRadius)
                         } else if let miles = model.savedMiles {
                             Text("\(miles) mi").foregroundStyle(ScoutTheme.secondary)
                         }
@@ -47,9 +50,9 @@ struct SwipeHost: View {
                             Label("Preferences", systemImage: "slider.horizontal.3")
                                 .frame(minHeight: 44)
                         }
-                    }.font(ScoutTheme.font(.label)).disabled(model.phase != .ready && model.phase != .failed)
+                    }.font(ScoutTheme.font(.label)).disabled(model.phase != .ready)
                 }
-                if let error = model.radiusError {
+                if showsSearchControls, let error = model.radiusError {
                     Text(error).font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.primary)
                 }
                 if let candidate = model.current {
@@ -75,7 +78,7 @@ struct SwipeHost: View {
                         }.clipped()
                 } else if model.displayedPhase == .idle || model.displayedPhase == .loading {
                     Spacer(); ScoutLoadingIndicator(model.text(.loading)); Spacer()
-                } else if let maximum = model.expansionMiles, let saveRadius, model.outbox.isEmpty {
+                } else if showsSearchControls, let maximum = model.expansionMiles, let saveRadius {
                     ScrollView {
                         SwipeRadiusOffer(current: model.savedMiles, maximum: maximum, accept: { miles in
                             Task { await model.changeRadius(miles: miles, save: saveRadius) }
