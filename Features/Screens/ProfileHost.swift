@@ -159,7 +159,7 @@ struct ProfileHost: View {
         case .publish:
             guard !model.busy, !processing else { return }
             Task {
-                guard !model.publishing, !model.busy else { return }
+                guard !model.busy else { return }
                 await model.publish()
                 if model.canSwipe && model.message == nil { published() }
             }

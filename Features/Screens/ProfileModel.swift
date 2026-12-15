@@ -6,11 +6,13 @@ import ScoutDomain
 public final class ProfileModel {
     public private(set) var snapshot: ProfileSnapshot?
     public private(set) var local: ProfileLocalDraft?
-    public private(set) var busy = false
-    public private(set) var publishing = false
+    public enum Phase: Equatable {
+        case idle, loading, savingDraft, savingRadius, publishing, uploadingPhoto, discarding, unauthorized
+    }
+    public private(set) var phase: Phase = .idle
+    public var busy: Bool { phase != .idle }
     public private(set) var message: String?
     public private(set) var fieldErrors: [String: String] = [:]
-    public private(set) var unauthorized = false
     public var draft: ProfileDraft? { local?.draft }
     public var section: ProfileSection { local?.section ?? .overview }
     public var canSwipe: Bool { snapshot?.canSwipe == true }
@@ -19,7 +21,8 @@ public final class ProfileModel {
     private var userID: UUID?
     private var generation = UUID()
     private var radiusAttempt: ProfileRadiusChange?
-    private var deferringSync = false
+    private enum SyncPolicy { case automatic, explicit }
+    private var syncPolicy: SyncPolicy = .automatic
     private var debounce: Task<Void, Never>?
     private var drainTask: Task<Void, Never>?
     public init(provider: any ProfileProviding, store: any ProfileDraftStoring) { self.provider = provider; self.store = store }
@@ -28,15 +31,15 @@ public final class ProfileModel {
     }
     public func clear() {
         radiusAttempt = nil
-        deferringSync = false
+        syncPolicy = .automatic
         debounce?.cancel(); debounce = nil; drainTask?.cancel(); drainTask = nil; generation = UUID(); userID = nil
-        snapshot = nil; local = nil; busy = false; publishing = false; message = nil; fieldErrors = [:]; unauthorized = false
+        snapshot = nil; local = nil; phase = .idle; message = nil; fieldErrors = [:]
     }
     public func load(userID: UUID) async {
         if self.userID != userID { clear(); self.userID = userID }
         guard !busy else { return }
-        let epoch = generation; busy = true; message = nil
-        defer { if generation == epoch { busy = false } }
+        let epoch = generation; phase = .loading; message = nil
+        defer { finish(epoch) }
         do {
             let state = try await provider.load(userID: userID)
             guard generation == epoch else { return }
@@ -58,7 +61,7 @@ public final class ProfileModel {
         change(&next.draft); next.dirty.insert(section)
         do {
             try store.write(next, userID: next.userID); local = next
-            deferringSync = deferSync
+            syncPolicy = deferSync ? .explicit : .automatic
             if deferSync { debounce?.cancel() } else { scheduleSave() }
         } catch { failure(error) }
     }
@@ -77,7 +80,7 @@ public final class ProfileModel {
         do {
             try store.write(record, userID: record.userID)
             local = record
-            deferringSync = false
+            syncPolicy = .automatic
             dismissMessage()
             return true
         } catch { failure(error); return false }
@@ -85,13 +88,13 @@ public final class ProfileModel {
 
     public func select(_ section: ProfileSection) {
         guard var next = local else { return }
-        deferringSync = false
+        syncPolicy = .automatic
         next.section = section; next.resumeDirty = true
         do { try store.write(next, userID: next.userID); local = next; scheduleSave() }
         catch { failure(error) }
     }
     private func scheduleSave() {
-        guard !deferringSync else { return }
+        guard syncPolicy == .automatic else { return }
         debounce?.cancel()
         let epoch = generation
         debounce = Task { [weak self] in
@@ -101,19 +104,27 @@ public final class ProfileModel {
             guard self.drainTask == nil else { return }
             self.drainTask = Task { [weak self] in
                 guard let self, self.generation == epoch, !Task.isCancelled else { return }
-                if !self.deferringSync { await self.save() }
+                if self.syncPolicy == .automatic { await self.save() }
                 if self.generation == epoch { self.drainTask = nil }
             }
         }
     }
     public func save() async {
-        deferringSync = false
         guard !busy, let actor = userID, local != nil else { return }
-        let epoch = generation; busy = true; message = nil; fieldErrors = [:]
-        defer { if generation == epoch { busy = false } }
+        let epoch = generation
+        phase = .savingDraft
+        defer { finish(epoch) }
+        await flushDraft(actor: actor, epoch: epoch)
+    }
+    private func finish(_ epoch: UUID) {
+        if generation == epoch, phase != .unauthorized { phase = .idle }
+    }
+    private func flushDraft(actor: UUID, epoch: UUID) async {
+        syncPolicy = .automatic
+        message = nil; fieldErrors = [:]
         do {
             while generation == epoch, !Task.isCancelled {
-                guard !deferringSync, var record = local else { return }
+                guard syncPolicy == .automatic, var record = local else { return }
                 if record.pending == nil {
                     if let section = ProfileSection.allCases.first(where: { record.dirty.contains($0) }) {
                         let mutation = try mutation(section, record: record)
@@ -135,10 +146,10 @@ public final class ProfileModel {
             throw ScreenFailure.unavailable
         }
         let epoch = generation
-        busy = true
+        phase = .savingRadius
         defer {
-            if generation == epoch {
-                busy = false
+            if generation == epoch, phase == .savingRadius {
+                finish(epoch)
                 if local?.resumeDirty == true || local?.dirty.isEmpty == false { scheduleSave() }
             }
         }
@@ -158,7 +169,7 @@ public final class ProfileModel {
             radiusAttempt = nil
         } catch {
             guard generation == epoch else { throw CancellationError() }
-            if error as? ScreenFailure == .unauthorized { unauthorized = true }
+            if error as? ScreenFailure == .unauthorized { phase = .unauthorized }
             if (error as? ProfileServiceError)?.code == "revision_conflict" {
                 let latest = try await provider.load(userID: actor)
                 guard generation == epoch else { throw CancellationError() }
@@ -170,40 +181,32 @@ public final class ProfileModel {
         }
     }
     public func publish() async {
-        guard !publishing, !busy, userID != nil else { return }
-        let publicationEpoch = generation
-        publishing = true
-        defer { if generation == publicationEpoch { publishing = false } }
-        await save()
-        guard generation == publicationEpoch, !busy, let actor = userID, var record = local, record.pending == nil,
-              record.dirty.isEmpty, !record.resumeDirty else { return }
-        let epoch = generation; busy = true; message = nil
-        defer {
-            if generation == epoch {
-                busy = false
-                if message == nil, local?.pending == nil,
-                   local?.dirty.isEmpty == false || local?.resumeDirty == true { scheduleSave() }
-            }
+        await commit(.publishing) { record in
+            let body = try ProfileMutation(expectedRevision: record.revision, change: .publish).encoded()
+            return .init(payload: .section(body: body, section: nil, savedDraft: record.draft))
         }
-        do {
-            record.pending = .init(payload: .section(body: try ProfileMutation(expectedRevision: record.revision, change: .publish).encoded(), section: nil, savedDraft: record.draft))
-            try store.write(record, userID: actor); local = record
-            try await sendPending(actor: actor, epoch: epoch)
-        } catch { if generation == epoch { await recover(error, actor: actor, epoch: epoch) } }
     }
     public func upload(_ jpeg: Data, replacing: UUID?) async {
-        await save()
-        guard !busy, let actor = userID, var record = local, record.pending == nil, record.dirty.isEmpty else { return }
-        let epoch = generation; busy = true; message = nil
+        await commit(.uploadingPhoto) { record in
+            .init(payload: .photo(jpeg: jpeg, replacing: replacing, revision: record.revision, key: UUID()))
+        }
+    }
+    private func commit(_ operation: Phase, prepare: (ProfileLocalDraft) throws -> ProfilePendingSave) async {
+        guard !busy, let actor = userID, local != nil else { return }
+        let epoch = generation
+        phase = operation
         defer {
-            if generation == epoch {
-                busy = false
+            if generation == epoch, phase == operation {
+                finish(epoch)
                 if message == nil, local?.pending == nil,
                    local?.dirty.isEmpty == false || local?.resumeDirty == true { scheduleSave() }
             }
         }
+        await flushDraft(actor: actor, epoch: epoch)
+        guard generation == epoch, phase == operation, !Task.isCancelled, message == nil,
+              var record = local, record.pending == nil, record.dirty.isEmpty, !record.resumeDirty else { return }
         do {
-            record.pending = .init(payload: .photo(jpeg: jpeg, replacing: replacing, revision: record.revision, key: UUID()))
+            record.pending = try prepare(record)
             try store.write(record, userID: actor); local = record
             try await sendPending(actor: actor, epoch: epoch)
         } catch { if generation == epoch { await recover(error, actor: actor, epoch: epoch) } }
@@ -287,8 +290,8 @@ public final class ProfileModel {
     /// Explicit user discard reloads authoritative state before replacing private unsent edits.
     public func discardLocalChanges() async {
         guard !busy, let actor = userID else { return }
-        debounce?.cancel(); let epoch = generation; busy = true
-        defer { if generation == epoch { busy = false } }
+        debounce?.cancel(); let epoch = generation; phase = .discarding
+        defer { finish(epoch) }
         do {
             let value = try await provider.load(userID: actor)
             guard generation == epoch else { return }
@@ -313,7 +316,7 @@ public final class ProfileModel {
     }
     private func failure(_ error: Error) {
         if error is CancellationError { return }
-        if error as? ScreenFailure == .unauthorized { unauthorized = true; message = nil; return }
+        if error as? ScreenFailure == .unauthorized { phase = .unauthorized; message = nil; return }
         if let error = error as? ProfileServiceError { message = error.message; fieldErrors = error.fieldErrors }
         else { message = text(error is AvailabilityValidation ? .invalidRange : .saveFailed) }
     }

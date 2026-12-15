@@ -59,7 +59,7 @@ struct PlayerJourneyHost: View {
             profilePhoto = nil
             if let id = model.draft?.photoIds.first { profilePhoto = try? await model.photo(id) }
         }.task(id: userID) { await model.load(userID: userID); route() }
-            .onChange(of: model.unauthorized) { _, value in if value { Task { model.clear(); await signOut() } } }
+            .onChange(of: model.phase == .unauthorized) { _, value in if value { Task { model.clear(); await signOut() } } }
             .onDisappear { model.clear() }
     }
     private func route() {
