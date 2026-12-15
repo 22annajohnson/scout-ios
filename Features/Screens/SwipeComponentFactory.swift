@@ -27,7 +27,7 @@ struct SwipeComponentFactory: View {
                 .overlay(RoundedRectangle(cornerRadius: 22).stroke(style.border ?? .clear, lineWidth: 1))
         case .gallery(let photos, let distance):
             SwipePhotoGallery(photos: photos, distance: distance, identity: node.children.first, candidateID: candidateID, model: model, style: style, swipeChanged: swipeChanged, swipeEnded: swipeEnded)
-        case .identity(let identity): PortableComponentFactory(component: .identity(identity), style: style) { EmptyView() }
+        case .identity(let identity): identityView(identity)
         case .stats(let items):
             ScoutStatGrid(items: items.map { .init(id: $0.id, label: $0.label, value: $0.value) }, style: style)
         case .iconRows(let rows):
@@ -43,6 +43,9 @@ struct SwipeComponentFactory: View {
         }
     }
     private func render(_ child: SwipeNode) -> AnyView { AnyView(SwipeComponentFactory(node: child, candidateID: candidateID, model: model)) }
+    private func identityView(_ identity: SwipeIdentity) -> some View {
+        PortableComponentFactory(component: .identity(identity), style: style) { EmptyView() }
+    }
 }
 
 /// Only the gallery sets layout bounds. Aspect-fill overflow must never move the badge or identity.
