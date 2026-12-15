@@ -13,7 +13,22 @@ struct SwipeMatchFactory: View {
     var openMessages: (() -> Void)? = nil
     private var style: ScoutComponentStyle { node.presentation.nativeStyle }
     var body: some View {
-        if case .portable(let component) = node.content {
+        if case .screen = node.content {
+            GeometryReader { viewport in
+                let compact = viewport.size.height < 740
+                let padding = style.padding ?? EdgeInsets()
+                let inset: CGFloat = compact ? 10 : 22
+                VStack(alignment: style.alignment ?? .leading, spacing: min(style.spacing ?? 24, compact ? 8 : 18)) {
+                    ForEach(node.children) { render($0) }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(EdgeInsets(top: min(padding.top, inset), leading: padding.leading,
+                                    bottom: min(padding.bottom, inset), trailing: padding.trailing))
+                .foregroundStyle(style.foreground ?? ScoutTheme.primary)
+                .background(style.background ?? ScoutTheme.canvas)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            }
+        } else if case .portable(let component) = node.content {
             PortableComponentFactory(component: component, style: style) { ForEach(node.children) { render($0) } }
         } else { contextualBody }
     }
@@ -33,13 +48,7 @@ struct SwipeMatchFactory: View {
     @ViewBuilder private var content: some View {
         switch node.content {
         case .portable: EmptyView()
-        case .screen:
-            VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? 24) {
-                ForEach(node.children) { child in
-                    if case .actions = child.content { Spacer(minLength: 24) }
-                    render(child)
-                }
-            }
+        case .screen: EmptyView()
         case .stack(let spacing, let play):
             HStack(spacing: 12) {
                 if play { ScoutMatchPlayIcon() }
@@ -64,16 +73,25 @@ struct SwipeMatchFactory: View {
                 .task(id: portraits.candidatePhotoID) { await model.photo(.init(id: portraits.candidatePhotoID, accessibilityLabel: portraits.candidateName), candidateID: candidateID) }
         case .actions(let label, let buttonStyle):
             // Native tab shortcut, available only for a confirmed match with an inbox provider.
-            if let openMessages, model.canOpenMatchInbox {
-                Button("View in Messages", action: openMessages)
-                    .buttonStyle(ScoutPrimaryButtonStyle(style: .init()))
-                    .accessibilityIdentifier("swipe.match.messages")
+            VStack(spacing: 8) {
+                if let openMessages, model.canOpenMatchInbox {
+                    Button("View in Messages", action: openMessages)
+                        .buttonStyle(ScoutPrimaryButtonStyle(style: .init()))
+                        .accessibilityIdentifier("swipe.match.messages")
+                }
+                Button(label, action: dismiss).buttonStyle(ScoutMatchButtonStyle(style: buttonStyle.nativeStyle))
+                    .accessibilityIdentifier("swipe.match.continue")
             }
-            Button(label, action: dismiss).buttonStyle(ScoutMatchButtonStyle(style: buttonStyle.nativeStyle))
-                .accessibilityIdentifier("swipe.match.continue")
         }
     }
     private func render(_ child: SwipeMatchNode) -> AnyView {
-        AnyView(SwipeMatchFactory(node: child, candidateID: candidateID, model: model, currentPhoto: currentPhoto, dismiss: dismiss, animateEntrance: animateEntrance, openMessages: openMessages))
+        let childView = SwipeMatchFactory(node: child, candidateID: candidateID, model: model, currentPhoto: currentPhoto, dismiss: dismiss, animateEntrance: animateEntrance, openMessages: openMessages)
+        switch child.content {
+        case .text(_, "display"), .portable(.text(_, "display")):
+            return AnyView(childView.lineLimit(1).minimumScaleFactor(0.5))
+        case .text(_, "body"), .portable(.text(_, "body")):
+            return AnyView(childView.lineLimit(2).minimumScaleFactor(0.65))
+        default: return AnyView(childView)
+        }
     }
 }

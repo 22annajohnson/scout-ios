@@ -206,14 +206,22 @@ final class SwipeTests: XCTestCase {
 
     @MainActor func testMatchAtAccessibilitySizeRemainsDismissible() {
         let app = XCUIApplication()
-        app.launchArguments = ["--swipe-fixture", "--swipe-match", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launchArguments = ["--swipe-fixture", "--swipe-match", "--long-match-name", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
         XCTAssertTrue(app.buttons["swipe.like"].waitForExistence(timeout: 10))
         app.buttons["swipe.like"].tap()
         XCTAssertTrue(app.buttons["swipe.match.close"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["swipe.match.close"].isHittable)
         let continuation = app.buttons["swipe.match.continue"]
-        for _ in 0..<6 { if continuation.isHittable { break }; app.swipeUp() }
+        XCTAssertTrue(app.buttons["swipe.match.messages"].isHittable)
+        XCTAssertFalse(app.scrollViews["swipe.match"].exists)
+        let name = app.staticTexts["swipe.match.name"]
+        XCTAssertEqual(name.label, "Demo Luis Alejandro Diaz")
+        let original = name.frame
+        app.swipeUp()
+        XCTAssertEqual(name.frame, original)
+        let capture = XCTAttachment(screenshot: app.screenshot())
+        capture.name = "Fixed match with long name"; capture.lifetime = .keepAlways; add(capture)
         XCTAssertTrue(continuation.isHittable)
         continuation.tap()
         XCTAssertTrue(app.buttons["swipe.like"].waitForExistence(timeout: 5))
