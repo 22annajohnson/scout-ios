@@ -42,6 +42,20 @@ private actor SwipePreviewProvider: SwipeProviding, MatchInboxProviding {
             var matchRoot = (match["components"] as! [[String: Any]])[0]
             var matchParameters = matchRoot["parameters"] as! [String: Any]
             matchParameters["candidateId"] = id; matchRoot["parameters"] = matchParameters
+            if ProcessInfo.processInfo.arguments.contains("--long-match-name"),
+               var nodes = matchRoot["components"] as? [[String: Any]],
+               let slot = nodes.firstIndex(where: { $0["item"] as? String == "MatchPortraits" }),
+               var fields = nodes[slot]["parameters"] as? [String: Any] {
+                fields["candidateName"] = "Demo Luis Alejandro Diaz"
+                nodes[slot]["parameters"] = fields
+                if let heading = nodes.firstIndex(where: { $0["id"] as? String == "match.heading" }),
+                   var labels = nodes[heading]["components"] as? [[String: Any]],
+                   let detail = labels.firstIndex(where: { $0["id"] as? String == "match.detail" }) {
+                    labels[detail]["parameters"] = ["role": "body", "text": "You and Demo Luis Alejandro Diaz both want to play."]
+                    nodes[heading]["components"] = labels
+                }
+                matchRoot["components"] = nodes
+            }
             match["components"] = [matchRoot]; candidate["matchPresentation"] = match
             var screen = candidate["screen"] as! [String: Any]
             var root = (screen["components"] as! [[String: Any]])[0]
