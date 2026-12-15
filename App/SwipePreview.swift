@@ -24,6 +24,9 @@ private actor SwipePreviewProvider: SwipeProviding, MatchInboxProviding {
         var object = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
         var result = object["result"] as! [String: Any]
         deckRequests += 1
+        if ProcessInfo.processInfo.arguments.contains("--swipe-loading-demo") {
+            try await Task.sleep(for: .seconds(4))
+        }
         if ProcessInfo.processInfo.arguments.contains("--swipe-retry-demo") {
             if deckRequests > 1 { try await Task.sleep(for: .seconds(2)) }
             result["candidates"] = []

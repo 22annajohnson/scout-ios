@@ -1,6 +1,18 @@
 import XCTest
 
 final class SwipeTests: XCTestCase {
+    @MainActor func testFindingPlayersIsCentered() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--swipe-fixture", "--swipe-loading-demo"]
+        app.launch()
+        let indicator = app.descendants(matching: .any)["swipe.searching"]
+        XCTAssertTrue(indicator.waitForExistence(timeout: 5))
+        XCTAssertEqual(indicator.frame.midX, app.frame.midX, accuracy: 2)
+        XCTAssertEqual(indicator.frame.midY, app.frame.midY, accuracy: 48)
+        XCTAssertTrue(app.scrollViews["swipe.card"].waitForExistence(timeout: 8))
+        XCTAssertFalse(indicator.exists)
+    }
+
     @MainActor func testSlowRetryKeepsEmptyStateInPlace() {
         let app = XCUIApplication()
         app.launchArguments = ["--swipe-fixture", "--swipe-retry-demo"]

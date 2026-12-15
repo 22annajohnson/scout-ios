@@ -77,7 +77,10 @@ struct SwipeHost: View {
                             }.allowsHitTesting(false).accessibilityHidden(true)
                         }.clipped()
                 } else if model.displayedPhase == .idle || model.displayedPhase == .loading {
-                    Spacer(); ScoutLoadingIndicator(model.text(.loading)); Spacer()
+                    ScoutLoadingIndicator(model.text(.loading))
+                        .multilineTextAlignment(.center)
+                        .accessibilityIdentifier("swipe.searching")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 } else if showsSearchControls, let maximum = model.expansionMiles, let saveRadius {
                     ScrollView {
                         SwipeRadiusOffer(current: model.savedMiles, maximum: maximum, accept: { miles in
