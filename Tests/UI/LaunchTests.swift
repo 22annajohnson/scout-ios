@@ -135,14 +135,16 @@ final class LaunchTests: XCTestCase {
         let email = app.textFields["field.Email address"]
         email.tap(); email.typeText("player@example.com")
         XCTAssertTrue(email.isHittable)
-        app.buttons["keyboard.dismiss.Email address"].tap()
+        XCTAssertFalse(app.buttons["keyboard.dismiss.Email address"].exists)
+        email.typeText("\n")
         let confirmation = app.secureTextFields["field.Confirm password"]
         for _ in 0..<3 where !confirmation.isHittable {
             app.scrollViews["screen.overflow"].swipeUp()
         }
         XCTAssertTrue(confirmation.isHittable)
         confirmation.tap(); confirmation.typeText("test-only-password")
-        app.buttons["keyboard.dismiss.Confirm password"].tap()
+        XCTAssertFalse(app.buttons["keyboard.dismiss.Confirm password"].exists)
+        confirmation.typeText("\n")
         let back = app.buttons["Back to sign in"]
         for _ in 0..<4 where !back.isHittable {
             app.scrollViews["screen.overflow"].swipeUp()
@@ -185,6 +187,29 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(app.buttons["Sign in"].exists)
         XCTAssertFalse(app.buttons["Forgot password?"].exists)
     }
+    @MainActor
+    func testSignInUsesSystemKeyboardWithoutDuplicateDone() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--contract-fixture"]
+        app.launch()
+        let password = app.secureTextFields["field.Password"]
+        XCTAssertTrue(password.waitForExistence(timeout: 10))
+        password.tap()
+        password.typeText("test-only")
+        XCTAssertFalse(app.buttons["keyboard.dismiss.Password"].exists)
+        let keyboard = app.keyboards.firstMatch
+        if keyboard.exists {
+            XCTAssertLessThanOrEqual(password.frame.maxY + 12, keyboard.frame.minY)
+            XCTAssertLessThanOrEqual(app.buttons["Show password"].frame.maxY, keyboard.frame.minY)
+        }
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Sign in with password focused"
+        shot.lifetime = .keepAlways
+        add(shot)
+        password.typeText("\n")
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+    }
+
     @MainActor
     func testSmokeLaunch() {
         let app = XCUIApplication()

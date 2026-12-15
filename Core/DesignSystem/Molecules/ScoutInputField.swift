@@ -54,7 +54,7 @@ public struct ScoutInputField: View {
             }
         }
         .toolbar {
-            if focused {
+            if focused && !email && !secure {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
                     Button("Done") { focused = false }.accessibilityIdentifier("keyboard.dismiss.\(label)")
