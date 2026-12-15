@@ -291,11 +291,23 @@ final class SwipeTests: XCTestCase {
             let original = card.value as? String
             XCTAssertNotNil(original)
             let title = app.staticTexts["A new player to discover"]
-            reveal(title, in: card)
+            // A sliver below the floating dock can still report as hittable on compact screens.
+            let dockTop = app.buttons["swipe.like"].frame.minY - 24
+            for _ in 0..<6 {
+                if title.exists && title.frame.maxY < dockTop && title.isHittable { break }
+                let origin = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
+                origin.press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: 0, dy: -150)))
+            }
             XCTAssertTrue(title.isHittable)
-            let start = title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: direction * 170, dy: 0)))
-            expectation(for: NSPredicate { _, _ in card.value as? String != original }, evaluatedWith: nil)
+            XCTAssertLessThan(title.frame.maxY, dockTop)
+            let y = (title.frame.midY - card.frame.minY) / card.frame.height
+            let start = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5 - direction * 0.25, dy: y))
+            let end = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5 + direction * 0.25, dy: y))
+            start.press(forDuration: 0.1, thenDragTo: end)
+            expectation(for: NSPredicate { _, _ in
+                guard let next = card.value as? String else { return false }
+                return next != original
+            }, evaluatedWith: nil)
             waitForExpectations(timeout: 5)
         }
     }
