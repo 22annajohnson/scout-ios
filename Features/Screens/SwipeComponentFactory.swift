@@ -44,17 +44,7 @@ struct SwipeComponentFactory: View {
     }
     private func render(_ child: SwipeNode) -> AnyView { AnyView(SwipeComponentFactory(node: child, candidateID: candidateID, model: model)) }
     private func identityView(_ identity: SwipeIdentity) -> some View {
-        VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(identity.name).font(ScoutTheme.swipeFont(size: 40, weight: .black))
-                Text(identity.age.formatted()).font(ScoutTheme.swipeFont(size: 24, weight: .black)).foregroundStyle(style.secondaryForeground ?? ScoutTheme.secondary)
-            }.accessibilityElement(children: .combine)
-            if let introduction = identity.introduction { Text(introduction).font(ScoutTheme.font(.body)) }
-            Text(identity.sportLabel).font(ScoutTheme.font(.label)).foregroundStyle(style.accent ?? ScoutTheme.cyan)
-            if let level = identity.levelLabel { Text(level).font(ScoutTheme.font(.caption)).foregroundStyle(style.secondaryForeground ?? ScoutTheme.secondary) }
-        }.foregroundStyle(style.foreground ?? ScoutTheme.primary)
-            .multilineTextAlignment(style.textAlignment).frame(maxWidth: .infinity, alignment: style.frameAlignment)
-            .padding(style.padding ?? EdgeInsets()).background(style.background ?? .clear)
+        PortableComponentFactory(component: .identity(identity), style: style) { EmptyView() }
     }
 }
 
