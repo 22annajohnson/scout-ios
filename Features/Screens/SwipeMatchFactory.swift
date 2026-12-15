@@ -9,6 +9,7 @@ struct SwipeMatchFactory: View {
     let model: SwipeModel
     let currentPhoto: Data?
     let dismiss: () -> Void
+    var animateEntrance = true
     var openMessages: (() -> Void)? = nil
     private var style: ScoutComponentStyle { node.presentation.nativeStyle }
     var body: some View {
@@ -59,7 +60,7 @@ struct SwipeMatchFactory: View {
         case .portraits(let portraits):
             ScoutMatchPortraits(you: portraits.currentPlayerLabel, status: portraits.currentPlayerStatus, name: portraits.candidateName,
                                 sport: portraits.candidateSportLabel, currentPhoto: currentPhoto,
-                                candidatePhoto: model.imageData(photoID: portraits.candidatePhotoID, candidateID: candidateID), style: style)
+                                candidatePhoto: model.imageData(photoID: portraits.candidatePhotoID, candidateID: candidateID), style: style, animateEntrance: animateEntrance)
                 .task(id: portraits.candidatePhotoID) { await model.photo(.init(id: portraits.candidatePhotoID, accessibilityLabel: portraits.candidateName), candidateID: candidateID) }
         case .actions(let label, let buttonStyle):
             // Native tab shortcut, available only for a confirmed match with an inbox provider.
@@ -73,6 +74,6 @@ struct SwipeMatchFactory: View {
         }
     }
     private func render(_ child: SwipeMatchNode) -> AnyView {
-        AnyView(SwipeMatchFactory(node: child, candidateID: candidateID, model: model, currentPhoto: currentPhoto, dismiss: dismiss, openMessages: openMessages))
+        AnyView(SwipeMatchFactory(node: child, candidateID: candidateID, model: model, currentPhoto: currentPhoto, dismiss: dismiss, animateEntrance: animateEntrance, openMessages: openMessages))
     }
 }

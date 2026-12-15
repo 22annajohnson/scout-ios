@@ -161,6 +161,18 @@ final class SwipeTests: XCTestCase {
         XCTAssertFalse(app.buttons["swipe.match.close"].exists)
     }
 
+    @MainActor func testReducedMotionMatchCanCloseImmediately() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--swipe-fixture", "--swipe-match", "--swipe-reduce-motion"]
+        app.launch()
+        XCTAssertTrue(app.buttons["swipe.like"].waitForExistence(timeout: 10))
+        app.buttons["swipe.like"].tap()
+        let close = app.buttons["swipe.match.close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        close.tap()
+        XCTAssertTrue(app.buttons["swipe.like"].waitForExistence(timeout: 5))
+    }
+
     @MainActor func testMatchAtAccessibilitySizeRemainsDismissible() {
         let app = XCUIApplication()
         app.launchArguments = ["--swipe-fixture", "--swipe-match", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
