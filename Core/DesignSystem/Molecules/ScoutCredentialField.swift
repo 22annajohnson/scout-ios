@@ -1,5 +1,8 @@
 import SwiftUI
 import UIKit
+#if DEBUG
+import OSLog
+#endif
 
 /// Keep the same input session through edits and password visibility changes.
 struct ScoutCredentialField: UIViewRepresentable {
@@ -35,7 +38,7 @@ struct ScoutCredentialField: UIViewRepresentable {
 
     func updateUIView(_ field: UITextField, context: Context) {
         context.coordinator.value = $value
-        field.isEnabled = enabled
+        if field.isEnabled != enabled { field.isEnabled = enabled }
         let content: UITextContentType = password ? .password : .username
         if field.textContentType != content { field.textContentType = content }
         let keyboard: UIKeyboardType = password ? .default : .emailAddress
@@ -55,6 +58,11 @@ struct ScoutCredentialField: UIViewRepresentable {
             if let selection { field.selectedTextRange = selection }
         }
         if field.text != value && (field.markedTextRange == nil || value.isEmpty) { field.text = value }
+        let appearance = Appearance(label: label, placeholder: placeholder, foreground: style.foreground,
+                                    secondary: style.secondaryForeground, tint: style.accent,
+                                    alignment: style.textAlignment, direction: direction)
+        guard context.coordinator.appearance != appearance else { return }
+        context.coordinator.appearance = appearance
         field.accessibilityIdentifier = "field.\(label)"
         field.accessibilityLabel = label
         field.textColor = UIColor(style.foreground ?? ScoutTheme.primary)
@@ -68,15 +76,52 @@ struct ScoutCredentialField: UIViewRepresentable {
         if field.attributedPlaceholder != prompt { field.attributedPlaceholder = prompt }
     }
 
-    final class Coordinator: NSObject, UITextFieldDelegate {
+    struct Appearance: Equatable {
+        let label, placeholder: String
+        let foreground, secondary, tint: Color?
+        let alignment: TextAlignment
+        let direction: LayoutDirection
+    }
+
+    @MainActor final class Coordinator: NSObject, UITextFieldDelegate {
+        var appearance: Appearance?
         var value: Binding<String>
         init(_ value: Binding<String>) { self.value = value }
         private weak var activeField: UITextField?
 
+        #if DEBUG
+        // Elapsed times only. Never log the input, its length, or credentials.
+        private static let log = Logger(subsystem: "com.scout.v2.scout", category: "KeyboardTiming")
+        private var focusStart: TimeInterval?
+
+        func textFieldShouldBeginEditing(_ textField: UITextField) -> Bool {
+            let start = ProcessInfo.processInfo.systemUptime
+            focusStart = start
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(250)) {
+                let delay = Int((ProcessInfo.processInfo.systemUptime - start) * 1000) - 250
+                if delay > 250 { Self.log.warning("KeyboardTiming main queue late by \(delay) ms") }
+            }
+            return true
+        }
+        #endif
+
         func textFieldDidBeginEditing(_ textField: UITextField) {
             activeField = textField
-            NotificationCenter.default.addObserver(self, selector: #selector(revealField),
+            NotificationCenter.default.addObserver(self, selector: #selector(keyboardShown),
                 name: UIResponder.keyboardDidShowNotification, object: nil)
+            // When the keyboard is already up, moving focus may not send a show notification.
+            // Let UIKit finish the tap before checking the scroll viewport.
+            DispatchQueue.main.async { [weak self] in self?.revealField() }
+        }
+
+        @objc private func keyboardShown() {
+            #if DEBUG
+            if let start = focusStart {
+                let elapsed = Int((ProcessInfo.processInfo.systemUptime - start) * 1000)
+                Self.log.debug("KeyboardTiming focus to keyboard shown: \(elapsed) ms")
+                focusStart = nil
+            }
+            #endif
             revealField()
         }
 
@@ -87,7 +132,7 @@ struct ScoutCredentialField: UIViewRepresentable {
 
         // SwiftUI resizes the scroll viewport when the keyboard opens. Keep the
         // whole input row visible both then and when switching between fields.
-        @objc private func revealField() {
+        private func revealField() {
             guard let field = activeField, field.isFirstResponder else { return }
             var parent = field.superview
             while let view = parent {

@@ -1,6 +1,29 @@
 import XCTest
 
 final class LaunchTests: XCTestCase {
+    @MainActor func testCreateAccountFocusAfterSignOut() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--signout-signup-fixture"]
+        app.launch()
+        let signOut = app.buttons["Sign out"]
+        XCTAssertTrue(signOut.waitForExistence(timeout: 10))
+        signOut.tap()
+        let create = app.buttons["New here? Create an account"]
+        XCTAssertTrue(create.waitForExistence(timeout: 5))
+        create.tap()
+        let email = app.textFields["field.Email address"]
+        XCTAssertTrue(app.secureTextFields["field.Confirm password"].waitForExistence(timeout: 5))
+        email.tap()
+        email.typeText("test@example.com")
+        XCTAssertEqual(email.value as? String, "test@example.com")
+        let password = app.secureTextFields["field.Password"]
+        for _ in 0..<3 where !password.isHittable { app.scrollViews["screen.overflow"].swipeUp() }
+        password.tap()
+        password.typeText("sample-only")
+        XCTAssertEqual(email.value as? String, "test@example.com")
+    }
+
     @MainActor func testLoginKeepsTypedTextAcrossFocusChanges() {
         let app = XCUIApplication()
         app.launchArguments = ["--contract-fixture"]

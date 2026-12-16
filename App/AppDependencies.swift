@@ -20,6 +20,10 @@ struct AppDependencies {
 extension AppDependencies {
     @MainActor func makeScreenHost() -> ScreenHost {
         #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--signout-signup-fixture") {
+            return ScreenHost(model: ScreenHostModel(provider: FixtureScreenProvider()),
+                              authentication: AuthenticationModel(service: OnboardingPreviewAuthentication()))
+        }
         if ProcessInfo.processInfo.arguments.contains("--onboarding-fixture") {
             return ScreenHost(model: ScreenHostModel(provider: FixtureScreenProvider()),
                               authentication: AuthenticationModel(service: OnboardingPreviewAuthentication()),
@@ -81,6 +85,9 @@ private struct FixtureScreenProvider: ScreenProviding {
     var resourceName = "auth-login"
     var capability: ScreenCapability = .legacyAuth
     func screen(_ route: AuthScreenRoute) async throws -> ScreenDocument {
+        if route == .createAccount {
+            return try await FixtureScreenProvider(resourceName: "auth-flow-create-account", capability: .authFlow).loginScreen()
+        }
         guard route == .login || (capability == .recovery && route == .newPassword) else { throw ScreenFailure.unsupported }
         return try await loginScreen()
     }
