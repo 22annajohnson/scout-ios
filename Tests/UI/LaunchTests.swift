@@ -1,6 +1,31 @@
 import XCTest
 
 final class LaunchTests: XCTestCase {
+    @MainActor func testLoginKeepsTypedTextAcrossFocusChanges() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--contract-fixture"]
+        app.launch()
+        let email = app.textFields["field.Email address"]
+        let password = app.secureTextFields["field.Password"]
+        XCTAssertTrue(email.waitForExistence(timeout: 10))
+        email.tap()
+        email.typeText("scout.test+typing@example.com")
+        XCTAssertEqual(email.value as? String, "scout.test+typing@example.com")
+        password.tap()
+        password.typeText("test-only-123")
+        app.buttons["Show password"].tap()
+        let visible = app.textFields["field.Password"]
+        XCTAssertEqual(visible.value as? String, "test-only-123")
+        visible.typeText("4")
+        app.buttons["Hide password"].tap()
+        password.typeText("5")
+        email.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        email.typeText("x")
+        XCTAssertEqual(email.value as? String, "scout.test+typing@example.comx")
+        app.buttons["Show password"].tap()
+        XCTAssertEqual(app.textFields["field.Password"].value as? String, "test-only-12345")
+    }
+
     @MainActor func testBackendPresentationHeaderAndFormRender() {
         let app = XCUIApplication()
         app.launchArguments = ["--onboarding-fixture"]

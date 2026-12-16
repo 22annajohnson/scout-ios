@@ -22,22 +22,22 @@ public struct ScoutInputField: View {
         VStack(alignment: style.alignment ?? .leading, spacing: style.spacing ?? 8) {
             Text(label).font(ScoutTheme.font(.label)).foregroundStyle(style.foreground ?? ScoutTheme.primary)
             HStack {
-                Group {
-                    if secure && !revealed {
-                        SecureField(placeholder, text: $value, prompt: Text(placeholder).foregroundColor(style.secondaryForeground ?? ScoutTheme.secondary)).textContentType(.password)
-                    } else {
-                        TextField(placeholder, text: $value, prompt: Text(placeholder).foregroundColor(style.secondaryForeground ?? ScoutTheme.secondary))
-                            .keyboardType(email ? .emailAddress : (input == .integer ? .numberPad : .default))
-                            .textContentType(email ? .emailAddress : (secure ? .password : (input == .integer ? nil : .name)))
-                    }
+                if email || secure {
+                    ScoutCredentialField(label: label, placeholder: placeholder, password: secure,
+                                         revealed: revealed, value: $value, style: style)
+                        .frame(minHeight: 44)
+                } else {
+                    TextField(placeholder, text: $value, prompt: Text(placeholder).foregroundColor(style.secondaryForeground ?? ScoutTheme.secondary))
+                        .keyboardType(input == .integer ? .numberPad : .default)
+                        .textContentType(input == .integer ? nil : .name)
+                        .focused($focused)
+                        .submitLabel(.done)
+                        .onSubmit { focused = false }
+                        .textInputAutocapitalization(input == .name ? .words : .never).autocorrectionDisabled()
+                        .tint(style.accent ?? ScoutTheme.cyan)
+                        .multilineTextAlignment(style.textAlignment)
+                        .accessibilityLabel(label).accessibilityIdentifier("field.\(label)")
                 }
-                .focused($focused)
-                .submitLabel(.done)
-                .onSubmit { focused = false }
-                .textInputAutocapitalization(input == .name ? .words : .never).autocorrectionDisabled()
-                .tint(style.accent ?? ScoutTheme.cyan)
-                .multilineTextAlignment(style.textAlignment)
-                .accessibilityLabel(label).accessibilityIdentifier("field.\(label)")
                 if secure {
                     Button(revealed ? "Hide" : "Show") { revealed.toggle() }
                         .buttonStyle(ScoutTextButtonStyle(style: .init(foreground: style.accent)))
