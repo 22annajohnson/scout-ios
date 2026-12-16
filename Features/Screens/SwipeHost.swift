@@ -213,6 +213,9 @@ public struct ScoutMainTabs: View {
                         MatchInboxHost(model: inbox, userID: userID)
                     } else if selected == .profile, let openProfile, let profileEntryLabel {
                         VStack(spacing: 20) {
+                            #if DEBUG
+                            DebugAccountBox(userID: userID)
+                            #endif
                             Button(profileEntryLabel, action: openProfile).buttonStyle(ScoutPrimaryButtonStyle())
                             Button("Sign out") { Task { model.clear(); await signOut() } }
                         }.padding(24).padding(.bottom, 88)
@@ -307,3 +310,35 @@ private struct SwipeRetryButton: View {
         }
     }
 }
+
+#if DEBUG
+private struct DebugAccountBox: View {
+    let userID: UUID
+    @Environment(AuthenticationModel.self) private var authentication: AuthenticationModel?
+    @Environment(ProfileModel.self) private var profile: ProfileModel?
+    @State private var email: String?
+
+    var body: some View {
+        if let authentication, let snapshot = profile?.snapshot, snapshot.userID == userID,
+           authentication.verifiedUserID == userID {
+            VStack(alignment: .leading, spacing: 8) {
+                Label("DEV ACCOUNT", systemImage: "hammer.fill")
+                    .font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.cyan)
+                Text(snapshot.draft.firstName ?? "Name unavailable")
+                    .font(ScoutTheme.font(.headline)).foregroundStyle(ScoutTheme.primary)
+                Text(email ?? "Email unavailable")
+                    .font(ScoutTheme.font(.body)).foregroundStyle(ScoutTheme.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .background(ScoutTheme.panel, in: RoundedRectangle(cornerRadius: 16))
+            .privacySensitive()
+            .task(id: userID) {
+                let current = await authentication.accountEmail(for: userID)
+                if !Task.isCancelled { email = current }
+            }
+        }
+    }
+}
+#endif

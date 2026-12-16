@@ -38,6 +38,9 @@ struct PlayerJourneyHost: View {
                         guard model.canSwipe else { model.select(.overview); editing = true; return false }
                         return true
                     }, signOut: signOut)
+                    #if DEBUG
+                    .environment(model)
+                    #endif
                     .accessibilityHidden(editing).allowsHitTesting(!editing)
                     .overlay {
                         if editing {

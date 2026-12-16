@@ -43,6 +43,14 @@ public final class AuthenticationModel {
     }
     public var confirmationPending: Bool { pendingEmail != nil }
     public private(set) var message: AuthMessageKey?
+    #if DEBUG
+    func accountEmail(for userID: UUID) async -> String? {
+        guard verifiedUserID == userID, let source = service as? any DebugAccountProviding else { return nil }
+        let email = await source.accountEmail(for: userID)
+        return verifiedUserID == userID ? email : nil
+    }
+    #endif
+
     private let service: any SessionAuthenticating
     private var generation = UUID()
     private var queuedCallback: URL?

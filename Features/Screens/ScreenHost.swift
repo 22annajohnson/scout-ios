@@ -86,6 +86,9 @@ public struct ScreenHost: View {
             }
         }
         }
+        #if DEBUG
+        .environment(authentication)
+        #endif
         .preferredColorScheme(.dark)
         .task { await model.load(); await authentication.restore() }
         .onChange(of: authentication.confirmationPending) { _, pending in

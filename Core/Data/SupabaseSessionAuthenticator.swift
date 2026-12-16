@@ -2,7 +2,7 @@ import Auth
 import Foundation
 import ScoutDomain
 
-/// One SDK client owns refresh and Keychain storage. Only the verified UUID leaves this adapter.
+/// One SDK client owns refresh and Keychain storage. Debug builds can also display the verified account email.
 public actor SupabaseSessionAuthenticator: AccountCreating, PasswordRecovering {
     private let auth: AuthClient
     private let recovery: RecoveryIntentStore
@@ -243,3 +243,13 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate, Sendable {
         completionHandler(nil)
     }
 }
+
+#if DEBUG
+extension SupabaseSessionAuthenticator: DebugAccountProviding {
+    public func accountEmail(for userID: UUID) async -> String? {
+        guard let user = auth.currentUser, user.id == userID,
+              user.emailConfirmedAt != nil, !user.isAnonymous else { return nil }
+        return user.email
+    }
+}
+#endif
