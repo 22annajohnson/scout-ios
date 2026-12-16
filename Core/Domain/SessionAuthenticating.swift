@@ -4,6 +4,12 @@ public enum AuthenticationFailure: Error, Equatable, Sendable {
     case invalidCredentials, confirmationRequired, unavailable, invalidCallback, identityMismatch, expired, weakPassword, samePassword, rateLimited, signupUnavailable
 }
 
+#if DEBUG
+public protocol DebugAccountProviding: Sendable {
+    func accountEmail(for userID: UUID) async -> String?
+}
+#endif
+
 /// Native operations only. Tokens never enter the component tree or generic action payloads.
 public protocol SessionAuthenticating: Sendable {
     func signIn(email: String, password: String) async throws -> UUID

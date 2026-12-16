@@ -1,9 +1,30 @@
 import Foundation
 import ScoutDomain
-import ScoutFeatures
+@testable import ScoutFeatures
 import XCTest
 
+#if DEBUG
+extension StubAuthentication: DebugAccountProviding {
+    func accountEmail(for userID: UUID) async -> String? { "session@example.com" }
+}
+#endif
+
 final class AuthenticationModelTests: XCTestCase {
+    #if DEBUG
+    @MainActor func testDevEmailOnlyForCurrentVerifiedAccount() async {
+        let id = UUID()
+        let model = AuthenticationModel(service: StubAuthentication(identity: id))
+        await model.restore()
+        let current = await model.accountEmail(for: id)
+        let different = await model.accountEmail(for: UUID())
+        XCTAssertEqual(current, "session@example.com")
+        XCTAssertNil(different)
+        await model.signOut()
+        let signedOut = await model.accountEmail(for: id)
+        XCTAssertNil(signedOut)
+    }
+    #endif
+
     @MainActor func testOnlyVerifiedServiceIdentityRoutesToSignedIn() async {
         let identity = UUID()
         let model = AuthenticationModel(service: StubAuthentication(identity: identity))
