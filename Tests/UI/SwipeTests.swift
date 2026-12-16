@@ -1,6 +1,30 @@
 import XCTest
 
 final class SwipeTests: XCTestCase {
+    @MainActor func testReadOnlyCardBrowsesPhotosWithoutDecisions() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--swipe-fixture", "--read-only-card"]
+        app.launch()
+        let card = app.scrollViews["profile.cardPreview"]
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        let gallery = app.descendants(matching: .any).matching(identifier: "swipe.photos").firstMatch
+        let original = gallery.value as? String
+        XCTAssertNotNil(original)
+        let left = card.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.25))
+        let right = card.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.25))
+        right.tap()
+        XCTAssertNotEqual(gallery.value as? String, original)
+        left.tap()
+        XCTAssertEqual(gallery.value as? String, original)
+        left.press(forDuration: 0.1, thenDragTo: right)
+        right.press(forDuration: 0.1, thenDragTo: left)
+        XCTAssertEqual(gallery.value as? String, original)
+        XCTAssertFalse(app.buttons["swipe.like"].exists)
+        XCTAssertFalse(app.buttons["swipe.pass"].exists)
+        card.swipeUp()
+        XCTAssertTrue(app.staticTexts["A new player to discover"].isHittable)
+    }
+
     @MainActor func testBrowseSharedDaysWithoutDecidingCard() {
         let app = XCUIApplication()
         app.launchArguments = ["--swipe-fixture", "--swipe-week"]

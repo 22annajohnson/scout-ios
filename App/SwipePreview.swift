@@ -8,8 +8,18 @@ import SwiftUI
 struct SwipePreview: View {
     let userID = UUID(uuidString: "10000000-0000-4000-8000-000000000001")!
     private let provider = SwipePreviewProvider()
+    @State private var previewDeck: SwipeDeck?
     var body: some View {
-        ScoutMainTabs(userID: userID, provider: provider, forceReduceMotion: ProcessInfo.processInfo.arguments.contains("--swipe-reduce-motion"), signOut: {})
+        if ProcessInfo.processInfo.arguments.contains("--read-only-card") {
+            ZStack {
+                Color.clear
+                if let previewDeck, let card = previewDeck.candidates.first {
+                    ReadOnlyPlayerCard(root: card.root, ownerID: card.id, photos: [:], messages: previewDeck.messages) { _ in }
+                }
+            }.task { previewDeck = try? await provider.load(userID: userID) }
+        } else {
+            ScoutMainTabs(userID: userID, provider: provider, forceReduceMotion: ProcessInfo.processInfo.arguments.contains("--swipe-reduce-motion"), signOut: {})
+        }
     }
 }
 private actor SwipePreviewProvider: SwipeProviding, MatchInboxProviding {
