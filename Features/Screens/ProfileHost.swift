@@ -20,6 +20,7 @@ struct ProfileHost: View {
     @State private var selection: PhotosPickerItem?
     @State private var replacing: UUID?
     @State private var processing = false
+    @State private var preview: UIImage?
     @State private var deviceTask: Task<Void, Never>?
     @State private var zoneLabels: ProfileTimeZoneLabels?
     @State private var zone = TimeZone.current.identifier
@@ -28,14 +29,14 @@ struct ProfileHost: View {
     var body: some View {
         VStack(spacing: 0) {
             if let header = current?.children.first(where: { if case .navigation = $0.content { return true }; return false }) {
-                ProfileComponentFactory(node: header, model: model, photos: photos, dayRanges: $ranges, action: dispatch)
+                ProfileComponentFactory(node: header, model: model, photos: photos, pending: processing ? PendingProfilePhoto(replacing: replacing, preview: preview) : nil, dayRanges: $ranges, action: dispatch)
                     .padding(.horizontal, 24).padding(.top, 8)
             }
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 16) {
                         if let current {
-                            ProfileComponentFactory(node: current, model: model, photos: photos, dayRanges: $ranges, action: dispatch, omitNavigation: true, selectedDays: $selectedDays)
+                            ProfileComponentFactory(node: current, model: model, photos: photos, pending: processing ? PendingProfilePhoto(replacing: replacing, preview: preview) : nil, dayRanges: $ranges, action: dispatch, omitNavigation: true, selectedDays: $selectedDays)
                         } else { ScoutLoadingScreen(model.text(.loading)) }
                         if let message = model.message {
                             VStack(alignment: .leading, spacing: 12) {
@@ -61,7 +62,7 @@ struct ProfileHost: View {
             }
         }.scrollDismissesKeyboard(.interactively).background(ScoutAtmosphere())
             .overlay(alignment: .bottom) {
-                if processing {
+                if processing && model.section != .photosBio {
                     ScoutLoadingIndicator(model.text(.saving)).padding(12).background(ScoutTheme.canvas, in: Capsule()).allowsHitTesting(false)
                 }
             }
@@ -88,17 +89,19 @@ struct ProfileHost: View {
                 Button(model.text(.discard), role: .destructive) { Task { await model.discardLocalChanges() } }
                 Button(model.text(.keepEditing), role: .cancel) { }
             } message: { Text(model.text(.discardDetail)) }
-            .photosPicker(isPresented: $picker, selection: $selection, matching: .images, preferredItemEncoding: .compatible)
+            .photosPicker(isPresented: $picker, selection: $selection, matching: .images, preferredItemEncoding: .current)
             .task(id: selection) {
                 guard let selection else { return }
                 processing = true
-                defer { processing = false; self.selection = nil }
+                defer { processing = false; preview = nil; self.selection = nil }
                 do {
                     guard let raw = try await selection.loadTransferable(type: Data.self) else { throw OnboardingDeviceFailure.invalidPhoto }
                     let jpeg = try await photoProcessor.prepare(raw)
                     try Task.checkCancellation()
+                    preview = await UIImage(data: jpeg)?.byPreparingThumbnail(ofSize: CGSize(width: 256, height: 256))
+                    try Task.checkCancellation()
                     await model.upload(jpeg, replacing: replacing)
-                } catch { model.deviceFailure(error) }
+                } catch is CancellationError { return } catch { model.deviceFailure(error) }
             }
             .task(id: model.draft?.photoIds) {
                 let ids = model.draft?.photoIds ?? []
@@ -107,7 +110,9 @@ struct ProfileHost: View {
                     do {
                         let data = try await model.photo(id)
                         try Task.checkCancellation()
-                        guard let image = UIImage(data: data) else { throw OnboardingDeviceFailure.invalidPhoto }
+                        guard let image = await UIImage(data: data)?.byPreparingThumbnail(ofSize: CGSize(width: 256, height: 256))
+                        else { throw OnboardingDeviceFailure.invalidPhoto }
+                        try Task.checkCancellation()
                         photos[id] = image
                     } catch is CancellationError { return } catch { model.deviceFailure(error) }
                 }
@@ -175,6 +180,7 @@ struct ProfileHost: View {
             }
         case .choosePhoto, .replacePhoto:
             guard !model.busy, !processing else { return }
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             replacing = photoID; picker = true
         case .removePhoto:
             guard !model.busy, !processing, let photoID else { return }
