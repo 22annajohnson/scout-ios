@@ -2,18 +2,60 @@ import XCTest
 @testable import ScoutDomain
 
 final class AvailabilityScheduleTests: XCTestCase {
+    func testWednesdayAddsOnlyNewHoursToThursdayAndMergesEveningOverlap() throws {
+        let morning = AvailabilityRange(startMinute: 480, endMinute: 540)
+        let noon = AvailabilityRange(startMinute: 720, endMinute: 900)
+        let evening = AvailabilityRange(startMinute: 1140, endMinute: 1260)
+        var week = AvailabilitySchedule(timeZone: "America/New_York")
+        week.days[2].ranges = [morning]
+        week.days[3].ranges = [evening]
+        week = try week.applying([morning, noon], from: 3, to: [3, 4])
+        XCTAssertEqual(week.days[3].ranges, [noon, evening])
+        let sixToEight = AvailabilityRange(startMinute: 1080, endMinute: 1200)
+        week = try week.applying([morning, noon, sixToEight], from: 3, to: [3, 4])
+        XCTAssertEqual(week.days[2].ranges, [morning, noon, sixToEight])
+        XCTAssertEqual(week.days[3].ranges, [noon, .init(startMinute: 1080, endMinute: 1260)])
+        XCTAssertEqual(try week.applying([], from: 3, to: [3, 4]).days[3], week.days[3])
+    }
+
+    func testCopyWithoutEditingAndOvernightWeekWrap() throws {
+        let night = AvailabilityRange(startMinute: 1380, endMinute: 60, endsNextDay: true)
+        var week = AvailabilitySchedule(timeZone: "UTC")
+        week.days[0].ranges = [.init(startMinute: 30, endMinute: 120)]
+        week = try week.applying([night], from: 3, to: [7])
+        XCTAssertTrue(week.days[2].ranges.isEmpty)
+        XCTAssertEqual(week.days[0].ranges, [.init(startMinute: 0, endMinute: 120)])
+        let copy = try week.applying(week.days[0].ranges, from: 1, to: [1, 7])
+        XCTAssertEqual(copy.days[6].ranges, [.init(startMinute: 0, endMinute: 120), .init(startMinute: 1380, endMinute: 1440)])
+    }
+
+    func testMultiDayLimitAppliesAfterMergingAndEditorStillRejectsDuplicates() throws {
+        var week = AvailabilitySchedule(timeZone: "UTC")
+        week.days[3].ranges = (0..<8).map { .init(startMinute: $0 * 60, endMinute: $0 * 60 + 30) }
+        let extensionRange = AvailabilityRange(startMinute: 15, endMinute: 45)
+        let edited = try week.applying([extensionRange], from: 3, to: [3, 4])
+        XCTAssertEqual(edited.days[3].ranges.count, 8)
+        XCTAssertEqual(edited.days[3].ranges.first?.endMinute, 45)
+        XCTAssertThrowsError(try week.applying([.init(startMinute: 600, endMinute: 660)], from: 3, to: [3, 4])) {
+            XCTAssertEqual($0 as? AvailabilityValidation, .tooManyRanges)
+        }
+        XCTAssertThrowsError(try week.applying([extensionRange, extensionRange], from: 3, to: [3, 4])) {
+            XCTAssertEqual($0 as? AvailabilityValidation, .overlap)
+        }
+    }
+
     func testEditorRejectsOverlapsIncludingSundaySpillAndAllowsTouchingEndpoints() throws {
         var week = AvailabilitySchedule(timeZone: "UTC")
         week.days[0].ranges = [.init(startMinute: 30, endMinute: 90)]
         let overnight = AvailabilityRange(startMinute: 1350, endMinute: 60, endsNextDay: true)
-        XCTAssertThrowsError(try week.replacing([7], with: [overnight])) {
+        XCTAssertThrowsError(try week.applying([overnight], from: 7, to: [7])) {
             XCTAssertEqual($0 as? AvailabilityValidation, .overlap)
         }
         let first = AvailabilityRange(startMinute: 600, endMinute: 720)
-        XCTAssertThrowsError(try week.replacing([3], with: [first, first])) {
+        XCTAssertThrowsError(try week.applying([first, first], from: 3, to: [3])) {
             XCTAssertEqual($0 as? AvailabilityValidation, .overlap)
         }
-        let adjacent = try week.replacing([3], with: [first, .init(startMinute: 720, endMinute: 780)])
+        let adjacent = try week.applying([first, .init(startMinute: 720, endMinute: 780)], from: 3, to: [3])
         XCTAssertEqual(adjacent.days[2].ranges, [.init(startMinute: 600, endMinute: 780)])
     }
 
@@ -23,11 +65,11 @@ final class AvailabilityScheduleTests: XCTestCase {
         let second = try XCTUnwrap(AvailabilitySchedule.nextFreeRange(in: [first]))
         XCTAssertGreaterThanOrEqual(second.startMinute, first.endMinute)
         for selected: Set<Int> in [Set(1...7), Set(1...5), [1, 4, 6, 7]] {
-            let edited = try week.replacing(selected, with: [first])
+            let edited = try week.applying([first], from: 1, to: selected)
             XCTAssertEqual(Set(edited.days.filter { $0.ranges == [first] }.map(\.day)), selected)
         }
         XCTAssertNil(AvailabilitySchedule.nextFreeRange(in: [.init(startMinute: 0, endMinute: 1440)]))
-        XCTAssertThrowsError(try week.replacing([], with: [first]))
+        XCTAssertThrowsError(try week.applying([first], from: 1, to: []))
     }
 
     func testOvernightWeekWrapMergesOverlappingAndAdjacentWindows() throws {

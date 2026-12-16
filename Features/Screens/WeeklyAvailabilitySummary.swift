@@ -33,7 +33,7 @@ struct ScheduleTargets: View {
                 }
             }
             if selection.count > 1 || !selection.contains(source) {
-                Text("Save times replaces the schedule for the selected days. Overnight times extend into the following day.")
+                Text("Other days keep their existing times. New or edited times are added, and overlapping times merge.")
                     .font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary)
             }
         }
