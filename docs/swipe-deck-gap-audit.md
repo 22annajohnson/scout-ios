@@ -4,7 +4,7 @@ Compared the [card and prototype](https://www.figma.com/design/qEktHx6Uo52KgAYNt
 
 | Priority | Change | Dependency |
 | --- | --- | --- |
-| Now | Replace the overlap text with a Monday–Sunday selector, shared count, suggested window, local axis and accessible summaries. Reserve gestures in the panel for browsing days. | Existing seven-day intersection, saved schedules and time zones. Opt-in weekly response on candidate reads. No ranking change. Only reveal shared intervals for the other player. |
+| Now | Replace the overlap text with a Monday–Sunday selector, shared count, suggested window, local axis and accessible summaries. Reserve gestures in the panel for browsing days. | Existing seven-day intersection, saved schedules and time zones. Opt-in weekly response on candidate reads. No ranking change. Show published player hours independently of shared intervals with week-v2. |
 | Next | Add Similar level, Challenge me and Flexible per sport, then use those preferences for the match-vibe headline. | Profile editor, published preference, evidence-based presets and rules for missing data. Existing play intensity is a different choice. |
 | Next | Show the selected sport and real format, games played and attendance in On the court. Populate the three highlights when supported. | Format preference plus completed games and verified attendance. Additional sports require onboarding and eligibility support. Keep unsupported stats unavailable. |
 | Later | Show player descriptors, review count and evidence behind traits. | Post-game reviews, minimum sample and privacy policy. Keep individual feedback private. |

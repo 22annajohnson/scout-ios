@@ -1,6 +1,6 @@
 import Foundation
 
-/// Display coordinates on a server-labelled local axis, never a peer's weekly schedule.
+/// Published windows on a server-labelled local axis for the upcoming week.
 public struct SwipeAvailability: Equatable, Sendable {
     public struct Segment: Equatable, Sendable {
         public let start, end: Int
@@ -36,11 +36,16 @@ public struct SwipeAvailability: Equatable, Sendable {
                 }
             }
             let labels = try SwipeJSON.array(day["scaleLabels"], min: 3, max: 3).map { try SwipeJSON.string($0, max: 240) }
-            let player = try segments("player"), both = try segments("both")
-            guard player == both else { throw ScreenFailure.invalidResponse }
+            let viewer = try segments("viewer"), player = try segments("player"), both = try segments("both")
+            for shared in both {
+                for track in [viewer, player] {
+                    guard track.contains(where: { $0.start <= shared.start && shared.end <= $0.end })
+                    else { throw ScreenFailure.invalidResponse }
+                }
+            }
             return try Day(id: id, label: SwipeJSON.string(day["label"], max: 240),
                            summary: SwipeJSON.string(day["summary"], max: 240), scaleLabels: labels,
-                           viewer: segments("viewer"), player: player, both: both)
+                           viewer: viewer, player: player, both: both)
         }
         return try Self(eyebrow: label("eyebrow"), title: label("title"), bestFit: label("bestFit"),
                         hint: label("hint"), viewerLabel: label("viewerLabel"), playerLabel: label("playerLabel"),

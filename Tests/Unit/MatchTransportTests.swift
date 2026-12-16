@@ -14,7 +14,7 @@ final class MatchTransportTests: XCTestCase {
         MatchTransportProtocol.state.set(data: try ContractTestSupport.fixture("swipe-deck"))
         let deck = try await provider.load(userID: user)
         XCTAssertEqual(deck.candidates.count, 1)
-        XCTAssertEqual(MatchTransportProtocol.state.request?.value(forHTTPHeaderField: "X-Scout-Availability"), "week-v1")
+        XCTAssertEqual(MatchTransportProtocol.state.request?.value(forHTTPHeaderField: "X-Scout-Availability"), "week-v2")
         MatchTransportProtocol.state.set(data: try InboxTestPayload.page(user: user))
         _ = try await provider.matches(userID: user, cursor: nil, focus: nil)
         XCTAssertNil(MatchTransportProtocol.state.request?.value(forHTTPHeaderField: "X-Scout-Availability"))
