@@ -6,11 +6,17 @@ public enum AuthMessageKey: String, CaseIterable, Sendable {
 
     case missingEmail, missingPassword, resetRequestFailed, passwordUpdateFailed, recoveryExpired
 
-    public static var authFlowKeys: [Self] { allCases.filter { ![.missingEmail, .missingPassword, .resetRequestFailed, .passwordUpdateFailed, .recoveryExpired].contains($0) } }
+    // Native signup outcomes are outside the closed server catalogs.
+    case emailAlreadyRegistered, signupVerificationFailed
+
+    static var recoveryKeys: [Self] { allCases.filter { ![.emailAlreadyRegistered, .signupVerificationFailed].contains($0) } }
+    public static var authFlowKeys: [Self] { recoveryKeys.filter { ![.missingEmail, .missingPassword, .resetRequestFailed, .passwordUpdateFailed, .recoveryExpired].contains($0) } }
 
     /// Used only when no validated server catalog is available (including older capabilities).
     public var offlineFallback: String {
         switch self {
+        case .emailAlreadyRegistered: "This email is already registered. Sign in or reset your password."
+        case .signupVerificationFailed: "Your account was created, but Scout couldn’t verify your session. Please sign in to continue."
         case .confirmationResent: "If confirmation is available, check your inbox."
         case .confirmationRequired: "Confirm your email before signing in."
         default: "Scout couldn’t complete this request. Please try again."

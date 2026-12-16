@@ -2,6 +2,7 @@ import Foundation
 
 public enum AuthenticationFailure: Error, Equatable, Sendable {
     case invalidCredentials, confirmationRequired, unavailable, invalidCallback, identityMismatch, expired, weakPassword, samePassword, rateLimited, signupUnavailable
+    case emailAlreadyRegistered, signupVerificationFailed
 }
 
 #if DEBUG

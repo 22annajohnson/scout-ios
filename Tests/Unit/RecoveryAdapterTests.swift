@@ -8,6 +8,30 @@ import XCTest
 
 final class RecoveryAdapterTests: XCTestCase {
     private let callback = URL(string: "scout://auth/callback?code=offline-code")!
+    @MainActor func testSignupDistinguishesProviderRejectionFromSessionFailure() async {
+        let cases: [(String?, AuthMessageKey)] = [
+            ("email_exists", .emailAlreadyRegistered), ("user_already_exists", .emailAlreadyRegistered),
+            ("unexpected_failure", .signupUnavailable), ("over_email_send_rate_limit", .rateLimited),
+            (nil, .signupVerificationFailed)
+        ]
+        for (code, expected) in cases {
+            let transport = RecoveryTransport()
+            await transport.setSignupError(code)
+            let storage = MemoryRecoveryStorage()
+            let store = RecoveryIntentStore(storage: storage, key: "intent")
+            let model = AuthenticationModel(service: make(transport, storage, store, verifiedID: UUID()))
+            let form = NativeFormState()
+            form.email = "player@example.com"
+            form.password = "offline-test-password"
+            form.passwordConfirmation = form.password
+            await model.signUp(form: form, legalConfigured: true)
+            XCTAssertEqual(model.message, expected)
+            XCTAssertNil(model.verifiedUserID)
+            XCTAssertFalse(model.confirmationPending)
+            XCTAssertTrue(form.password.isEmpty && form.passwordConfirmation.isEmpty)
+        }
+    }
+
     func testRealAdapterRejectsWrongEmailAndBFFIdentity() async throws {
         for wrongEmail in [true, false] {
             let transport = RecoveryTransport()
@@ -142,6 +166,8 @@ private actor RecoveryTransport {
     var challenge: String?
     var tokenRequests = 0
     var updateRequests = 0
+    private var signupError: String?
+    func setSignupError(_ code: String?) { signupError = code }
     var samePassword = false
     func setSamePassword(_ value: Bool) { samePassword = value }
     var updateFailure = false
@@ -158,7 +184,11 @@ private actor RecoveryTransport {
         if url.lastPathComponent == "recover" {
             challenge = body["code_challenge"] as? String
             guard challenge != nil, body["code_challenge_method"] as? String == "s256" else { throw URLError(.badServerResponse) }
-        } else if url.lastPathComponent == "token" {
+        } else if url.lastPathComponent == "signup", let signupError {
+            let payload = try JSONSerialization.data(withJSONObject: ["code": signupError, "msg": "Offline rejection"])
+            return (payload, HTTPURLResponse(url: url, statusCode: 422, httpVersion: nil,
+                headerFields: ["Content-Type": "application/json", "X-Supabase-Api-Version": "2024-01-01"])!)
+        } else if url.lastPathComponent == "token" || url.lastPathComponent == "signup" {
             tokenRequests += 1
             if URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.contains(URLQueryItem(name: "grant_type", value: "pkce")) == true {
                 guard let verifier = body["code_verifier"] as? String else { throw URLError(.badServerResponse) }
