@@ -24,6 +24,10 @@ public struct AvailabilitySchedule: Codable, Equatable, Sendable {
     }
     /// Local draft normalization mirrors the agreed save boundary. The server remains authoritative.
     public func normalized(rejectOverlaps: Bool = false) throws -> Self {
+        try normalized(rejectOverlaps: rejectOverlaps, additions: [:])
+    }
+
+    private func normalized(rejectOverlaps: Bool, additions: [Int: [AvailabilityRange]]) throws -> Self {
         guard timeZone.unicodeScalars.count <= 80,
               TimeZone.knownTimeZoneIdentifiers.contains(timeZone) || timeZone == "UTC" else {
             throw AvailabilityValidation.invalidTimeZone
@@ -32,7 +36,8 @@ public struct AvailabilitySchedule: Codable, Equatable, Sendable {
         var split = Array(repeating: [AvailabilityRange](), count: 7)
         for day in days {
             guard day.ranges.count <= 8 else { throw AvailabilityValidation.tooManyRanges }
-            for range in day.ranges {
+            // Limit each input and the merged result. Eight existing windows can still be extended.
+            for range in day.ranges + (additions[day.day] ?? []) {
                 guard (0...1425).contains(range.startMinute), (0...1440).contains(range.endMinute),
                       range.startMinute % 15 == 0, range.endMinute % 15 == 0 else { throw AvailabilityValidation.invalidRange }
                 if range.endsNextDay {
@@ -61,13 +66,23 @@ public struct AvailabilitySchedule: Codable, Equatable, Sendable {
 }
 
 public extension AvailabilitySchedule {
-    func replacing(_ selected: Set<Int>, with ranges: [AvailabilityRange]) throws -> Self {
-        guard !selected.isEmpty, selected.isSubset(of: Set(1...7)) else { throw AvailabilityValidation.invalidDays }
+    /// Edit the source normally. Copy new or changed windows without deleting other days' hours.
+    /// Selecting extra days without editing copies the source schedule as-is.
+    func applying(_ ranges: [AvailabilityRange], from source: Int, to selected: Set<Int>) throws -> Self {
+        guard !selected.isEmpty, selected.isSubset(of: Set(1...7)),
+              let index = days.firstIndex(where: { $0.day == source }) else { throw AvailabilityValidation.invalidDays }
+        let original = days[index].ranges
         var result = self
-        for i in result.days.indices where selected.contains(result.days[i].day) {
-            result.days[i].ranges = ranges
-        }
-        return try result.normalized(rejectOverlaps: true)
+        if selected.contains(source) { result.days[index].ranges = ranges }
+        if selected == [source] { return try result.normalized(rejectOverlaps: true) }
+
+        // Reject conflicts inside the editor, but merge collisions with existing destination hours.
+        var editor = Self(timeZone: timeZone)
+        editor.days[0].ranges = ranges
+        _ = try editor.normalized(rejectOverlaps: true)
+        let copied = ranges == original ? ranges : ranges.filter { !original.contains($0) }
+        let additions = Dictionary(uniqueKeysWithValues: selected.subtracting([source]).map { ($0, copied) })
+        return try result.normalized(rejectOverlaps: false, additions: additions)
     }
 
     static func nextFreeRange(in ranges: [AvailabilityRange]) -> AvailabilityRange? {

@@ -196,7 +196,7 @@ struct ProfileHost: View {
             guard day == value else { return }
             do {
                 var schedule = model.draft?.availability ?? .init(timeZone: TimeZone.current.identifier)
-                schedule = try schedule.replacing(selectedDays, with: ranges)
+                schedule = try schedule.applying(ranges, from: value, to: selectedDays)
                 model.edit(.availability) { $0.availability = schedule }
                 day = nil; ranges = []
             } catch { model.deviceFailure(error) }

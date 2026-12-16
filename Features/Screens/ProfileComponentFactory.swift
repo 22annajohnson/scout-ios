@@ -125,7 +125,7 @@ struct ProfileComponentFactory: View {
                 }
                 button(editor.add).disabled(AvailabilitySchedule.nextFreeRange(in: dayRanges) == nil)
                 ScheduleTargets(selection: selectedDays, source: editor.day)
-                if let issue = scheduleIssue {
+                if let issue = scheduleIssue(source: editor.day) {
                     Label(issue, systemImage: "exclamationmark.circle").font(ScoutTheme.font(.body))
                         .foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
                 }
@@ -136,10 +136,10 @@ struct ProfileComponentFactory: View {
         }
     }
     private func render(_ child: ProfileNode) -> AnyView { AnyView(Self(node: child, model: model, photos: photos, dayRanges: $dayRanges, action: action, selectedDays: selectedDays)) }
-    private var scheduleIssue: String? {
+    private func scheduleIssue(source: Int) -> String? {
         do {
             let schedule = model.draft?.availability ?? AvailabilitySchedule(timeZone: TimeZone.current.identifier)
-            _ = try schedule.replacing(selectedDays.wrappedValue, with: dayRanges)
+            _ = try schedule.applying(dayRanges, from: source, to: selectedDays.wrappedValue)
             return nil
         } catch AvailabilityValidation.overlap { return "These times overlap. Adjust a range or check the next day." }
         catch AvailabilityValidation.invalidDays { return "Choose at least one day." }
@@ -148,7 +148,7 @@ struct ProfileComponentFactory: View {
     }
     private func blocked(_ operation: ProfileAction) -> Bool {
         switch operation {
-        case .applyDay: return scheduleIssue != nil
+        case .applyDay(let day): return scheduleIssue(source: day) != nil
         case .publish: return model.busy
         default: return false
         }
