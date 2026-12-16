@@ -32,11 +32,18 @@ private struct SinglePhotoPicker: UIViewControllerRepresentable {
 struct PhotoTransfer {
     private var pending: NSItemProvider?
     private(set) var ready: NSItemProvider?
+    private(set) var request = 0
 
     mutating func finish(_ provider: NSItemProvider?) { pending = provider }
     mutating func didDismiss() {
         ready = pending
         pending = nil
+        if ready != nil { request += 1 }
+    }
+
+    mutating func take() -> NSItemProvider? {
+        defer { ready = nil }
+        return ready
     }
 
     static func read(_ provider: NSItemProvider) async throws -> Data {
@@ -61,16 +68,16 @@ private struct PhotoSelection: ViewModifier {
     func body(content: Content) -> some View {
         content.sheet(isPresented: $presented, onDismiss: {
             transfer.didDismiss()
+            processing = transfer.ready != nil
         }) {
             SinglePhotoPicker { provider in
                 transfer.finish(provider)
-                processing = provider != nil
                 presented = false
             }.ignoresSafeArea()
         }
-        .task(id: transfer.ready) {
-            guard let selected = transfer.ready else { return }
-            defer { processing = false; transfer = PhotoTransfer() }
+        .task(id: transfer.request) {
+            guard let selected = transfer.take() else { return }
+            defer { processing = false }
             do {
                 let data = try await PhotoTransfer.read(selected)
                 try Task.checkCancellation()

@@ -20,11 +20,18 @@ final class OnboardingPhotoTests: XCTestCase {
         transfer.finish(provider)
         XCTAssertNil(transfer.ready)
         transfer.didDismiss()
-        let result = try await PhotoTransfer.read(XCTUnwrap(transfer.ready))
+        let request = transfer.request
+        let result = try await PhotoTransfer.read(XCTUnwrap(transfer.take()))
+        XCTAssertNil(transfer.take())
+        XCTAssertEqual(transfer.request, request)
         XCTAssertEqual(result, bytes)
         transfer.finish(nil)
         transfer.didDismiss()
         XCTAssertNil(transfer.ready)
+        XCTAssertEqual(transfer.request, request)
+        transfer.finish(provider)
+        transfer.didDismiss()
+        XCTAssertEqual(transfer.request, request + 1)
     }
 
     func testAlphaIsRemovedBeforeJPEGEncodingAndOpaquePixelsNeedNoRedraw() async throws {
