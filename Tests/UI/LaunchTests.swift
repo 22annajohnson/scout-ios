@@ -13,11 +13,17 @@ final class LaunchTests: XCTestCase {
         XCTAssertEqual(email.value as? String, "scout.test+typing@example.com")
         password.tap()
         password.typeText("test-only-123")
-        email.tap()
+        app.buttons["Show password"].tap()
+        let visible = app.textFields["field.Password"]
+        XCTAssertEqual(visible.value as? String, "test-only-123")
+        visible.typeText("4")
+        app.buttons["Hide password"].tap()
+        password.typeText("5")
+        email.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
         email.typeText("x")
         XCTAssertEqual(email.value as? String, "scout.test+typing@example.comx")
         app.buttons["Show password"].tap()
-        XCTAssertEqual(app.textFields["field.Password"].value as? String, "test-only-123")
+        XCTAssertEqual(app.textFields["field.Password"].value as? String, "test-only-12345")
     }
 
     @MainActor func testBackendPresentationHeaderAndFormRender() {
