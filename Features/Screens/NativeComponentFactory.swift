@@ -8,11 +8,13 @@ public struct NativeComponentFactory: View {
     @Bindable var form: NativeFormState
     let legal: LegalConfiguration?
     let onboarding: OnboardingFormState?
+    let photoActivity: String?
     let actionsEnabled: Bool
     let confirmPhoto: (() -> Void)?
     let dispatch: (ScreenAction) -> Void
     private var style: ScoutComponentStyle { node.presentation.nativeStyle }
-    public init(node: ScreenNode, form: NativeFormState, legal: LegalConfiguration? = nil, onboarding: OnboardingFormState? = nil, actionsEnabled: Bool = true, confirmPhoto: (() -> Void)? = nil, dispatch: @escaping (ScreenAction) -> Void) {
+    public init(node: ScreenNode, form: NativeFormState, legal: LegalConfiguration? = nil, onboarding: OnboardingFormState? = nil, actionsEnabled: Bool = true, photoActivity: String? = nil, confirmPhoto: (() -> Void)? = nil, dispatch: @escaping (ScreenAction) -> Void) {
+        self.photoActivity = photoActivity
         self.actionsEnabled = actionsEnabled; self.confirmPhoto = confirmPhoto; self.onboarding = onboarding; self.node = node; self.form = form; self.legal = legal; self.dispatch = dispatch
     }
     public var body: some View {
@@ -52,7 +54,7 @@ public struct NativeComponentFactory: View {
                 selected: onboarding?.sportID.map { $0 == value } ?? selected, available: available && actionsEnabled, style: style) { onboarding?.sportID = value }
         case let .photoStarter(title, detail, available):
             ScoutPhotoPickerCard(image: onboarding?.photoData.flatMap { UIImage(data: $0) }.map { Image(uiImage: $0) },
-                title: title, detail: detail, accessibilityText: title, style: style)
+                activity: photoActivity, title: title, detail: detail, accessibilityText: title, style: style)
                 .contentShape(Rectangle())
                 .onTapGesture { if available && actionsEnabled { dispatch(.device(.choosePhoto)) } }
                 .accessibilityAddTraits(available ? .isButton : [])
@@ -143,7 +145,7 @@ public struct NativeComponentFactory: View {
         }
     }
     private func render(_ child: ScreenNode) -> AnyView {
-        AnyView(NativeComponentFactory(node: child, form: form, legal: legal, onboarding: onboarding, actionsEnabled: actionsEnabled, confirmPhoto: confirmPhoto, dispatch: dispatch).id(child.id))
+        AnyView(NativeComponentFactory(node: child, form: form, legal: legal, onboarding: onboarding, actionsEnabled: actionsEnabled, photoActivity: photoActivity, confirmPhoto: confirmPhoto, dispatch: dispatch).id(child.id))
     }
     @ViewBuilder private func button(_ descriptor: ScreenButton, primary: Bool) -> some View {
         if primary, let confirmPhoto, descriptor.action == .device(.choosePhoto) || descriptor.action == .submit(.savePhoto) {

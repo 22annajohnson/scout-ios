@@ -1,4 +1,3 @@
-import PhotosUI
 import ScoutDesignSystem
 import ScoutDomain
 import SwiftUI
@@ -17,7 +16,7 @@ struct ProfileHost: View {
     @State private var ranges: [AvailabilityRange] = []
     @State private var photos: [UUID: UIImage] = [:]
     @State private var picker = false
-    @State private var selection: PhotosPickerItem?
+    @State private var emptyIndex = 0
     @State private var replacing: UUID?
     @State private var processing = false
     @State private var preview: UIImage?
@@ -29,14 +28,14 @@ struct ProfileHost: View {
     var body: some View {
         VStack(spacing: 0) {
             if let header = current?.children.first(where: { if case .navigation = $0.content { return true }; return false }) {
-                ProfileComponentFactory(node: header, model: model, photos: photos, pending: processing ? PendingProfilePhoto(replacing: replacing, preview: preview) : nil, dayRanges: $ranges, action: dispatch)
+                ProfileComponentFactory(node: header, model: model, photos: photos, pending: processing ? PendingProfilePhoto(replacing: replacing, emptyIndex: emptyIndex, preview: preview) : nil, dayRanges: $ranges, action: dispatch)
                     .padding(.horizontal, 24).padding(.top, 8)
             }
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 16) {
                         if let current {
-                            ProfileComponentFactory(node: current, model: model, photos: photos, pending: processing ? PendingProfilePhoto(replacing: replacing, preview: preview) : nil, dayRanges: $ranges, action: dispatch, omitNavigation: true, selectedDays: $selectedDays)
+                            ProfileComponentFactory(node: current, model: model, photos: photos, pending: processing ? PendingProfilePhoto(replacing: replacing, emptyIndex: emptyIndex, preview: preview) : nil, dayRanges: $ranges, action: dispatch, omitNavigation: true, selectedDays: $selectedDays)
                         } else { ScoutLoadingScreen(model.text(.loading)) }
                         if let message = model.message {
                             VStack(alignment: .leading, spacing: 12) {
@@ -89,20 +88,14 @@ struct ProfileHost: View {
                 Button(model.text(.discard), role: .destructive) { Task { await model.discardLocalChanges() } }
                 Button(model.text(.keepEditing), role: .cancel) { }
             } message: { Text(model.text(.discardDetail)) }
-            .photosPicker(isPresented: $picker, selection: $selection, matching: .images, preferredItemEncoding: .current)
-            .task(id: selection) {
-                guard let selection else { return }
-                processing = true
-                defer { processing = false; preview = nil; self.selection = nil }
-                do {
-                    guard let raw = try await selection.loadTransferable(type: Data.self) else { throw OnboardingDeviceFailure.invalidPhoto }
-                    let jpeg = try await photoProcessor.prepare(raw)
-                    try Task.checkCancellation()
-                    preview = await UIImage(data: jpeg)?.byPreparingThumbnail(ofSize: CGSize(width: 256, height: 256))
-                    try Task.checkCancellation()
-                    await model.upload(jpeg, replacing: replacing)
-                } catch is CancellationError { return } catch { model.deviceFailure(error) }
-            }
+            .scoutPhotoPicker(presented: $picker, processing: $processing, receive: { raw in
+                defer { preview = nil }
+                let jpeg = try await photoProcessor.prepare(raw)
+                try Task.checkCancellation()
+                preview = await UIImage(data: jpeg)?.byPreparingThumbnail(ofSize: CGSize(width: 256, height: 256))
+                try Task.checkCancellation()
+                await model.upload(jpeg, replacing: replacing)
+            }, failed: { model.deviceFailure($0) })
             .task(id: model.draft?.photoIds) {
                 let ids = model.draft?.photoIds ?? []
                 photos = photos.filter { ids.contains($0.key) }
@@ -181,7 +174,7 @@ struct ProfileHost: View {
         case .choosePhoto, .replacePhoto:
             guard !model.busy, !processing else { return }
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-            replacing = photoID; picker = true
+            emptyIndex = index ?? 0; replacing = photoID; picker = true
         case .removePhoto:
             guard !model.busy, !processing, let photoID else { return }
             model.edit(.photosBio, deferSync: true) { $0.photoIds.removeAll { $0 == photoID } }

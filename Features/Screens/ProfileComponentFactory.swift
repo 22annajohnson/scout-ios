@@ -4,6 +4,7 @@ import SwiftUI
 
 struct PendingProfilePhoto {
     let replacing: UUID?
+    let emptyIndex: Int
     let preview: UIImage?
 }
 
@@ -66,10 +67,10 @@ struct ProfileComponentFactory: View {
                             }
                     }
                     ForEach(0..<max(0, 3 - (model.draft?.photoIds.count ?? 0)), id: \.self) { index in
-                        let uploading = pending != nil && pending?.replacing == nil && index == 0
+                        let uploading = pending != nil && pending?.replacing == nil && index == pending?.emptyIndex
                         ScoutProfilePhotoTile(image: uploading ? pending?.preview.map(Image.init(uiImage:)) : nil,
                             state: uploading ? .uploading : .empty, label: uploading ? model.text(.saving) : labels.empty,
-                            accessibilityLabel: uploading ? model.text(.saving) : labels.choose.label) { action(labels.choose.action, nil, nil) }
+                            accessibilityLabel: uploading ? model.text(.saving) : labels.choose.label) { action(labels.choose.action, nil, index) }
                     }
                 }.disabled(model.busy || pending != nil)
                 Text(labels.helper).font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary)

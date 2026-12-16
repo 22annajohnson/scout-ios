@@ -1,4 +1,3 @@
-import PhotosUI
 import ScoutDesignSystem
 import ScoutDomain
 import SwiftUI
@@ -10,7 +9,6 @@ public struct OnboardingHost: View {
     @State private var unusedAuthForm = NativeFormState()
     @State private var photoProcessing = false
     @State private var pickerPresented = false
-    @State private var selectedPhoto: PhotosPickerItem?
     @State private var deviceTask: Task<Void, Never>?
     private let userID: UUID
     private let location: any OnboardingLocationProviding
@@ -36,7 +34,7 @@ public struct OnboardingHost: View {
                     ScoutMainTabs(userID: userID, provider: swipeProvider, currentPhoto: model.form.photoData, signOut: signOut)
                 }
             } else if let snapshot = model.snapshot {
-                NativeComponentFactory(node: snapshot.screen.root, form: unusedAuthForm, onboarding: model.form, actionsEnabled: !working, confirmPhoto: photoConfirmation, dispatch: dispatch)
+                NativeComponentFactory(node: snapshot.screen.root, form: unusedAuthForm, onboarding: model.form, actionsEnabled: !working, photoActivity: photoProcessing || model.activity == .uploading ? activityTitle : nil, confirmPhoto: photoConfirmation, dispatch: dispatch)
                     .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: model.snapshot?.currentStep)
             } else if model.isBusy || !model.hasAttemptedLoad {
                 ScoutLoadingScreen(model.text(.loading))
@@ -51,7 +49,7 @@ public struct OnboardingHost: View {
             }
         }
         .overlay(alignment: .bottom) {
-            if showActivity && model.snapshot != nil {
+            if showActivity && model.snapshot != nil && !photoProcessing && model.activity != .uploading {
                 ScoutLoadingIndicator(activityTitle)
                     .padding(.horizontal, 16).padding(.vertical, 10)
                     .background(ScoutTheme.canvas.opacity(0.95), in: Capsule())
@@ -66,19 +64,11 @@ public struct OnboardingHost: View {
             catch { }
         }
         .task(id: userID) { await model.load(userID: userID) }
-        .photosPicker(isPresented: $pickerPresented, selection: $selectedPhoto, matching: .images, preferredItemEncoding: .current)
-        .task(id: selectedPhoto) {
-            guard let item = selectedPhoto else { return }
-            photoProcessing = true
-            defer { photoProcessing = false }
-            do {
-                guard let data = try await item.loadTransferable(type: Data.self) else { throw OnboardingDeviceFailure.invalidPhoto }
-                let jpeg = try await photos.prepare(data)
-                try Task.checkCancellation()
-                model.stagePhoto(jpeg)
-            } catch is CancellationError {} catch { model.deviceFailure(error) }
-            selectedPhoto = nil
-        }
+        .scoutPhotoPicker(presented: $pickerPresented, processing: $photoProcessing, receive: { data in
+            let jpeg = try await photos.prepare(data)
+            try Task.checkCancellation()
+            model.stagePhoto(jpeg)
+        }, failed: { model.deviceFailure($0) })
         .onChange(of: model.unauthorized) { _, expired in
             if expired { Task { await signOut() } }
         }
