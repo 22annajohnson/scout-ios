@@ -3,10 +3,30 @@ import Foundation
 import ImageIO
 @testable import ScoutData
 import ScoutDomain
+@testable import ScoutFeatures
 import UniformTypeIdentifiers
 import XCTest
 
 final class OnboardingPhotoTests: XCTestCase {
+    @MainActor
+    func testPhotoTransferWaitsForDismissalAndClearsCancelledSelection() async throws {
+        var transfer = PhotoTransfer()
+        let bytes = Data([0xff, 0xd8, 0xff, 0xd9])
+        let provider = NSItemProvider()
+        provider.registerDataRepresentation(forTypeIdentifier: UTType.jpeg.identifier, visibility: .all) { complete in
+            complete(bytes, nil)
+            return nil
+        }
+        transfer.finish(provider)
+        XCTAssertNil(transfer.ready)
+        transfer.didDismiss()
+        let result = try await PhotoTransfer.read(XCTUnwrap(transfer.ready))
+        XCTAssertEqual(result, bytes)
+        transfer.finish(nil)
+        transfer.didDismiss()
+        XCTAssertNil(transfer.ready)
+    }
+
     func testAlphaIsRemovedBeforeJPEGEncodingAndOpaquePixelsNeedNoRedraw() async throws {
         let context = try XCTUnwrap(CGContext(data: nil, width: 768, height: 1024, bitsPerComponent: 8,
             bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
