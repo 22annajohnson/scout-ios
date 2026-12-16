@@ -18,7 +18,7 @@ final class LaunchTests: XCTestCase {
         email.typeText("test@example.com")
         XCTAssertEqual(email.value as? String, "test@example.com")
         let password = app.secureTextFields["field.Password"]
-        for _ in 0..<3 where !password.isHittable { app.scrollViews["screen.overflow"].swipeUp() }
+        for _ in 0..<3 where !password.isHittable { app.scrollViews["screen.scroll"].swipeUp() }
         password.tap()
         password.typeText("sample-only")
         XCTAssertEqual(email.value as? String, "test@example.com")
@@ -68,10 +68,10 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 10))
         name.tap(); name.typeText("Alex"); app.buttons["keyboard.dismiss.First name"].tap()
         let age = app.textFields["field.Age"]
-        for _ in 0..<4 where !age.isHittable { app.scrollViews["screen.overflow"].swipeUp() }
+        for _ in 0..<4 where !age.isHittable { app.scrollViews["screen.scroll"].swipeUp() }
         age.tap(); age.typeText("25"); app.buttons["keyboard.dismiss.Age"].tap()
         let next = app.buttons["Next up"]
-        for _ in 0..<4 where !next.isHittable { app.scrollViews["screen.overflow"].swipeUp() }
+        for _ in 0..<4 where !next.isHittable { app.scrollViews["screen.scroll"].swipeUp() }
         next.tap()
         XCTAssertTrue(app.otherElements["onboarding.activity"].waitForExistence(timeout: 1))
         XCTAssertTrue(name.exists, "Saving keeps the current composition mounted")
@@ -89,12 +89,12 @@ final class LaunchTests: XCTestCase {
         XCTAssertEqual(name.value as? String, "Alex")
         app.buttons["keyboard.dismiss.First name"].tap()
         let age = app.textFields["field.Age"]
-        for _ in 0..<4 where !age.isHittable { app.scrollViews["screen.overflow"].swipeUp() }
+        for _ in 0..<4 where !age.isHittable { app.scrollViews["screen.scroll"].swipeUp() }
         age.tap(); age.typeText("25")
         XCTAssertEqual(age.value as? String, "25")
         app.buttons["keyboard.dismiss.Age"].tap()
         let next = app.buttons["Next up"]
-        for _ in 0..<4 where !next.isHittable { app.scrollViews["screen.overflow"].swipeUp() }
+        for _ in 0..<4 where !next.isHittable { app.scrollViews["screen.scroll"].swipeUp() }
         XCTAssertTrue(next.isHittable)
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "Onboarding basics after keyboard editing"
@@ -110,7 +110,7 @@ final class LaunchTests: XCTestCase {
         password.tap(); password.typeText("test-only-password")
         password.typeText("\n")
         let save = app.buttons["Save new password"]
-        for _ in 0..<4 where !save.isHittable { app.scrollViews["screen.overflow"].swipeUp() }
+        for _ in 0..<4 where !save.isHittable { app.scrollViews["screen.scroll"].swipeUp() }
         XCTAssertTrue(save.isHittable)
         save.tap()
         XCTAssertTrue(app.alerts.staticTexts["Your passwords don’t match."].waitForExistence(timeout: 5))
@@ -129,7 +129,7 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(app.buttons["Create account"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Create account"].isEnabled)
         let notice = app.staticTexts["Development testing uses mock Terms and Privacy policies."]
-        for _ in 0..<3 where !notice.isHittable { app.scrollViews["screen.overflow"].swipeUp() }
+        for _ in 0..<3 where !notice.isHittable { app.scrollViews["screen.scroll"].swipeUp() }
         XCTAssertTrue(notice.isHittable)
     }
 
@@ -139,7 +139,7 @@ final class LaunchTests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.textFields["field.Email address"].waitForExistence(timeout: 10))
         let create = app.buttons["Create account"]
-        for _ in 0..<4 where !create.isHittable { app.scrollViews["screen.overflow"].swipeUp() }
+        for _ in 0..<4 where !create.isHittable { app.scrollViews["screen.scroll"].swipeUp() }
         create.tap()
         XCTAssertTrue(app.alerts.staticTexts["Enter your email address and password."].waitForExistence(timeout: 5))
         XCTAssertFalse(app.otherElements["session.verifiedUserID"].exists)
@@ -154,13 +154,15 @@ final class LaunchTests: XCTestCase {
         app.launch()
         let create = app.buttons["New here? Create an account"]
         XCTAssertTrue(create.waitForExistence(timeout: 20))
-        XCTAssertFalse(app.scrollViews["screen.overflow"].exists, "The normal login should remain fixed when it fits.")
+        let initialPosition = create.frame.minY
+        app.scrollViews["screen.scroll"].swipeUp()
+        XCTAssertEqual(create.frame.minY, initialPosition, accuracy: 1, "Fitting content should stay fixed.")
         create.tap()
         XCTAssertTrue(app.secureTextFields["field.Confirm password"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Create account"].isEnabled)
         XCTAssertTrue(app.descendants(matching: .any)["legal.terms"].exists)
         let back = app.buttons["Back to sign in"]
-        for _ in 0..<4 where !back.isHittable { app.scrollViews["screen.overflow"].swipeUp() }
+        for _ in 0..<4 where !back.isHittable { app.scrollViews["screen.scroll"].swipeUp() }
         back.tap()
         XCTAssertTrue(app.buttons["Sign in"].waitForExistence(timeout: 10))
         app.buttons["Forgot password?"].tap()
@@ -187,7 +189,7 @@ final class LaunchTests: XCTestCase {
         email.typeText("\n")
         let confirmation = app.secureTextFields["field.Confirm password"]
         for _ in 0..<3 where !confirmation.isHittable {
-            app.scrollViews["screen.overflow"].swipeUp()
+            app.scrollViews["screen.scroll"].swipeUp()
         }
         XCTAssertTrue(confirmation.isHittable)
         confirmation.tap(); confirmation.typeText("test-only-password")
@@ -195,7 +197,7 @@ final class LaunchTests: XCTestCase {
         confirmation.typeText("\n")
         let back = app.buttons["Back to sign in"]
         for _ in 0..<4 where !back.isHittable {
-            app.scrollViews["screen.overflow"].swipeUp()
+            app.scrollViews["screen.scroll"].swipeUp()
         }
         XCTAssertTrue(back.isHittable)
         XCTAssertGreaterThan(app.buttons["Create account"].frame.minY,
