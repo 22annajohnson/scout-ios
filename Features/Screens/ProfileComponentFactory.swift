@@ -2,11 +2,17 @@ import ScoutDesignSystem
 import ScoutDomain
 import SwiftUI
 
+struct PendingProfilePhoto {
+    let replacing: UUID?
+    let preview: UIImage?
+}
+
 /// BFF order and copy, typed native draft bindings. Device work is dispatched by the host.
 struct ProfileComponentFactory: View {
     let node: ProfileNode
     let model: ProfileModel
     let photos: [UUID: UIImage]
+    var pending: PendingProfilePhoto? = nil
     @Binding var dayRanges: [AvailabilityRange]
     let action: (ProfileAction, UUID?, Int?) -> Void
     var omitNavigation = false
@@ -48,7 +54,9 @@ struct ProfileComponentFactory: View {
                 Text(labels.title).font(ScoutTheme.font(.headline))
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 90), spacing: 8)], spacing: 8) {
                     ForEach(Array((model.draft?.photoIds ?? []).enumerated()), id: \.element) { index, id in
-                        ScoutProfilePhotoTile(image: photos[id].map(Image.init(uiImage:)), state: .saved,
+                        let uploading = pending?.replacing == id
+                        let image = uploading ? pending?.preview : photos[id]
+                        ScoutProfilePhotoTile(image: image.map(Image.init(uiImage:)), state: uploading ? .uploading : .saved,
                             label: index == 0 ? labels.main : labels.extra, accessibilityLabel: index == 0 ? labels.main : labels.extra) {
                                 action(labels.replace.action, id, nil)
                             }.contextMenu {
@@ -57,10 +65,13 @@ struct ProfileComponentFactory: View {
                                 Button(labels.remove.label, role: .destructive) { action(labels.remove.action, id, nil) }
                             }
                     }
-                    ForEach(0..<max(0, 3 - (model.draft?.photoIds.count ?? 0)), id: \.self) { _ in
-                        ScoutProfilePhotoTile(image: nil, state: .empty, label: labels.empty, accessibilityLabel: labels.choose.label) { action(labels.choose.action, nil, nil) }
+                    ForEach(0..<max(0, 3 - (model.draft?.photoIds.count ?? 0)), id: \.self) { index in
+                        let uploading = pending != nil && pending?.replacing == nil && index == 0
+                        ScoutProfilePhotoTile(image: uploading ? pending?.preview.map(Image.init(uiImage:)) : nil,
+                            state: uploading ? .uploading : .empty, label: uploading ? model.text(.saving) : labels.empty,
+                            accessibilityLabel: uploading ? model.text(.saving) : labels.choose.label) { action(labels.choose.action, nil, nil) }
                     }
-                }.disabled(model.busy)
+                }.disabled(model.busy || pending != nil)
                 Text(labels.helper).font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary)
             }.padding(style.padding ?? EdgeInsets()).foregroundStyle(style.foreground ?? ScoutTheme.primary).profileSurface(style)
         case .choices(let binding, let title, let helper, let multiple, let options):
@@ -135,7 +146,7 @@ struct ProfileComponentFactory: View {
                 .padding(style.padding ?? EdgeInsets()).background(style.background ?? .clear)
         }
     }
-    private func render(_ child: ProfileNode) -> AnyView { AnyView(Self(node: child, model: model, photos: photos, dayRanges: $dayRanges, action: action, selectedDays: selectedDays)) }
+    private func render(_ child: ProfileNode) -> AnyView { AnyView(Self(node: child, model: model, photos: photos, pending: pending, dayRanges: $dayRanges, action: action, selectedDays: selectedDays)) }
     private func scheduleIssue(source: Int) -> String? {
         do {
             let schedule = model.draft?.availability ?? AvailabilitySchedule(timeZone: TimeZone.current.identifier)
@@ -148,6 +159,7 @@ struct ProfileComponentFactory: View {
     }
     private func blocked(_ operation: ProfileAction) -> Bool {
         switch operation {
+        case .saveSection: return pending != nil
         case .applyDay(let day): return scheduleIssue(source: day) != nil
         case .publish: return model.busy
         default: return false

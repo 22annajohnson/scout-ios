@@ -66,7 +66,7 @@ public struct OnboardingHost: View {
             catch { }
         }
         .task(id: userID) { await model.load(userID: userID) }
-        .photosPicker(isPresented: $pickerPresented, selection: $selectedPhoto, matching: .images, preferredItemEncoding: .compatible)
+        .photosPicker(isPresented: $pickerPresented, selection: $selectedPhoto, matching: .images, preferredItemEncoding: .current)
         .task(id: selectedPhoto) {
             guard let item = selectedPhoto else { return }
             photoProcessing = true

@@ -1,12 +1,33 @@
 import CoreGraphics
 import Foundation
 import ImageIO
-import ScoutData
+@testable import ScoutData
 import ScoutDomain
 import UniformTypeIdentifiers
 import XCTest
 
 final class OnboardingPhotoTests: XCTestCase {
+    func testAlphaIsRemovedBeforeJPEGEncodingAndOpaquePixelsNeedNoRedraw() async throws {
+        let context = try XCTUnwrap(CGContext(data: nil, width: 768, height: 1024, bitsPerComponent: 8,
+            bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(gray: 0, alpha: 0.5)
+        context.fill(CGRect(x: 0, y: 0, width: 768, height: 1024))
+        let source = try XCTUnwrap(context.makeImage())
+        let opaque = try OnboardingPhotoProcessor.opaqueThumbnail(source)
+        XCTAssertEqual(opaque.alphaInfo, .noneSkipLast)
+        XCTAssertTrue(try OnboardingPhotoProcessor.opaqueThumbnail(opaque) === opaque)
+        let input = NSMutableData()
+        let writer = try XCTUnwrap(CGImageDestinationCreateWithData(input, UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(writer, source, nil)
+        XCTAssertTrue(CGImageDestinationFinalize(writer))
+        let jpeg = try await OnboardingPhotoProcessor().prepare(input as Data)
+        let decoded = try XCTUnwrap(CGImageSourceCreateWithData(jpeg as CFData, nil))
+        XCTAssertEqual(CGImageSourceGetType(decoded) as String?, UTType.jpeg.identifier)
+        let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(decoded, 0, nil))
+        XCTAssertEqual(image.width, 768)
+        XCTAssertEqual(image.height, 1024)
+    }
+
     func testPhotoIsDownsampledAndLocationMetadataIsRemoved() async throws {
         let context = try XCTUnwrap(CGContext(data: nil, width: 2400, height: 1600, bitsPerComponent: 8,
             bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))

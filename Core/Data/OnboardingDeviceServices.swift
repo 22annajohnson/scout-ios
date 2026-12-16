@@ -66,24 +66,43 @@ import UniformTypeIdentifiers
 }
 
 /// Re-encodes a bounded thumbnail; source GPS/EXIF metadata is never copied into upload bytes.
-public struct OnboardingPhotoProcessor: OnboardingPhotoPreparing {
+public actor OnboardingPhotoProcessor: OnboardingPhotoPreparing {
     public init() {}
     public func prepare(_ data: Data) async throws -> Data {
         try Task.checkCancellation()
         guard data.count <= 20_000_000,
-              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
               let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
                 kCGImageSourceThumbnailMaxPixelSize: 1024
               ] as CFDictionary) else { throw OnboardingDeviceFailure.invalidPhoto }
+        try Task.checkCancellation()
+        let image = try Self.opaqueThumbnail(thumbnail)
         let result = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(result, UTType.jpeg.identifier as CFString, 1, nil) else {
             throw OnboardingDeviceFailure.invalidPhoto
         }
-        CGImageDestinationAddImage(destination, thumbnail, [kCGImageDestinationLossyCompressionQuality: 0.82] as CFDictionary)
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.82] as CFDictionary)
         guard CGImageDestinationFinalize(destination), result.length <= 2_000_000 else { throw OnboardingDeviceFailure.invalidPhoto }
         try Task.checkCancellation()
         return result as Data
+    }
+
+    static func opaqueThumbnail(_ thumbnail: CGImage) throws -> CGImage {
+        switch thumbnail.alphaInfo {
+        case .none, .noneSkipFirst, .noneSkipLast: return thumbnail
+        default: break
+        }
+        // Flatten only the downsized image. JPEG cannot represent transparency.
+        guard let context = CGContext(data: nil, width: thumbnail.width, height: thumbnail.height,
+            bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { throw OnboardingDeviceFailure.invalidPhoto }
+        let bounds = CGRect(x: 0, y: 0, width: thumbnail.width, height: thumbnail.height)
+        context.setFillColor(gray: 1, alpha: 1)
+        context.fill(bounds)
+        context.draw(thumbnail, in: bounds)
+        guard let image = context.makeImage() else { throw OnboardingDeviceFailure.invalidPhoto }
+        return image
     }
 }
