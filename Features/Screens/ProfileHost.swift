@@ -158,9 +158,10 @@ struct ProfileHost: View {
             Task { await model.save() }
         case .publish:
             guard !model.busy, !processing else { return }
+            let disclosed = model.section == .overview && current?.containsAvailabilityDisclosure == true
             Task {
                 guard !model.busy else { return }
-                await model.publish()
+                await model.publish(disclosedAvailability: disclosed)
                 if model.canSwipe && model.message == nil { published() }
             }
         case .useLocation:

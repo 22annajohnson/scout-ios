@@ -4,6 +4,23 @@ import XCTest
 import ScoutDomain
 
 final class MatchTransportTests: XCTestCase {
+    func testOnlyDisclosedPublicationOptsIntoPlayerHoursAfterRestore() async throws {
+        let user = UUID(uuidString: "10000000-0000-4000-8000-000000000001")!
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [MatchTransportProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel(); MatchTransportProtocol.state.reset() }
+        let provider = try BFFProfileProvider(baseURL: URL(string: "https://scout.invalid")!, session: session, token: { _ in "offline" })
+        MatchTransportProtocol.state.set(data: try ContractTestSupport.fixture("profile-builder"))
+        for notice: Bool? in [nil, false, true] {
+            let body = try ProfileMutation(expectedRevision: 1, change: .publish).encoded()
+            let pending = ProfilePendingSave(payload: .section(body: body, section: nil, savedDraft: ProfileDraft()), disclosedAvailability: notice)
+            let restored = try JSONDecoder().decode(ProfilePendingSave.self, from: JSONEncoder().encode(pending))
+            _ = try await provider.submit(body, userID: user, disclosedAvailability: restored.disclosedAvailability == true)
+            XCTAssertEqual(MatchTransportProtocol.state.request?.value(forHTTPHeaderField: "X-Scout-Availability"), notice == true ? "week-v2" : nil)
+        }
+    }
+
     func testWeekHeaderOnlyOnCandidateReadsAndLegacyDeckStillLoads() async throws {
         let user = UUID(uuidString: "10000000-0000-4000-8000-000000000001")!
         let configuration = URLSessionConfiguration.ephemeral

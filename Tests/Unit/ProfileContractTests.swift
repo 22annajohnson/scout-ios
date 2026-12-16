@@ -3,6 +3,22 @@ import XCTest
 
 final class ProfileContractTests: XCTestCase {
     private let actor = UUID(uuidString: "10000000-0000-4000-8000-000000000001")!
+    func testOverviewRequiresNamedDisclosureTextForAvailabilitySharing() throws {
+        let state = try ProfileSnapshot.decode(ContractTestSupport.fixture("profile-builder"), userID: actor)
+        let overview = try XCTUnwrap(state.screens[.overview])
+        XCTAssertTrue(overview.containsAvailabilityDisclosure)
+        XCTAssertTrue(try XCTUnwrap(state.screens[.availability]).containsAvailabilityDisclosure)
+        func notice(_ id: String, _ content: ProfileNode.Content) -> Bool {
+            let child = ProfileNode(id: id, content: content, presentation: overview.presentation, children: [])
+            return ProfileNode(id: overview.id, content: .screen, presentation: overview.presentation,
+                               children: [child]).containsAvailabilityDisclosure
+        }
+        let text = ProfileNode.Content.portable(.text("Published hours are visible to players.", role: "body"))
+        XCTAssertTrue(notice("availability.disclosure", text))
+        XCTAssertFalse(notice("other", text))
+        XCTAssertFalse(notice("availability.disclosure", .portable(.text(" ", role: "body"))))
+        XCTAssertFalse(notice("availability.disclosure", .actions([])))
+    }
     func testPinnedComposerResponseSupportsAllSectionsAndDays() throws {
         let data = try ContractTestSupport.fixture("profile-builder")
         let state = try ProfileSnapshot.decode(data, userID: actor)

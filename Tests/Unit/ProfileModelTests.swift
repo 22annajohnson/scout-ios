@@ -239,7 +239,7 @@ actor ProfileTestProvider: ProfileProviding {
         if loseFirst { loseFirst = false; throw URLError(.networkConnectionLost) }
         return try .decode(bytes, userID: userID)
     }
-    func submit(_ body: Data, userID: UUID) async throws -> ProfileSnapshot {
+    func submit(_ body: Data, userID: UUID, disclosedAvailability: Bool) async throws -> ProfileSnapshot {
         bodies.append(body)
         if pause {
             pause = false

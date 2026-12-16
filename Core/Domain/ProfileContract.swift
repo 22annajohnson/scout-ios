@@ -39,6 +39,12 @@ public struct ProfileNode: Equatable, Sendable, Identifiable {
         case rangeEditor(ProfileRangeEditor)
         case actions([ProfileButton])
     }
+    public var containsAvailabilityDisclosure: Bool {
+        if id == "availability.disclosure", case .portable(.text(let text, _)) = content {
+            return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        return children.contains { $0.containsAvailabilityDisclosure }
+    }
     public let id: String
     public let content: Content
     public let presentation: ComponentPresentation
@@ -253,7 +259,7 @@ public struct ProfileRadiusChange: Encodable, Equatable, Sendable {
 public protocol ProfileProviding: Sendable {
     func saveRadius(_ change: ProfileRadiusChange, userID: UUID) async throws -> ProfileSnapshot
     func load(userID: UUID) async throws -> ProfileSnapshot
-    func submit(_ body: Data, userID: UUID) async throws -> ProfileSnapshot
+    func submit(_ body: Data, userID: UUID, disclosedAvailability: Bool) async throws -> ProfileSnapshot
     func upload(_ jpeg: Data, replacing: UUID?, revision: Int, idempotencyKey: UUID, userID: UUID) async throws -> ProfileSnapshot
     func photo(_ photoID: UUID, userID: UUID) async throws -> Data
 }

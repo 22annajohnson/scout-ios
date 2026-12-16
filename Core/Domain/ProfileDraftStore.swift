@@ -7,7 +7,12 @@ public struct ProfilePendingSave: Codable, Equatable, Sendable {
         case photo(jpeg: Data, replacing: UUID?, revision: Int, key: UUID)
     }
     public let payload: Payload
-    public init(payload: Payload) { self.payload = payload }
+    // Older queued publications have no notice. Never infer it from a refreshed overview.
+    public let disclosedAvailability: Bool?
+    public init(payload: Payload, disclosedAvailability: Bool? = nil) {
+        self.payload = payload
+        self.disclosedAvailability = disclosedAvailability
+    }
     public func expectedRevision() throws -> Int {
         switch payload {
         case let .photo(_, _, revision, _): return revision
