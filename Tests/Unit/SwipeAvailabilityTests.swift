@@ -35,14 +35,29 @@ final class SwipeAvailabilityTests: XCTestCase {
         XCTAssertTrue(week.days[1].both.isEmpty)
     }
 
-    func testRejectsMalformedWeeksAndNonSharedPeerWindows() throws {
+    func testPlayerHoursRemainVisibleWithoutViewerHoursAndBeyondOverlap() throws {
+        let candidate = try XCTUnwrap(deck { days in
+            days[0]["player"] = [["start": 200, "end": 500]]
+            days[1]["viewer"] = [["start": 100, "end": 300]]
+            days[1]["player"] = [["start": 200, "end": 500]]
+            days[1]["both"] = [["start": 200, "end": 300]]
+        }.candidates.first)
+        let node = try XCTUnwrap(candidate.root.children.flatMap(\.children).first { $0.id == "profile.availability" })
+        guard case .availability(let week) = node.content else { return XCTFail("Missing weekly panel") }
+        XCTAssertEqual(week.days[0].player.first?.end, 500)
+        XCTAssertTrue(week.days[0].both.isEmpty)
+        XCTAssertEqual(week.days[1].player.first?.end, 500)
+        XCTAssertEqual(week.days[1].both.first?.end, 300)
+    }
+
+    func testRejectsMalformedWeeksAndSharedWindowsOutsideEitherTrack() throws {
         let edits: [(inout [[String: Any]]) -> Void] = [
             { $0.removeLast() }, { $0[0]["day"] = 2 }, { $0[1]["scaleLabels"] = ["12 AM"] },
             { $0[1]["viewer"] = [["start": 30, "end": 25]] },
             { $0[1]["viewer"] = [["start": 0, "end": 1001]] },
             { $0[1]["viewer"] = [["start": 0, "end": 70], ["start": 40, "end": 90]] },
-            { $0[0]["player"] = [["start": 0, "end": 100]] },
-            { $0[0]["both"] = [["start": 0, "end": 100]] },
+            { $0[0]["player"] = [["start": 0, "end": 100]]; $0[0]["both"] = $0[0]["player"] },
+            { $0[0]["viewer"] = [["start": 0, "end": 100]]; $0[0]["both"] = $0[0]["viewer"] },
             { $0[1]["viewer"] = [["start": 0, "end": 40], ["start": 40, "end": 90]] },
             { $0[1]["schedule"] = "private" }
         ]

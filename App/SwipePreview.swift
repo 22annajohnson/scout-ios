@@ -86,9 +86,11 @@ private actor SwipePreviewProvider: SwipeProviding, MatchInboxProviding {
                let slot = nodes.firstIndex(where: { $0["id"] as? String == "profile.availability" }) {
                 let days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].enumerated().map { i, name -> [String: Any] in
                     let shared = [1, 3, 5].contains(i)
-                    let both = shared ? [["start": 375, "end": 750]] : []
-                    return ["day": i + 1, "label": name, "summary": name + (shared ? " · 6:30–8 PM" : " · No shared times"),
-                            "scaleLabels": ["5 PM", "7 PM", "9 PM"], "viewer": [["start": 125, "end": 750]], "player": both, "both": both]
+                    let both = shared ? [["start": 771, "end": 833]] : []
+                    let player = shared ? [["start": 771, "end": 875]] : (i == 2 ? [["start": 375, "end": 458]] : [])
+                    let summary = shared ? "6:30–8 PM" : (i == 2 ? "Player 9–11 AM · No shared times" : "No shared times")
+                    return ["day": i + 1, "label": name, "summary": name + " · " + summary,
+                            "scaleLabels": ["12 AM", "12 PM", "12 AM"], "viewer": [["start": 729, "end": 833]], "player": player, "both": both]
                 }
                 let data: [String: Any] = ["eyebrow": "AVAILABILITY OVERLAP", "title": "3 shared windows",
                     "bestFit": "Best fit · Tue, 6:30–8 PM", "hint": "Swipe days ↔  ·  Your local time",

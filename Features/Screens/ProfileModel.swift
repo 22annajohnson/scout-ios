@@ -180,10 +180,10 @@ public final class ProfileModel {
             throw error
         }
     }
-    public func publish() async {
+    public func publish(disclosedAvailability: Bool = false) async {
         await commit(.publishing) { record in
             let body = try ProfileMutation(expectedRevision: record.revision, change: .publish).encoded()
-            return .init(payload: .section(body: body, section: nil, savedDraft: record.draft))
+            return .init(payload: .section(body: body, section: nil, savedDraft: record.draft), disclosedAvailability: disclosedAvailability)
         }
     }
     public func upload(_ jpeg: Data, replacing: UUID?) async {
@@ -216,7 +216,10 @@ public final class ProfileModel {
         try Task.checkCancellation()
         var value: ProfileSnapshot
         switch pending.payload {
-        case let .section(body, _, _), let .resume(body, _): value = try await provider.submit(body, userID: actor)
+        case let .section(body, section, _):
+            value = try await provider.submit(body, userID: actor, disclosedAvailability: section == nil && pending.disclosedAvailability == true)
+        case let .resume(body, _):
+            value = try await provider.submit(body, userID: actor, disclosedAvailability: false)
         case let .photo(jpeg, replacing, revision, key): value = try await provider.upload(jpeg, replacing: replacing, revision: revision, idempotencyKey: key, userID: actor)
         }
         guard generation == epoch, userID == actor else { return }

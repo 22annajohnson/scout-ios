@@ -19,7 +19,7 @@ final class SwipeTests: XCTestCase {
         let capture = XCTAttachment(screenshot: app.screenshot())
         capture.name = "Shared week"; capture.lifetime = .keepAlways; add(capture)
         app.buttons["swipe.day.3"].tap()
-        XCTAssertEqual(summary.label, "Wed · No shared times")
+        XCTAssertEqual(summary.label, "Wed · Player 9–11 AM · No shared times")
         summary.swipeLeft()
         XCTAssertEqual(summary.label, "Thu · 6:30–8 PM")
         XCTAssertEqual(card.value as? String, candidate)

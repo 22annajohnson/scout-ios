@@ -25,9 +25,15 @@ public struct BFFProfileProvider: ProfileProviding {
         let data = try await request(path: "v1/profile/radius", method: "POST", body: body, userID: userID)
         return try .decode(data, userID: userID)
     }
-    public func submit(_ body: Data, userID: UUID) async throws -> ProfileSnapshot {
+    public func submit(_ body: Data, userID: UUID, disclosedAvailability: Bool) async throws -> ProfileSnapshot {
         guard !body.isEmpty, body.count <= 65_536 else { throw ScreenFailure.invalidResponse }
-        let data = try await request(path: "v1/profile/actions", method: "POST", body: body, userID: userID)
+        var headers: [String: String] = [:]
+        if disclosedAvailability {
+            let action = try JSONSerialization.jsonObject(with: body) as? [String: Any]
+            guard action?["operation"] as? String == "publish" else { throw ScreenFailure.invalidResponse }
+            headers["X-Scout-Availability"] = "week-v2"
+        }
+        let data = try await request(path: "v1/profile/actions", method: "POST", body: body, userID: userID, headers: headers)
         return try .decode(data, userID: userID)
     }
     public func upload(_ jpeg: Data, replacing: UUID?, revision: Int, idempotencyKey: UUID, userID: UUID) async throws -> ProfileSnapshot {
