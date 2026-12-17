@@ -13,15 +13,15 @@ struct InboxOverview: View {
                 MatchInboxFactory(node: node, model: model)
             }
             if !model.updates.isEmpty {
-                Text(copy.updates).font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.mint)
+                Text(copy.updates.uppercased()).font(ScoutTheme.swipeFont(size: 12, weight: .bold)).tracking(1).foregroundStyle(ScoutTheme.mint)
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack {
                         ForEach(model.updates) { event in
                             NewMatchBanner(event: event, open: {
                                 model.enter(event)
                                 dismiss(event)
-                            }, dismiss: { dismiss(event) })
-                            .containerRelativeFrame(.horizontal, count: 10, span: 9, spacing: 0)
+                            }, dismiss: { dismiss(event) }, inline: true)
+                            .containerRelativeFrame(.horizontal) { width, _ in model.updates.count == 1 ? width : width * 0.9 }
                         }
                     }
                 }
@@ -73,9 +73,9 @@ struct InboxOverview: View {
     private func chip(_ title: String, _ filter: MatchInboxModel.Filter) -> some View {
         let selected = model.filter == filter
         return Button { model.filter = filter } label: {
-            Text(title).font(ScoutTheme.font(.label)).padding(.horizontal, 18).frame(minHeight: 44)
+            Text(title).font(ScoutTheme.swipeFont(size: 14, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 40)
                 .foregroundStyle(selected ? ScoutTheme.canvas : ScoutTheme.primary)
-                .background(selected ? ScoutTheme.mint : ScoutTheme.panel, in: Capsule())
+                .background(selected ? ScoutTheme.mint : ScoutTheme.panel, in: RoundedRectangle(cornerRadius: 14)).frame(minHeight: 44)
         }
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier(filter == .all ? "inbox.all" : "inbox.new")

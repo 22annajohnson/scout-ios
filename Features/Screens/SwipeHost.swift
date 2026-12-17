@@ -245,7 +245,33 @@ public struct ScoutMainTabs: View {
             }
         }.background(ScoutTheme.canvas).foregroundStyle(ScoutTheme.primary)
             .overlay(alignment: .top) {
-                if model.confirmedMatch == nil, let inbox, inbox.thread == nil,
+                if scenePhase == .active, model.confirmedMatch == nil, let inbox, let notice = inbox.incoming {
+                    HStack(spacing: 12) {
+                        Button {
+                            inbox.dismissIncoming()
+                            inbox.leaveThread()
+                            selected = .messages
+                            inbox.enter(notice.event)
+                        } label: {
+                            HStack {
+                                MatchAvatar(data: inbox.image(notice.event), name: notice.name).frame(width: 44, height: 44)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(notice.name).font(.headline).foregroundStyle(ScoutTheme.mint)
+                                    Text(verbatim: notice.message.text).lineLimit(2).foregroundStyle(ScoutTheme.primary)
+                                }.frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                        Button { inbox.dismissIncoming() } label: {
+                            Image(systemName: "xmark").frame(width: 44, height: 44)
+                        }.accessibilityLabel(Text("Dismiss"))
+                    }
+                    .buttonStyle(.plain).padding(12).background(ScoutTheme.panel, in: RoundedRectangle(cornerRadius: 20))
+                    .padding(.horizontal, 16).accessibilityIdentifier("inbox.messageBanner")
+                    .task(id: notice.message.clientMessageID) {
+                        do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                        if inbox.incoming == notice { inbox.dismissIncoming() }
+                    }
+                } else if model.confirmedMatch == nil, let inbox, inbox.thread == nil,
                    selected != .messages || inbox.pages.first?.overview == nil, let event = inbox.banner {
                     NewMatchBanner(event: event, open: {
                         selected = .messages
@@ -258,7 +284,7 @@ public struct ScoutMainTabs: View {
                 while !Task.isCancelled {
                     model.resumePending()
                     await inbox.refresh(userID: userID)
-                    do { try await Task.sleep(for: .seconds(30)) } catch { return }
+                    do { try await Task.sleep(for: .seconds(10)) } catch { return }
                 }
             }
             .onChange(of: inbox?.unauthorized) { _, expired in

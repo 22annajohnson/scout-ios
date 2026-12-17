@@ -5,6 +5,28 @@ import XCTest
 @MainActor
 final class MatchInboxTests: XCTestCase {
     let user = UUID(uuidString: "10000000-0000-4000-8000-000000000001")!
+    func testIncomingPreviewDoesNotReplayOrInterruptCurrentThread() async throws {
+        let inbox = MatchInboxModel(provider: InboxTestProvider())
+        await inbox.refresh(userID: user)
+        func page(_ sequence: Int, mine: Bool = false) throws -> MatchInboxPage {
+            let latest: [String: Any] = ["sequence": sequence, "text": "Meet at seven?",
+                "sentAt": "2026-12-16T14:30:00Z", "clientMessageId": UUID().uuidString.lowercased(), "fromMe": mine]
+            return try MatchInboxPage.decode(InboxTestPayload.page(user: user, messaging: true, latest: latest), userID: user, messaging: true)
+        }
+        let first = try page(1)
+        inbox.updatePreviews(first, announce: true)
+        XCTAssertEqual(inbox.incoming?.message.text, "Meet at seven?")
+        inbox.dismissIncoming()
+        inbox.updatePreviews(first, announce: true)
+        XCTAssertNil(inbox.incoming)
+        inbox.enter(try XCTUnwrap(first.events.first))
+        inbox.updatePreviews(try page(2), announce: true)
+        XCTAssertNil(inbox.incoming)
+        inbox.leaveThread()
+        inbox.updatePreviews(try page(3, mine: true), announce: true)
+        XCTAssertNil(inbox.incoming)
+    }
+
     func testNewFilterWaitsForLastPageBeforeShowingEmptyState() throws {
         let page = try MatchInboxPage.decode(InboxTestPayload.page(user: user), userID: user)
         let event = try XCTUnwrap(page.events.first)

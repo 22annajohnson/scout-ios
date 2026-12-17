@@ -17,8 +17,48 @@ public final class MatchInboxModel {
     private(set) var thread: ThreadRoute?
     enum Filter { case all, new }
     var filter = Filter.all
+    struct Incoming: Equatable {
+        let event: MatchEvent
+        let name: String
+        let message: ChatMessage
+    }
+    private(set) var incoming: Incoming?
+    private var seen: [UUID: Int] = [:]
+    private var recent: [UUID: ChatMessage] = [:]
+
+    func dismissIncoming() { incoming = nil }
+
+    func latest(_ event: MatchEvent) -> ChatMessage? {
+        guard event.available else { return nil }
+        if let local = recent[event.matchID], local.sequence > (event.latestMessage?.sequence ?? 0) { return local }
+        return event.latestMessage
+    }
+
+    func updatePreviews(_ page: MatchInboxPage, announce: Bool) {
+        var newest: Incoming?
+        for event in page.events {
+            let key = event.matchID
+            guard event.available else {
+                recent[key] = nil
+                if incoming?.event.matchID == key { incoming = nil }
+                continue
+            }
+            let previous = seen[key]
+            let sequence = event.latestMessage?.sequence ?? 0
+            seen[key] = max(previous ?? 0, sequence)
+            if sequence >= (recent[key]?.sequence ?? 0) { recent[key] = nil }
+            if incoming?.event.matchID == key && !isUnread(event) { incoming = nil }
+            guard announce, let message = event.latestMessage, !message.fromMe, isUnread(event),
+                  sequence > (previous ?? 0), thread?.event.matchID != key,
+                  newest.map({ $0.message.sentAt < message.sentAt }) ?? true,
+                  let name = page.root.peerName(for: event.id) else { continue }
+            newest = Incoming(event: event, name: name, message: message)
+        }
+        if let newest { incoming = newest }
+    }
+
     var updates: [MatchEvent] {
-        notifications.filter { !acknowledged.contains(.init(id: $0.id, kind: .banner)) }
+        notifications.filter { event($0.id).map { latest($0) == nil } ?? true }.filter { !acknowledged.contains(.init(id: $0.id, kind: .banner)) }
     }
     private var started: Set<UUID> = []
     var overviewRows: InboxRows { InboxRows(pages: pages, started: started) }
@@ -31,6 +71,7 @@ public final class MatchInboxModel {
             Task { await open(event) }
             return
         }
+        if incoming?.event.matchID == event.matchID { incoming = nil }
         let model = unfinished.removeValue(forKey: event.matchID)
             ?? ConversationModel(userID: userID, matchID: event.matchID, provider: chat)
         thread = ThreadRoute(event: event, model: model)
@@ -39,7 +80,9 @@ public final class MatchInboxModel {
 
     func leaveThread() {
         guard let route = thread else { return }
-        if !route.model.messages.isEmpty {
+        if let last = route.model.messages.last, route.event.available {
+            recent[route.event.matchID] = last
+            seen[route.event.matchID] = max(last.sequence, seen[route.event.matchID] ?? 0)
             started.insert(route.event.matchID)
             filter = .all
         }
@@ -80,6 +123,7 @@ public final class MatchInboxModel {
         unfinished.values.forEach { $0.clear() }
         unfinished = [:]
         readPositions = [:]
+        recent = [:]; seen = [:]; incoming = nil
         started = []; filter = .all
         generation = UUID(); userID = nil
         photoFlights.values.forEach { $0.task.cancel() }; photoFlights = [:]; photos = [:]
@@ -117,6 +161,7 @@ public final class MatchInboxModel {
                 guard existing.isDisjoint(with: page.events.map(\.id)), page.nextCursor != cursor else { throw ScreenFailure.invalidResponse }
                 pages.append(page)
             } else { pages = [page] }
+            updatePreviews(page, announce: !more && target == nil && cursor == nil)
             for item in page.events where !item.available {
                 started.remove(item.matchID)
                 unfinished.removeValue(forKey: item.matchID)?.revoke()
@@ -222,5 +267,15 @@ struct InboxRows {
         } else if includeHeader {
             header.append(node)
         }
+    }
+}
+
+private extension MatchInboxNode {
+    func peerName(for eventID: UUID) -> String? {
+        if case .row(let id, let name, _, _, _, _) = content, id == eventID { return name }
+        for child in children {
+            if let name = child.peerName(for: eventID) { return name }
+        }
+        return nil
     }
 }
