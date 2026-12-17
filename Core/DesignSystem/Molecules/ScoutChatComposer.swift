@@ -1,0 +1,42 @@
+import SwiftUI
+
+public struct ScoutChatIcon: View {
+    public enum Glyph: String { case back = "Back", send = "Send", plus = "Plus", safety = "Safety" }
+    let icon: Glyph
+    public init(_ icon: Glyph) { self.icon = icon }
+    public var body: some View {
+        Image("Chat" + icon.rawValue, bundle: .module).renderingMode(.template)
+            .foregroundStyle(ScoutTheme.primary).frame(width: 24, height: 24)
+            .frame(width: 44, height: 44).accessibilityHidden(true)
+    }
+}
+
+public struct ScoutChatComposer: View {
+    @Binding var draft: String
+    let placeholder, sendLabel, hint: String
+    let canSend: Bool
+    let send: () -> Void
+    public init(draft: Binding<String>, canSend: Bool, placeholder: String, sendLabel: String,
+                hint: String, send: @escaping () -> Void) {
+        self.placeholder = placeholder; self.sendLabel = sendLabel; self.hint = hint
+        _draft = draft; self.canSend = canSend; self.send = send
+    }
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(hint)
+                .font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary)
+            HStack(spacing: 8) {
+                ScoutChatIcon(.plus).background(ScoutTheme.selected, in: Circle()).opacity(0.45)
+                TextField(placeholder, text: $draft, prompt: Text(placeholder).foregroundColor(ScoutTheme.secondary), axis: .vertical)
+                    .lineLimit(1...5).font(ScoutTheme.font(.body)).accessibilityIdentifier("chat.input")
+                Button(action: send) {
+                    ScoutChatIcon(.send).background(ScoutTheme.selected, in: Circle())
+                }.accessibilityLabel(sendLabel).accessibilityIdentifier("chat.send")
+                    .disabled(!canSend).opacity(canSend ? 1 : 0.5)
+            }
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .background(ScoutTheme.panel, in: RoundedRectangle(cornerRadius: 24))
+            .overlay(RoundedRectangle(cornerRadius: 24).stroke(ScoutTheme.border))
+        }.padding(.horizontal, 16).padding(.vertical, 8)
+    }
+}

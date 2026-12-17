@@ -21,8 +21,15 @@ final class SwipeTests: XCTestCase {
         XCTAssertEqual(gallery.value as? String, original)
         XCTAssertFalse(app.buttons["swipe.like"].exists)
         XCTAssertFalse(app.buttons["swipe.pass"].exists)
-        card.swipeUp()
-        XCTAssertTrue(app.staticTexts["A new player to discover"].isHittable)
+        // Stop before releasing so scroll momentum cannot carry the heading offscreen.
+        let heading = app.staticTexts["A new player to discover"]
+        let start = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        for _ in 0..<6 {
+            if heading.exists && heading.isHittable { break }
+            start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -180)),
+                        withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        XCTAssertTrue(heading.isHittable)
     }
 
     @MainActor func testBrowseSharedDaysWithoutDecidingCard() {
@@ -44,8 +51,12 @@ final class SwipeTests: XCTestCase {
         capture.name = "Shared week"; capture.lifetime = .keepAlways; add(capture)
         app.buttons["swipe.day.3"].tap()
         XCTAssertEqual(summary.label, "Wed · Player 9–11 AM · No shared times")
-        summary.swipeLeft()
-        XCTAssertEqual(summary.label, "Thu · 6:30–8 PM")
+        // Drag across the chart, independent of the changing summary text width.
+        let chart = summary.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 1))
+            .withOffset(CGVector(dx: 160, dy: 32))
+        chart.press(forDuration: 0.1, thenDragTo: chart.withOffset(CGVector(dx: -110, dy: 0)),
+                    withVelocity: .slow, thenHoldForDuration: 0.1)
+        XCTAssertTrue(summary.wait(for: \.label, toEqual: "Thu · 6:30–8 PM", timeout: 3))
         XCTAssertEqual(card.value as? String, candidate)
     }
 
@@ -247,16 +258,44 @@ final class SwipeTests: XCTestCase {
     }
 
     @MainActor func testConfirmedMatchOpensMessages() {
+        continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["--swipe-fixture", "--swipe-match"]
+        app.launchArguments = ["--swipe-fixture", "--swipe-match", "--chat-retry", "--chat-reply"]
         app.launch()
         XCTAssertTrue(app.buttons["swipe.like"].waitForExistence(timeout: 10))
         app.buttons["swipe.like"].tap()
         let messages = app.buttons["swipe.match.messages"]
         XCTAssertTrue(messages.waitForExistence(timeout: 10))
         messages.tap()
-        XCTAssertTrue(app.scrollViews["matches.inbox"].waitForExistence(timeout: 10))
+        let input = app.textFields["chat.input"]
+        XCTAssertTrue(input.waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["tab.messages"].exists)
         XCTAssertFalse(app.buttons["swipe.match.close"].exists)
+        XCTAssertTrue(app.staticTexts["The first hello is yours."].exists)
+        XCTAssertTrue(app.staticTexts["Your match"].exists)
+        let empty = XCTAttachment(screenshot: app.screenshot())
+        empty.name = "First conversation"; empty.lifetime = .keepAlways; add(empty)
+        let text = "Want to play Thursday?"
+        input.tap()
+        input.typeText(text)
+        app.buttons["chat.send"].tap()
+        let retry = app.buttons["chat.retry"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 5))
+        retry.tap()
+        XCTAssertTrue(retry.waitForNonExistence(timeout: 5))
+        app.buttons["chat.back"].tap()
+        XCTAssertTrue(app.scrollViews["matches.inbox"].waitForExistence(timeout: 10))
+        let row = app.buttons["matches.row.10000000-0000-4000-8000-000000000002"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssertTrue(app.staticTexts[text].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts.matching(identifier: text).count, 1)
+        XCTAssertFalse(app.staticTexts["The first hello is yours."].exists)
+        let reply = app.staticTexts["After 6 works."]
+        XCTAssertTrue(reply.waitForExistence(timeout: 5))
+        XCTAssertLessThan(reply.frame.minX, app.staticTexts[text].frame.minX)
+        let sent = XCTAttachment(screenshot: app.screenshot())
+        sent.name = "Sent conversation"; sent.lifetime = .keepAlways; add(sent)
     }
 
     @MainActor func testReducedMotionMatchCanCloseImmediately() {

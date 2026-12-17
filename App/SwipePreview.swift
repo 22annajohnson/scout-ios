@@ -22,7 +22,48 @@ struct SwipePreview: View {
         }
     }
 }
-private actor SwipePreviewProvider: SwipeProviding, MatchInboxProviding {
+private actor SwipePreviewProvider: SwipeProviding, MatchInboxProviding, ConversationProviding {
+    private var threads: [UUID: [ChatMessage]] = [:]
+    private var failedOnce = false
+    func history(userID: UUID, matchID: UUID, before: Int?) async throws -> ChatPage {
+        let name = matchID.uuidString.hasSuffix("101") ? "Demo match 1" : "Alex"
+        let header: [String: Any] = ["item": "ConversationHeader", "version": 1, "id": "chat.header",
+            "parameters": ["name": name, "subtitle": "Your match", "backLabel": "Back to Messages",
+                           "showAvatar": true, "showSafety": false]]
+        func label(_ role: String, _ text: String, _ color: String) -> [String: Any] {
+            ["item": "Text", "version": 1, "id": "chat." + role, "parameters": ["role": role, "text": text],
+             "presentation": ["foreground": color]]
+        }
+        let empty: [String: Any] = ["item": "Stack", "version": 1, "id": "chat.empty",
+            "parameters": ["spacing": "regular"], "components": [
+                label("caption", "YOU MATCHED WITH " + name.uppercased(), "accent.mint"),
+                label("headline", "The first hello is yours.", "text.primary"),
+                label("body", "Say hello or ask when they’d like to play.", "text.secondary")
+            ]]
+        let copy = ["earlierMessages": "Earlier messages", "today": "TODAY", "sendFailedRetry": "Send failed · Retry",
+                    "placeholder": "Message…", "sendLabel": "Send message", "tooLong": "Use 2,000 characters or fewer.",
+                    "photosDisabled": "Photos are disabled for now.", "loadFailedRetry": "Couldn’t load messages. Retry",
+                    "unavailable": "Conversation unavailable", "backLabel": "Back to Messages"]
+        return try ChatPage(messages: threads[matchID] ?? [], nextBefore: nil, readThrough: 0,
+            presentation: ConversationPresentation.decode(header: header, emptyState: empty, copy: copy))
+    }
+    func sendMessage(userID: UUID, matchID: UUID, clientMessageID: UUID, text: String) async throws -> ChatMessage {
+        if let existing = threads[matchID]?.first(where: { $0.clientMessageID == clientMessageID }) { return existing }
+        if ProcessInfo.processInfo.arguments.contains("--chat-retry"), !failedOnce {
+            failedOnce = true
+            throw ScreenFailure.unavailable
+        }
+        let message = ChatMessage(clientMessageID: clientMessageID, sequence: (threads[matchID]?.count ?? 0) + 1,
+                                  fromMe: true, text: text, sentAt: Date())
+        threads[matchID, default: []].append(message)
+        if ProcessInfo.processInfo.arguments.contains("--chat-reply") {
+            threads[matchID, default: []].append(ChatMessage(clientMessageID: UUID(), sequence: message.sequence + 1,
+                fromMe: false, text: "After 6 works.", sentAt: Date()))
+        }
+        return message
+    }
+    func markRead(userID: UUID, matchID: UUID, through: Int) async throws -> Int { through }
+
     var acknowledgments: Set<String> = []
     nonisolated let pendingStore: any SwipePendingStoring = PreviewPendingStore()
     var saved: Set<UUID> = []
@@ -150,6 +191,10 @@ private actor SwipePreviewProvider: SwipeProviding, MatchInboxProviding {
         var result = object["result"] as! [String: Any]
         result["userId"] = userID.uuidString.lowercased()
         var events = result["events"] as! [[String: Any]]
+        if let matched = receipts.values.first(where: { $0.matchID != nil }) {
+            events[1]["matchId"] = matched.matchID?.uuidString.lowercased()
+            events[1]["peerCandidateId"] = matched.mutation.candidateID.uuidString.lowercased()
+        }
         for index in events.indices {
             let id = events[index]["eventId"] as! String
             if acknowledgments.contains(id + ":banner") { events[index]["bannerPending"] = false; events[index]["banner"] = NSNull() }
@@ -170,6 +215,11 @@ private actor SwipePreviewProvider: SwipeProviding, MatchInboxProviding {
         result["events"] = events
         result["notifications"] = ProcessInfo.processInfo.arguments.contains("--match-inbox") ? events.filter { $0["bannerPending"] as? Bool == true } : []
         object["result"] = result
+        if receipts.values.contains(where: { $0.matchID != nil }) {
+            let data = try JSONSerialization.data(withJSONObject: object)
+            let named = String(decoding: data, as: UTF8.self).replacingOccurrences(of: "Demo match 2", with: "Alex")
+            return try JSONSerialization.jsonObject(with: Data(named.utf8)) as! [String: Any]
+        }
         return object
     }
     func matches(userID: UUID, cursor: UUID?, focus: UUID?) async throws -> MatchInboxPage {

@@ -10,6 +10,33 @@ public final class MatchInboxModel {
     public private(set) var message: String?
     public private(set) var unauthorized = false
     public private(set) var selectedEventID: UUID?
+    struct ThreadRoute {
+        let event: MatchEvent
+        let model: ConversationModel
+    }
+    private(set) var thread: ThreadRoute?
+    private var unfinished: [UUID: ConversationModel] = [:]
+    var supportsChat: Bool { provider is any ConversationProviding }
+
+    func enter(_ event: MatchEvent) {
+        guard event.available, let userID, let chat = provider as? any ConversationProviding else {
+            Task { await open(event) }
+            return
+        }
+        let model = unfinished.removeValue(forKey: event.matchID)
+            ?? ConversationModel(userID: userID, matchID: event.matchID, provider: chat)
+        thread = ThreadRoute(event: event, model: model)
+        Task { await open(event) }
+    }
+
+    func leaveThread() {
+        guard let route = thread else { return }
+        if route.model.pending != nil || !route.model.draft.isEmpty {
+            unfinished[route.event.matchID] = route.model
+        } else { route.model.clear() }
+        thread = nil
+    }
+
     private var userID: UUID?
     private var generation = UUID()
     private var requestedFocus: UUID?
@@ -30,6 +57,10 @@ public final class MatchInboxModel {
     public func isUnread(_ event: MatchEvent) -> Bool { event.unread && !acknowledged.contains(.init(id: event.id, kind: .inbox)) }
     public func image(_ event: MatchEvent) -> Data? { event.photoID.flatMap { photos[PhotoKey(eventID: event.id, photoID: $0)] } }
     public func clear() {
+        thread?.model.clear()
+        thread = nil
+        unfinished.values.forEach { $0.clear() }
+        unfinished = [:]
         generation = UUID(); userID = nil
         photoFlights.values.forEach { $0.task.cancel() }; photoFlights = [:]; photos = [:]
         pages = []; notifications = []; acknowledged = []; pending = []; ackFlights = []

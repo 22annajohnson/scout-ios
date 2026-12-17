@@ -205,37 +205,47 @@ public struct ScoutMainTabs: View {
     }
     public var body: some View {
         GeometryReader { geometry in
-            ZStack(alignment: .bottom) {
-                Group {
-                    if selected == .swipe {
-                        SwipeHost(userID: userID, model: model, signOut: signOut, navigationClearance: geometry.size.width - 32 < 376 ? 280 : 216, forceReduceMotion: forceReduceMotion, authorizeDecision: authorizeDecision, saveRadius: saveRadius, preferences: openProfile)
-                    } else if selected == .messages, let inbox {
-                        MatchInboxHost(model: inbox, userID: userID)
-                    } else if selected == .profile, let openProfile, let profileEntryLabel {
-                        VStack(spacing: 20) {
-                            #if DEBUG
-                            DebugAccountBox(userID: userID)
-                            #endif
-                            Button(profileEntryLabel, action: openProfile).buttonStyle(ScoutPrimaryButtonStyle())
-                            Button("Sign out") { Task { model.clear(); await signOut() } }
-                        }.padding(24).padding(.bottom, 88)
-                    } else {
-                        VStack {
-                            ContentUnavailableView(selected.rawValue, systemImage: selected == .profile ? "person.crop.circle" : "clock", description: Text("This part of Scout is coming next."))
-                            if selected == .profile { Button("Sign out") { Task { model.clear(); await signOut() } }.padding() }
-                        }.padding(.bottom, 88)
-                    }
-                }.frame(maxWidth: .infinity, maxHeight: .infinity).ignoresSafeArea(edges: .bottom)
-                ScoutFloatingNavigation(selected: $selected, expanded: $expanded, width: geometry.size.width - 32,
-                                        reduceMotion: systemReduceMotion || forceReduceMotion, model: model) { decision in
-                    guard model.canDecide, authorizeDecision() else { return }
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    Task { await model.decide(decision) }
-                }.padding(.bottom, 2)
+            if let inbox, let route = inbox.thread {
+                ConversationHost(model: route.model, image: inbox.image(route.event), inboxText: inbox.text) {
+                    inbox.leaveThread()
+                }
+                .id(route.event.matchID)
+                .onChange(of: route.model.access) { _, access in
+                    if access == .expired { Task { inbox.clear(); model.clear(); await signOut() } }
+                }
+            } else {
+                ZStack(alignment: .bottom) {
+                    Group {
+                        if selected == .swipe {
+                            SwipeHost(userID: userID, model: model, signOut: signOut, navigationClearance: geometry.size.width - 32 < 376 ? 280 : 216, forceReduceMotion: forceReduceMotion, authorizeDecision: authorizeDecision, saveRadius: saveRadius, preferences: openProfile)
+                        } else if selected == .messages, let inbox {
+                            MatchInboxHost(model: inbox, userID: userID)
+                        } else if selected == .profile, let openProfile, let profileEntryLabel {
+                            VStack(spacing: 20) {
+                                #if DEBUG
+                                DebugAccountBox(userID: userID)
+                                #endif
+                                Button(profileEntryLabel, action: openProfile).buttonStyle(ScoutPrimaryButtonStyle())
+                                Button("Sign out") { Task { model.clear(); await signOut() } }
+                            }.padding(24).padding(.bottom, 88)
+                        } else {
+                            VStack {
+                                ContentUnavailableView(selected.rawValue, systemImage: selected == .profile ? "person.crop.circle" : "clock", description: Text("This part of Scout is coming next."))
+                                if selected == .profile { Button("Sign out") { Task { model.clear(); await signOut() } }.padding() }
+                            }.padding(.bottom, 88)
+                        }
+                    }.frame(maxWidth: .infinity, maxHeight: .infinity).ignoresSafeArea(edges: .bottom)
+                    ScoutFloatingNavigation(selected: $selected, expanded: $expanded, width: geometry.size.width - 32,
+                                            reduceMotion: systemReduceMotion || forceReduceMotion, model: model) { decision in
+                        guard model.canDecide, authorizeDecision() else { return }
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        Task { await model.decide(decision) }
+                    }.padding(.bottom, 2)
+                }
             }
         }.background(ScoutTheme.canvas).foregroundStyle(ScoutTheme.primary)
             .overlay(alignment: .top) {
-                if model.confirmedMatch == nil, let inbox, let event = inbox.banner {
+                if model.confirmedMatch == nil, let inbox, inbox.thread == nil, let event = inbox.banner {
                     NewMatchBanner(event: event, open: {
                         selected = .messages
                         Task { await inbox.acknowledge(event, kind: .banner); await inbox.open(event) }
@@ -258,10 +268,10 @@ public struct ScoutMainTabs: View {
                 if let match = model.confirmedMatch {
                     SwipeMatchFactory(node: match.candidate.matchPresentation, candidateID: match.candidate.id,
                         model: model, currentPhoto: currentPhoto, dismiss: model.dismissMatch,
-                        animateEntrance: !forceReduceMotion, openMessages: {
+                        animateEntrance: !forceReduceMotion, directChat: inbox?.supportsChat == true, openMessages: {
                             model.dismissMatch()
                             selected = .messages
-                            Task { await inbox?.open(match.event) }
+                            inbox?.enter(match.event)
                         })
                         .id(match.id)
                         .background(ScoutTheme.canvas.ignoresSafeArea())
