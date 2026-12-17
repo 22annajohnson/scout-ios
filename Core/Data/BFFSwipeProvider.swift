@@ -64,6 +64,9 @@ public struct BFFSwipeProvider: SwipeProviding, MatchInboxProviding {
             url.append(queryItems: [URLQueryItem(name: "before", value: String(before))])
         }
         var request = URLRequest(url: url)
+        if path == "v1/matches", capability == MessageWire.capability, body == nil {
+            request.setValue("overview-v1", forHTTPHeaderField: "X-Scout-Inbox")
+        }
         if path == "v1/swipe/candidates" { request.setValue("week-v2", forHTTPHeaderField: "X-Scout-Availability") }
         if let expanded {
             guard (1...62).contains(expanded) else { throw ScreenFailure.invalidResponse }

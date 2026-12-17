@@ -257,6 +257,32 @@ final class SwipeTests: XCTestCase {
         XCTAssertNotEqual(card.value as? String, original)
     }
 
+    @MainActor func testOverviewGroupsAfterFirstMessage() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--swipe-fixture", "--inbox-overview"]
+        app.launch()
+        XCTAssertTrue(app.buttons["swipe.like"].waitForExistence(timeout: 10))
+        toggleNavigation(app)
+        app.buttons["tab.messages"].tap()
+        XCTAssertTrue(app.buttons["inbox.new"].waitForExistence(timeout: 5))
+        app.buttons["inbox.new"].tap()
+        let row = app.buttons["matches.row.10000000-0000-4000-8000-000000000002"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        if !row.isHittable { app.scrollViews["matches.inbox"].swipeUp() }
+        row.tap()
+        let input = app.textFields["chat.input"]
+        XCTAssertTrue(input.waitForExistence(timeout: 5))
+        input.tap()
+        input.typeText("Hello")
+        app.buttons["chat.send"].tap()
+        XCTAssertTrue(app.staticTexts["Hello"].waitForExistence(timeout: 5))
+        app.buttons["chat.back"].tap()
+        XCTAssertTrue(app.staticTexts["Conversations"].waitForExistence(timeout: 5))
+        app.buttons["inbox.new"].tap()
+        XCTAssertFalse(row.exists)
+    }
+
     @MainActor func testConfirmedMatchOpensMessages() {
         continueAfterFailure = false
         let app = XCUIApplication()

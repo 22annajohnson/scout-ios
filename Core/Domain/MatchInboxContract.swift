@@ -81,7 +81,24 @@ public struct MatchInboxNode: Equatable, Sendable, Identifiable {
     public let presentation: ComponentPresentation
     public let children: [MatchInboxNode]
 }
+public struct InboxOverviewCopy: Sendable {
+    public let all, newMatches, startChat, conversations, updates, emptyNew: String
+
+    init(_ raw: Any) throws {
+        let values = try SwipeJSON.object(raw)
+        try SwipeJSON.keys(values, required: ["all", "newMatches", "startChat", "conversations", "updates", "emptyNew"])
+        func label(_ key: String) throws -> String { try SwipeJSON.string(values[key], max: 120) }
+        all = try label("all")
+        newMatches = try label("newMatches")
+        startChat = try label("startChat")
+        conversations = try label("conversations")
+        updates = try label("updates")
+        emptyNew = try label("emptyNew")
+    }
+}
+
 public struct MatchInboxPage: Sendable {
+    public let overview: InboxOverviewCopy?
     public let userID: UUID
     public let events, notifications: [MatchEvent]
     public let nextCursor: UUID?
@@ -89,7 +106,7 @@ public struct MatchInboxPage: Sendable {
     public let messages: [MatchMessage: String]
     public static func decode(_ data: Data, userID: UUID, portable: Bool = false, messaging: Bool = false) throws -> Self {
         let p = try SwipeJSON.envelope(data, payload: "result")
-        try SwipeJSON.keys(p, required: ["userId", "events", "notifications", "nextCursor", "screen", "messages"])
+        try SwipeJSON.keys(p, required: ["userId", "events", "notifications", "nextCursor", "screen", "messages"], optional: messaging ? ["overview"] : [])
         guard try SwipeJSON.uuid(p["userId"]) == userID else { throw ScreenFailure.unauthorized }
         let events = try SwipeJSON.array(p["events"], min: 0, max: 20).map { try MatchEvent.decode($0, userID: userID, messaging: messaging) }
         let notifications = try SwipeJSON.array(p["notifications"], min: 0, max: 5).map { try MatchEvent.decode($0, userID: userID, messaging: messaging) }
@@ -108,7 +125,7 @@ public struct MatchInboxPage: Sendable {
         let root = try parser.node(SwipeJSON.document(p["screen"]), parent: nil, depth: 1)
         let cursor = p["nextCursor"] is NSNull ? nil : try SwipeJSON.uuid(p["nextCursor"])
         guard cursor == nil || (events.count == 20 && events.last?.id == cursor) else { throw ScreenFailure.invalidResponse }
-        return .init(userID: userID, events: events, notifications: notifications, nextCursor: cursor, root: root, messages: messages)
+        return try .init(overview: p["overview"].map(InboxOverviewCopy.init), userID: userID, events: events, notifications: notifications, nextCursor: cursor, root: root, messages: messages)
     }
 }
 private struct InboxParser {

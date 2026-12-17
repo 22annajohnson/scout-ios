@@ -223,7 +223,29 @@ private actor SwipePreviewProvider: SwipeProviding, MatchInboxProviding, Convers
         return object
     }
     func matches(userID: UUID, cursor: UUID?, focus: UUID?) async throws -> MatchInboxPage {
-        try MatchInboxPage.decode(JSONSerialization.data(withJSONObject: inboxObject(userID: userID)), userID: userID, portable: ProcessInfo.processInfo.arguments.contains("--portable-inbox"))
+        var object = try inboxObject(userID: userID)
+        let overview = ProcessInfo.processInfo.arguments.contains("--inbox-overview")
+        if overview {
+            var result = object["result"] as! [String: Any]
+            var events = result["events"] as! [[String: Any]]
+            for index in events.indices {
+                let match = UUID(uuidString: events[index]["matchId"] as! String)!
+                events[index]["latestMessage"] = NSNull()
+                events[index]["unreadMessages"] = false
+                if let last = threads[match]?.last {
+                    events[index]["latestMessage"] = ["sequence": last.sequence, "fromMe": last.fromMe,
+                        "text": last.text, "clientMessageId": last.clientMessageID.uuidString.lowercased(),
+                        "sentAt": last.sentAt.ISO8601Format()] as [String: Any]
+                }
+            }
+            result["events"] = events
+            result["notifications"] = events.filter { $0["bannerPending"] as? Bool == true }
+            result["overview"] = ["all": "All", "newMatches": "New", "startChat": "Start a chat",
+                "updates": "YOUR UPDATES", "conversations": "Conversations", "emptyNew": "No new matches here."]
+            object["result"] = result
+        }
+        return try MatchInboxPage.decode(JSONSerialization.data(withJSONObject: object), userID: userID,
+            portable: ProcessInfo.processInfo.arguments.contains("--portable-inbox"), messaging: overview)
     }
     func match(_ matchID: UUID, userID: UUID) async throws -> MatchEvent {
         let object = try inboxObject(userID: userID)
