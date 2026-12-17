@@ -7,18 +7,10 @@ struct InboxOverview: View {
     let copy: InboxOverviewCopy
 
     var body: some View {
-        let nodes = model.pages.flatMap { leaves($0.root) }
-        let rows = nodes.filter { if case .row = $0.content { return true }; return false }
-        let new = rows.filter(isNew)
-        let conversations = rows.filter { !isNew($0) }
+        let rows = model.overviewRows
         LazyVStack(alignment: .leading, spacing: 16) {
-            if let first = model.pages.first {
-                ForEach(leaves(first.root)) { node in
-                    switch node.content {
-                    case .row: EmptyView()
-                    default: MatchInboxFactory(node: node, model: model)
-                    }
-                }
+            ForEach(rows.header) { node in
+                MatchInboxFactory(node: node, model: model)
             }
             if !model.updates.isEmpty {
                 Text(copy.updates).font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.mint)
@@ -38,12 +30,12 @@ struct InboxOverview: View {
                 chip(copy.all, .all)
                 chip(copy.newMatches, .new)
             }
-            if !new.isEmpty {
+            if !rows.starters.isEmpty {
                 title(copy.startChat)
                 if model.filter == .all {
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(spacing: 12) {
-                            ForEach(new, id: \.rowKey) { node in
+                            ForEach(rows.starters, id: \.rowKey) { node in
                                 if case let .row(id, name, preview, _, _, label) = node.content,
                                    let event = model.event(id) {
                                     ChatStarter(event: event, name: name, detail: preview, model: model)
@@ -53,27 +45,17 @@ struct InboxOverview: View {
                         }
                     }
                 } else {
-                    list(new)
+                    list(rows.starters)
                 }
-            } else if model.filter == .new {
+            } else if model.filter == .new && rows.showEmptyNew {
                 Text(copy.emptyNew).foregroundStyle(ScoutTheme.secondary)
             }
-            if model.filter == .all && !conversations.isEmpty {
+            if model.filter == .all && !rows.conversations.isEmpty {
                 title(copy.conversations)
-                list(conversations)
+                list(rows.conversations)
             }
         }
         .padding(16)
-    }
-
-    private func leaves(_ node: MatchInboxNode) -> [MatchInboxNode] {
-        if node.children.isEmpty { return [node] }
-        return node.children.flatMap(leaves)
-    }
-
-    private func isNew(_ node: MatchInboxNode) -> Bool {
-        guard case .row(let id, _, _, _, _, _) = node.content, let event = model.event(id) else { return false }
-        return model.isNew(event)
     }
 
     private func list(_ rows: [MatchInboxNode]) -> some View {
