@@ -142,7 +142,23 @@ enum InboxTestPayload {
         return try JSONSerialization.data(withJSONObject: ["version": 1, "requestId": "test", "result": result])
     }
 }
-private actor InboxTestProvider: MatchInboxProviding {
+private actor InboxTestProvider: MatchInboxProviding, ConversationProviding {
+    var attempts: [UUID] = []
+    var saved: [UUID: ChatMessage] = [:]
+    var revoked = false
+    func revoke() { revoked = true }
+    func history(userID: UUID, matchID: UUID, before: Int?) async throws -> ChatPage {
+        if revoked { throw ChatFailure.inaccessible }
+        return ChatPage(messages: saved[matchID].map { [$0] } ?? [], nextBefore: nil, readThrough: 0)
+    }
+    func sendMessage(userID: UUID, matchID: UUID, clientMessageID: UUID, text: String) async throws -> ChatMessage {
+        attempts.append(clientMessageID)
+        if let receipt = saved[matchID] { return receipt }
+        saved[matchID] = ChatMessage(clientMessageID: clientMessageID, sequence: 1, fromMe: true, text: text, sentAt: Date())
+        throw URLError(.timedOut)
+    }
+    func markRead(userID: UUID, matchID: UUID, through: Int) async throws -> Int { through }
+
     var acks: [MatchAcknowledgment] = []
     var focuses: [UUID?] = []
     var failAck: Bool
@@ -185,4 +201,62 @@ private actor InboxTestProvider: MatchInboxProviding {
     }
     func matchPhoto(_ photoID: UUID, matchID: UUID, userID: UUID) async throws -> Data { throw ScreenFailure.unavailable }
     func resume() { continuation?.resume(); continuation = nil; waiting = false }
+}
+
+extension MatchInboxTests {
+    func testThreadRetryUsesSameKeyAndHistoryRestoresOneCopy() async throws {
+        let provider = InboxTestProvider()
+        let match = UUID()
+        let thread = ConversationModel(userID: user, matchID: match, provider: provider)
+        await thread.refresh()
+        thread.draft = "  "
+        XCTAssertFalse(thread.canSend)
+        thread.draft = String(repeating: "a", count: 2001)
+        XCTAssertFalse(thread.canSend)
+        thread.draft = "After 6 works"
+        await thread.send()
+        let pending = try XCTUnwrap(thread.pending)
+        await thread.send(retry: true)
+        let attempts = await provider.attempts
+        XCTAssertEqual(attempts, [pending.id, pending.id])
+        XCTAssertNil(thread.pending)
+        await thread.refresh()
+        XCTAssertEqual(thread.messages.map(\.text), ["After 6 works"])
+        let restored = ConversationModel(userID: user, matchID: match, provider: provider)
+        await restored.refresh()
+        XCTAssertEqual(restored.messages, thread.messages)
+        await restored.read(through: 1)
+        XCTAssertEqual(restored.readThrough, 1)
+        let other = ConversationModel(userID: user, matchID: UUID(), provider: provider)
+        await other.refresh()
+        XCTAssertEqual(other.readThrough, 0)
+        XCTAssertTrue(other.messages.isEmpty)
+    }
+
+    func testThreadClearsOnAccessLossAndAccountChange() async throws {
+        let provider = InboxTestProvider()
+        let inbox = MatchInboxModel(provider: provider)
+        await inbox.refresh(userID: user)
+        let event = try XCTUnwrap(inbox.pages.first?.events.first)
+        inbox.enter(event, name: "A")
+        let first = try XCTUnwrap(inbox.thread?.model)
+        await first.refresh()
+        first.draft = "private"
+        await first.send()
+        await first.refresh()
+        XCTAssertEqual(first.messages.count, 1)
+        XCTAssertNil(first.pending)
+        await provider.revoke()
+        await first.refresh()
+        XCTAssertTrue(first.inaccessible)
+        XCTAssertTrue(first.messages.isEmpty)
+        inbox.leaveThread()
+        inbox.enter(event, name: "A")
+        let second = try XCTUnwrap(inbox.thread?.model)
+        second.draft = "private draft"
+        inbox.leaveThread()
+        await inbox.refresh(userID: UUID())
+        XCTAssertTrue(second.draft.isEmpty)
+        XCTAssertNil(inbox.thread)
+    }
 }

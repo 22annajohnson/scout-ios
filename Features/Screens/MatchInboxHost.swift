@@ -70,7 +70,7 @@ struct MatchInboxFactory: View {
             }
         case .row(let id, let name, let preview, let context, let time, let label):
             if let event = model.event(id) {
-                Button { Task { await model.open(event) } } label: {
+                Button { model.enter(event, name: name) } label: {
                     HStack(spacing: style.spacing ?? 12) {
                         MatchAvatar(data: model.image(event), name: name).frame(width: 48, height: 48)
                         VStack(alignment: style.alignment ?? .leading, spacing: 4) {
@@ -92,7 +92,7 @@ struct MatchInboxFactory: View {
     }
     private var children: some View { ForEach(node.children) { AnyView(MatchInboxFactory(node: $0, model: model)) } }
 }
-private struct MatchAvatar: View {
+struct MatchAvatar: View {
     let data: Data?
     let name: String
     var body: some View {

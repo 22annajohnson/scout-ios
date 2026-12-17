@@ -22,7 +22,29 @@ struct SwipePreview: View {
         }
     }
 }
-private actor SwipePreviewProvider: SwipeProviding, MatchInboxProviding {
+private actor SwipePreviewProvider: SwipeProviding, MatchInboxProviding, ConversationProviding {
+    private var threads: [UUID: [ChatMessage]] = [:]
+    private var failedOnce = false
+    func history(userID: UUID, matchID: UUID, before: Int?) async throws -> ChatPage {
+        .init(messages: threads[matchID] ?? [], nextBefore: nil, readThrough: 0)
+    }
+    func sendMessage(userID: UUID, matchID: UUID, clientMessageID: UUID, text: String) async throws -> ChatMessage {
+        if let existing = threads[matchID]?.first(where: { $0.clientMessageID == clientMessageID }) { return existing }
+        if ProcessInfo.processInfo.arguments.contains("--chat-retry"), !failedOnce {
+            failedOnce = true
+            throw ScreenFailure.unavailable
+        }
+        let message = ChatMessage(clientMessageID: clientMessageID, sequence: (threads[matchID]?.count ?? 0) + 1,
+                                  fromMe: true, text: text, sentAt: Date())
+        threads[matchID, default: []].append(message)
+        if ProcessInfo.processInfo.arguments.contains("--chat-reply") {
+            threads[matchID, default: []].append(ChatMessage(clientMessageID: UUID(), sequence: message.sequence + 1,
+                fromMe: false, text: "After 6 works.", sentAt: Date()))
+        }
+        return message
+    }
+    func markRead(userID: UUID, matchID: UUID, through: Int) async throws -> Int { through }
+
     var acknowledgments: Set<String> = []
     nonisolated let pendingStore: any SwipePendingStoring = PreviewPendingStore()
     var saved: Set<UUID> = []
@@ -150,6 +172,10 @@ private actor SwipePreviewProvider: SwipeProviding, MatchInboxProviding {
         var result = object["result"] as! [String: Any]
         result["userId"] = userID.uuidString.lowercased()
         var events = result["events"] as! [[String: Any]]
+        if let matched = receipts.values.first(where: { $0.matchID != nil }) {
+            events[1]["matchId"] = matched.matchID?.uuidString.lowercased()
+            events[1]["peerCandidateId"] = matched.mutation.candidateID.uuidString.lowercased()
+        }
         for index in events.indices {
             let id = events[index]["eventId"] as! String
             if acknowledgments.contains(id + ":banner") { events[index]["bannerPending"] = false; events[index]["banner"] = NSNull() }
@@ -170,6 +196,11 @@ private actor SwipePreviewProvider: SwipeProviding, MatchInboxProviding {
         result["events"] = events
         result["notifications"] = ProcessInfo.processInfo.arguments.contains("--match-inbox") ? events.filter { $0["bannerPending"] as? Bool == true } : []
         object["result"] = result
+        if receipts.values.contains(where: { $0.matchID != nil }) {
+            let data = try JSONSerialization.data(withJSONObject: object)
+            let named = String(decoding: data, as: UTF8.self).replacingOccurrences(of: "Demo match 2", with: "Alex")
+            return try JSONSerialization.jsonObject(with: Data(named.utf8)) as! [String: Any]
+        }
         return object
     }
     func matches(userID: UUID, cursor: UUID?, focus: UUID?) async throws -> MatchInboxPage {

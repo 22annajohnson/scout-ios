@@ -10,6 +10,7 @@ struct SwipeMatchFactory: View {
     let currentPhoto: Data?
     let dismiss: () -> Void
     var animateEntrance = true
+    var directChat = false
     var openMessages: (() -> Void)? = nil
     private var style: ScoutComponentStyle { node.presentation.nativeStyle }
     var body: some View {
@@ -75,7 +76,7 @@ struct SwipeMatchFactory: View {
             // Native tab shortcut, available only for a confirmed match with an inbox provider.
             VStack(spacing: 8) {
                 if let openMessages, model.canOpenMatchInbox {
-                    Button("View in Messages", action: openMessages)
+                    Button(directChat ? "Send message" : "View in Messages", action: openMessages)
                         .buttonStyle(ScoutPrimaryButtonStyle(style: .init()))
                         .accessibilityIdentifier("swipe.match.messages")
                 }
@@ -85,7 +86,7 @@ struct SwipeMatchFactory: View {
         }
     }
     private func render(_ child: SwipeMatchNode) -> AnyView {
-        let childView = SwipeMatchFactory(node: child, candidateID: candidateID, model: model, currentPhoto: currentPhoto, dismiss: dismiss, animateEntrance: animateEntrance, openMessages: openMessages)
+        let childView = SwipeMatchFactory(node: child, candidateID: candidateID, model: model, currentPhoto: currentPhoto, dismiss: dismiss, animateEntrance: animateEntrance, directChat: directChat, openMessages: openMessages)
         switch child.content {
         case .text(_, "display"), .portable(.text(_, "display")):
             return AnyView(childView.lineLimit(1).minimumScaleFactor(0.5))
