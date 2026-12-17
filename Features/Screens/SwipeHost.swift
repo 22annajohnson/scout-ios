@@ -245,7 +245,8 @@ public struct ScoutMainTabs: View {
             }
         }.background(ScoutTheme.canvas).foregroundStyle(ScoutTheme.primary)
             .overlay(alignment: .top) {
-                if model.confirmedMatch == nil, let inbox, inbox.thread == nil, let event = inbox.banner {
+                if model.confirmedMatch == nil, let inbox, inbox.thread == nil,
+                   selected != .messages || inbox.pages.first?.overview == nil, let event = inbox.banner {
                     NewMatchBanner(event: event, open: {
                         selected = .messages
                         Task { await inbox.acknowledge(event, kind: .banner); await inbox.open(event) }

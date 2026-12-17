@@ -15,6 +15,15 @@ public final class MatchInboxModel {
         let model: ConversationModel
     }
     private(set) var thread: ThreadRoute?
+    enum Filter { case all, new }
+    var filter = Filter.all
+    var updates: [MatchEvent] {
+        notifications.filter { !acknowledged.contains(.init(id: $0.id, kind: .banner)) }
+    }
+    private var started: Set<UUID> = []
+    func isNew(_ event: MatchEvent) -> Bool {
+        event.available && event.latestMessage == nil && !started.contains(event.matchID)
+    }
     private var readPositions: [UUID: Int] = [:]
     private var unfinished: [UUID: ConversationModel] = [:]
     var supportsChat: Bool { provider is any ConversationProviding }
@@ -32,6 +41,10 @@ public final class MatchInboxModel {
 
     func leaveThread() {
         guard let route = thread else { return }
+        if !route.model.messages.isEmpty {
+            started.insert(route.event.matchID)
+            filter = .all
+        }
         readPositions[route.event.matchID] = max(readPositions[route.event.matchID] ?? 0, route.model.readThrough)
         if route.model.pending != nil || !route.model.draft.isEmpty {
             unfinished[route.event.matchID] = route.model
@@ -69,6 +82,7 @@ public final class MatchInboxModel {
         unfinished.values.forEach { $0.clear() }
         unfinished = [:]
         readPositions = [:]
+        started = []; filter = .all
         generation = UUID(); userID = nil
         photoFlights.values.forEach { $0.task.cancel() }; photoFlights = [:]; photos = [:]
         pages = []; notifications = []; acknowledged = []; pending = []; ackFlights = []
@@ -106,6 +120,7 @@ public final class MatchInboxModel {
                 pages.append(page)
             } else { pages = [page] }
             for item in page.events where !item.available {
+                started.remove(item.matchID)
                 unfinished.removeValue(forKey: item.matchID)?.revoke()
                 if thread?.event.matchID == item.matchID { thread?.model.revoke() }
             }

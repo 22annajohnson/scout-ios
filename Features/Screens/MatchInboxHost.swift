@@ -9,8 +9,12 @@ struct MatchInboxHost: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 16) {
-                    ForEach(Array(model.pages.enumerated()), id: \.offset) { _, page in
-                        MatchInboxFactory(node: page.root, model: model)
+                    if let overview = model.pages.first?.overview {
+                        InboxOverview(model: model, copy: overview)
+                    } else {
+                        ForEach(Array(model.pages.enumerated()), id: \.offset) { _, page in
+                            MatchInboxFactory(node: page.root, model: model)
+                        }
                     }
                     if model.pages.isEmpty && model.loading { ProgressView(model.text(.loading)).padding(24) }
                     if let message = model.message {
