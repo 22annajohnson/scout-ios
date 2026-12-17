@@ -561,6 +561,9 @@ extension SwipeTests {
         XCTAssertTrue(app.buttons["Accept"].waitForExistence(timeout: 5))
         app.buttons["Accept"].tap()
         XCTAssertTrue(app.staticTexts["Game confirmed"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts.matching(identifier: "Accepted game").count, 1)
+        XCTAssertTrue(app.otherElements["games.accepted.outgoing"].exists)
+        XCTAssertTrue(app.otherElements["games.proposal.incoming"].exists)
         app.buttons["chat.tools"].tap()
         app.buttons["games.propose"].tap()
         let field = app.textFields["games.court"]
@@ -570,7 +573,7 @@ extension SwipeTests {
         let submit = app.buttons["games.submit"]
         XCTAssertTrue(submit.wait(for: \.isEnabled, toEqual: true, timeout: 5))
         submit.tap()
-        XCTAssertTrue(app.staticTexts["Game proposed"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Game proposed"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Park Court"].exists)
         XCTAssertFalse(app.buttons["Accept"].exists)
         XCTAssertFalse(app.buttons["tab.messages"].exists)
