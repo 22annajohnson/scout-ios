@@ -21,9 +21,7 @@ public final class MatchInboxModel {
         notifications.filter { !acknowledged.contains(.init(id: $0.id, kind: .banner)) }
     }
     private var started: Set<UUID> = []
-    func isNew(_ event: MatchEvent) -> Bool {
-        event.available && event.latestMessage == nil && !started.contains(event.matchID)
-    }
+    var overviewRows: InboxRows { InboxRows(pages: pages, started: started) }
     private var readPositions: [UUID: Int] = [:]
     private var unfinished: [UUID: ConversationModel] = [:]
     var supportsChat: Bool { provider is any ConversationProviding }
@@ -195,5 +193,34 @@ public final class MatchInboxModel {
         if error as? ScreenFailure == .unauthorized { unauthorized = true }
         if let service = error as? MatchInboxServiceError { message = service.message; unauthorized = service.code == "unauthenticated" }
         else { message = text(.loadFailed) }
+    }
+}
+
+
+struct InboxRows {
+    private(set) var header: [MatchInboxNode] = []
+    private(set) var starters: [MatchInboxNode] = []
+    private(set) var conversations: [MatchInboxNode] = []
+    private(set) var showEmptyNew = false
+
+    init(pages: [MatchInboxPage], started: Set<UUID>) {
+        for (index, page) in pages.enumerated() {
+            let newIDs = Set(page.events.filter {
+                $0.available && $0.latestMessage == nil && !started.contains($0.matchID)
+            }.map(\.id))
+            append(page.root, newIDs: newIDs, includeHeader: index == 0)
+        }
+        showEmptyNew = !pages.isEmpty && pages.last?.nextCursor == nil && starters.isEmpty
+    }
+
+    private mutating func append(_ node: MatchInboxNode, newIDs: Set<UUID>, includeHeader: Bool) {
+        if !node.children.isEmpty {
+            for child in node.children { append(child, newIDs: newIDs, includeHeader: includeHeader) }
+        } else if case .row(let id, _, _, _, _, _) = node.content {
+            if newIDs.contains(id) { starters.append(node) }
+            else { conversations.append(node) }
+        } else if includeHeader {
+            header.append(node)
+        }
     }
 }

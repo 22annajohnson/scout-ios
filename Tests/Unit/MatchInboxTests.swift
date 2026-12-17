@@ -5,6 +5,20 @@ import XCTest
 @MainActor
 final class MatchInboxTests: XCTestCase {
     let user = UUID(uuidString: "10000000-0000-4000-8000-000000000001")!
+    func testNewFilterWaitsForLastPageBeforeShowingEmptyState() throws {
+        let page = try MatchInboxPage.decode(InboxTestPayload.page(user: user), userID: user)
+        let event = try XCTUnwrap(page.events.first)
+        let more = MatchInboxPage(overview: nil, userID: user, events: page.events,
+                                  notifications: [], nextCursor: event.id, root: page.root, messages: page.messages)
+        let partial = InboxRows(pages: [more], started: [event.matchID])
+        XCTAssertFalse(partial.showEmptyNew)
+        XCTAssertEqual(partial.conversations.count, 1)
+        XCTAssertTrue(InboxRows(pages: [page], started: [event.matchID]).showEmptyNew)
+        let fresh = InboxRows(pages: [page], started: [])
+        XCTAssertEqual(fresh.starters.count, 1)
+        XCTAssertFalse(fresh.showEmptyNew)
+    }
+
     func testPinnedBackendExampleAndIndependentTreeMutations() throws {
         let data = try ContractTestSupport.fixture("match-inbox")
         let json = try JSONSerialization.jsonObject(with: data) as! [String: Any]
