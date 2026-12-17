@@ -29,14 +29,15 @@ public enum MessageWire {
     }
 
     public static func page(_ data: Data, userID: UUID, matchID: UUID, before: Int?) throws -> ChatPage {
-        let body = try result(data, userID: userID, matchID: matchID, fields: ["messages", "nextBefore", "readThrough"])
+        let body = try result(data, userID: userID, matchID: matchID, fields: ["messages", "nextBefore", "readThrough", "header", "emptyState"])
         let messages = try SwipeJSON.array(body["messages"], min: 0, max: 30).map(message)
         let cursor = body["nextBefore"] is NSNull ? nil : try SwipeJSON.integer(body["nextBefore"], range: 1...sequenceLimit)
         guard zip(messages, messages.dropFirst()).allSatisfy({ $0.sequence < $1.sequence }),
               messages.allSatisfy({ $0.sequence < (before ?? Int.max) }),
               cursor == nil || cursor == messages.first?.sequence else { throw ScreenFailure.invalidResponse }
         return try ChatPage(messages: messages, nextBefore: cursor,
-            readThrough: SwipeJSON.integer(body["readThrough"], range: 0...sequenceLimit))
+            readThrough: SwipeJSON.integer(body["readThrough"], range: 0...sequenceLimit),
+            presentation: ConversationPresentation.decode(header: body["header"], emptyState: body["emptyState"]))
     }
 
     public static func receipt(_ data: Data, userID: UUID, matchID: UUID, key: UUID, text: String) throws -> ChatMessage {

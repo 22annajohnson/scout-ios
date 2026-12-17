@@ -89,6 +89,32 @@ private final class MatchTransportProtocol: URLProtocol, @unchecked Sendable {
 }
 
 extension MatchTransportTests {
+    func testConversationPresentationAllowsOrderedPortableContentOnly() throws {
+        let header = InboxTestPayload.header
+        let welcome = InboxTestPayload.emptyState
+        var notice: [String: Any] = ["item": "AuthNotice", "id": "notice", "version": 1,
+            "parameters": ["title": "Welcome", "detail": "Say hello", "tone": "info"]]
+        func stack(_ children: [[String: Any]]) -> [String: Any] {
+            ["item": "Stack", "id": "welcome", "version": 1, "parameters": ["spacing": "compact"],
+             "components": children]
+        }
+        let result = try ConversationPresentation.decode(header: header, emptyState: stack([notice, welcome]))
+        XCTAssertEqual(result.emptyState.children.map(\.id), ["notice", "chat.welcome"])
+        XCTAssertFalse(result.header.showAvatar)
+        XCTAssertTrue(result.header.showSafety)
+        XCTAssertEqual(result.header.presentation.alignment, .center)
+        for bad in [stack([welcome, welcome]), stack([header]), stack([])] {
+            XCTAssertThrowsError(try ConversationPresentation.decode(header: header, emptyState: bad))
+        }
+        notice["action"] = "send"
+        XCTAssertThrowsError(try ConversationPresentation.decode(header: header, emptyState: notice))
+        var invalid = header
+        invalid["components"] = [welcome]
+        XCTAssertThrowsError(try ConversationPresentation.decode(header: invalid, emptyState: welcome))
+        XCTAssertThrowsError(try ConversationPresentation.decode(header: nil, emptyState: welcome))
+        XCTAssertThrowsError(try ConversationPresentation.decode(header: header, emptyState: nil))
+    }
+
     func testChatTransportBindsConversationActorAndReceipt() async throws {
         let user = UUID(), match = UUID(), key = UUID()
         let configuration = URLSessionConfiguration.ephemeral
@@ -108,22 +134,29 @@ extension MatchTransportTests {
         }
         let item: [String: Any] = ["sequence": 4, "text": "Hello", "sentAt": "2026-12-16T14:30:00.123Z",
             "clientMessageId": key.uuidString.lowercased(), "fromMe": true]
-        let history = try response(["messages": [item], "nextBefore": 4, "readThrough": 2])
+        let history = try response(["messages": [item], "nextBefore": 4, "readThrough": 2,
+            "header": InboxTestPayload.header, "emptyState": InboxTestPayload.emptyState])
         state.set(data: history)
         let page = try await provider.history(userID: user, matchID: match, before: 5)
         XCTAssertEqual(page.messages.first?.text, "Hello")
+        XCTAssertEqual(page.presentation.header.name, "Sam")
+        XCTAssertEqual(page.presentation.header.presentation.secondaryForeground, .cyan)
+        XCTAssertEqual(page.presentation.emptyState.component, .text("Wave hello", role: "body"))
+        XCTAssertEqual(state.request?.value(forHTTPHeaderField: "X-Scout-Components"), "presentation-tree-v1")
         XCTAssertEqual(state.request?.url?.path, "/v1/matches/\(match.uuidString.lowercased())/messages")
         XCTAssertEqual(state.request?.url?.query, "before=5")
         XCTAssertEqual(state.request?.value(forHTTPHeaderField: "X-Scout-Capabilities"), "messages-v1")
         XCTAssertThrowsError(try MessageWire.page(history, userID: UUID(), matchID: match, before: nil))
         XCTAssertThrowsError(try MessageWire.page(history, userID: user, matchID: UUID(), before: nil))
         XCTAssertThrowsError(try MessageWire.page(history, userID: user, matchID: match, before: 4))
-        let duplicate = try response(["messages": [item, item], "nextBefore": NSNull(), "readThrough": 2])
+        let duplicate = try response(["messages": [item, item], "nextBefore": NSNull(), "readThrough": 2,
+            "header": InboxTestPayload.header, "emptyState": InboxTestPayload.emptyState])
         XCTAssertThrowsError(try MessageWire.page(duplicate, userID: user, matchID: match, before: nil))
         let receipt = try response(["message": item])
         state.set(data: receipt)
         let sent = try await provider.sendMessage(userID: user, matchID: match, clientMessageID: key, text: "Hello")
         XCTAssertEqual(sent, page.messages.first)
+        XCTAssertNil(state.request?.value(forHTTPHeaderField: "X-Scout-Components"))
         XCTAssertEqual(state.request?.httpMethod, "POST")
         XCTAssertThrowsError(try MessageWire.receipt(receipt, userID: user, matchID: match, key: UUID(), text: "Hello"))
         XCTAssertThrowsError(try MessageWire.receipt(receipt, userID: user, matchID: match, key: key, text: "Changed"))

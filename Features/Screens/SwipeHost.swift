@@ -206,7 +206,7 @@ public struct ScoutMainTabs: View {
     public var body: some View {
         GeometryReader { geometry in
             if let inbox, let route = inbox.thread {
-                ConversationHost(model: route.model, name: route.name, image: inbox.image(route.event)) {
+                ConversationHost(model: route.model, image: inbox.image(route.event)) {
                     inbox.leaveThread()
                 }
                 .id(route.event.matchID)
@@ -271,7 +271,7 @@ public struct ScoutMainTabs: View {
                         animateEntrance: !forceReduceMotion, directChat: inbox?.supportsChat == true, openMessages: {
                             model.dismissMatch()
                             selected = .messages
-                            inbox?.enter(match.event, name: match.candidate.matchPresentation.chatName ?? "Your match")
+                            inbox?.enter(match.event)
                         })
                         .id(match.id)
                         .background(ScoutTheme.canvas.ignoresSafeArea())
@@ -352,10 +352,3 @@ private struct DebugAccountBox: View {
     }
 }
 #endif
-
-private extension SwipeMatchNode {
-    var chatName: String? {
-        if case .portraits(let pair) = content { return pair.candidateName }
-        return children.lazy.compactMap(\.chatName).first
-    }
-}

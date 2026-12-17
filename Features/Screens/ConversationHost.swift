@@ -4,7 +4,6 @@ import SwiftUI
 
 struct ConversationHost: View {
     @Bindable var model: ConversationModel
-    let name: String
     let image: Data?
     let back: () -> Void
     @Environment(\.scenePhase) private var phase
@@ -13,19 +12,7 @@ struct ConversationHost: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Button(action: back) { ScoutChatIcon(.back) }
-                    .accessibilityLabel("Back to Messages").accessibilityIdentifier("chat.back")
-                if !model.inaccessible {
-                    MatchAvatar(data: image, name: name).frame(width: 44, height: 44)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(name).font(ScoutTheme.swipeFont(size: 17, weight: .semibold)).lineLimit(2)
-                        Text("Your match").font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary)
-                    }
-                }
-                Spacer()
-                ScoutChatIcon(.safety).opacity(0.45)
-            }.padding(.horizontal, 4).padding(.vertical, 12)
+            ConversationHeader(header: model.presentation?.header, image: image, back: back)
             if model.inaccessible {
                 ContentUnavailableView("Conversation unavailable", systemImage: "lock")
             } else {
@@ -59,12 +46,8 @@ struct ConversationHost: View {
                         Button("Earlier messages") { Task { await model.refresh(older: true) } }
                     }
                     if !model.loaded && model.loading { ProgressView().frame(maxWidth: .infinity) }
-                    if model.loaded && model.messages.isEmpty && model.pending == nil {
-                        Text("YOU MATCHED WITH " + name.uppercased()).foregroundStyle(ScoutTheme.mint)
-                            .font(ScoutTheme.font(.caption))
-                        Text("The first hello is yours.").font(ScoutTheme.swipeFont(size: 24, weight: .bold))
-                        Text("Say hello or ask when they’d like to play.")
-                            .font(ScoutTheme.font(.body)).foregroundStyle(ScoutTheme.secondary)
+                    if let empty = model.presentation?.emptyState, model.messages.isEmpty, model.pending == nil {
+                        ConversationEmptyState(node: empty)
                     }
                     ForEach(Array(model.messages.enumerated()), id: \.element.sequence) { index, message in
                         if index == 0 || !Calendar.current.isDate(model.messages[index - 1].sentAt, inSameDayAs: message.sentAt) {
@@ -111,5 +94,48 @@ struct ConversationHost: View {
         .overlay(RoundedRectangle(cornerRadius: 22).stroke(outgoing ? ScoutTheme.accentBorder : ScoutTheme.border))
         .padding(outgoing ? .leading : .trailing, 40)
         .frame(maxWidth: .infinity, alignment: outgoing ? .trailing : .leading)
+    }
+}
+
+private struct ConversationHeader: View {
+    let header: ConversationPresentation.Header?
+    let image: Data?
+    let back: () -> Void
+    private var style: ScoutComponentStyle { header?.presentation.nativeStyle ?? .init() }
+
+    var body: some View {
+        HStack(spacing: style.spacing ?? 8) {
+            Button(action: back) { ScoutChatIcon(.back) }
+                .accessibilityLabel(header?.backLabel ?? "Back to Messages")
+                .accessibilityIdentifier("chat.back")
+            if let header {
+                if header.showAvatar {
+                    MatchAvatar(data: image, name: header.name).frame(width: 44, height: 44).clipShape(Circle())
+                }
+                VStack(alignment: style.alignment ?? .leading, spacing: 2) {
+                    Text(header.name).font(ScoutTheme.swipeFont(size: 17, weight: .semibold)).lineLimit(2)
+                    Text(header.subtitle).font(ScoutTheme.font(.caption))
+                        .foregroundStyle(style.secondaryForeground ?? ScoutTheme.secondary)
+                }
+                .multilineTextAlignment(style.textAlignment)
+                .frame(maxWidth: .infinity, alignment: style.frameAlignment)
+                if header.showSafety { ScoutChatIcon(.safety).opacity(0.45) }
+            } else {
+                Spacer()
+            }
+        }
+        .foregroundStyle(style.foreground ?? ScoutTheme.primary)
+        .padding(style.padding ?? EdgeInsets(top: 12, leading: 4, bottom: 12, trailing: 4))
+        .background(style.background ?? .clear)
+        .overlay(Rectangle().strokeBorder(style.border ?? .clear).allowsHitTesting(false))
+    }
+}
+
+private struct ConversationEmptyState: View {
+    let node: ConversationPresentation.Node
+    var body: some View {
+        PortableComponentFactory(component: node.component, style: node.presentation.nativeStyle) {
+            ForEach(node.children) { ConversationEmptyState(node: $0) }
+        }
     }
 }

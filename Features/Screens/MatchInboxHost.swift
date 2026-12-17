@@ -70,7 +70,7 @@ struct MatchInboxFactory: View {
             }
         case .row(let id, let name, let preview, let context, let time, let label):
             if let event = model.event(id) {
-                Button { model.enter(event, name: name) } label: {
+                Button { model.enter(event) } label: {
                     HStack(spacing: style.spacing ?? 12) {
                         MatchAvatar(data: model.image(event), name: name).frame(width: 48, height: 48)
                         VStack(alignment: style.alignment ?? .leading, spacing: 4) {

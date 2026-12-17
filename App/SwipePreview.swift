@@ -26,7 +26,22 @@ private actor SwipePreviewProvider: SwipeProviding, MatchInboxProviding, Convers
     private var threads: [UUID: [ChatMessage]] = [:]
     private var failedOnce = false
     func history(userID: UUID, matchID: UUID, before: Int?) async throws -> ChatPage {
-        .init(messages: threads[matchID] ?? [], nextBefore: nil, readThrough: 0)
+        let name = matchID.uuidString.hasSuffix("101") ? "Demo match 1" : "Alex"
+        let header: [String: Any] = ["item": "ConversationHeader", "version": 1, "id": "chat.header",
+            "parameters": ["name": name, "subtitle": "Your match", "backLabel": "Back to Messages",
+                           "showAvatar": true, "showSafety": false]]
+        func label(_ role: String, _ text: String, _ color: String) -> [String: Any] {
+            ["item": "Text", "version": 1, "id": "chat." + role, "parameters": ["role": role, "text": text],
+             "presentation": ["foreground": color]]
+        }
+        let empty: [String: Any] = ["item": "Stack", "version": 1, "id": "chat.empty",
+            "parameters": ["spacing": "regular"], "components": [
+                label("caption", "YOU MATCHED WITH " + name.uppercased(), "accent.mint"),
+                label("headline", "The first hello is yours.", "text.primary"),
+                label("body", "Say hello or ask when they’d like to play.", "text.secondary")
+            ]]
+        return try ChatPage(messages: threads[matchID] ?? [], nextBefore: nil, readThrough: 0,
+            presentation: ConversationPresentation.decode(header: header, emptyState: empty))
     }
     func sendMessage(userID: UUID, matchID: UUID, clientMessageID: UUID, text: String) async throws -> ChatMessage {
         if let existing = threads[matchID]?.first(where: { $0.clientMessageID == clientMessageID }) { return existing }

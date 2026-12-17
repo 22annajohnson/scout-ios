@@ -260,6 +260,8 @@ final class SwipeTests: XCTestCase {
         XCTAssertTrue(input.waitForExistence(timeout: 6))
         XCTAssertFalse(app.buttons["tab.messages"].exists)
         XCTAssertFalse(app.buttons["swipe.match.close"].exists)
+        XCTAssertTrue(app.staticTexts["The first hello is yours."].exists)
+        XCTAssertTrue(app.staticTexts["Your match"].exists)
         let empty = XCTAttachment(screenshot: app.screenshot())
         empty.name = "First conversation"; empty.lifetime = .keepAlways; add(empty)
         let text = "Want to play Thursday?"
@@ -277,6 +279,7 @@ final class SwipeTests: XCTestCase {
         row.tap()
         XCTAssertTrue(app.staticTexts[text].waitForExistence(timeout: 5))
         XCTAssertEqual(app.staticTexts.matching(identifier: text).count, 1)
+        XCTAssertFalse(app.staticTexts["The first hello is yours."].exists)
         let reply = app.staticTexts["After 6 works."]
         XCTAssertTrue(reply.waitForExistence(timeout: 5))
         XCTAssertLessThan(reply.frame.minX, app.staticTexts[text].frame.minX)

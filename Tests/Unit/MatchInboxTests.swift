@@ -125,6 +125,16 @@ final class MatchInboxTests: XCTestCase {
 }
 
 enum InboxTestPayload {
+    static var header: [String: Any] {
+        ["item": "ConversationHeader", "id": "chat.header", "version": 1,
+         "parameters": ["name": "Sam", "subtitle": "Your partner", "backLabel": "Inbox",
+                        "showAvatar": false, "showSafety": true],
+         "presentation": ["secondaryForeground": "accent.cyan", "alignment": "center"]]
+    }
+    static var emptyState: [String: Any] {
+        ["item": "Text", "id": "chat.welcome", "version": 1, "parameters": ["role": "body", "text": "Wave hello"]]
+    }
+
     static let eventID = UUID(uuidString: "60000000-0000-4000-8000-000000000001")!
     static let matchID = UUID(uuidString: "50000000-0000-4000-8000-000000000001")!
     static let peerID = UUID(uuidString: "20000000-0000-4000-8000-000000000001")!
@@ -155,7 +165,8 @@ private actor InboxTestProvider: MatchInboxProviding, ConversationProviding {
     func seed(_ message: ChatMessage, matchID: UUID) { saved[matchID] = message }
     func history(userID: UUID, matchID: UUID, before: Int?) async throws -> ChatPage {
         if revoked { throw ChatFailure.inaccessible }
-        return ChatPage(messages: saved[matchID].map { [$0] } ?? [], nextBefore: nil, readThrough: 0)
+        return try ChatPage(messages: saved[matchID].map { [$0] } ?? [], nextBefore: nil, readThrough: 0,
+            presentation: ConversationPresentation.decode(header: InboxTestPayload.header, emptyState: InboxTestPayload.emptyState))
     }
     func sendMessage(userID: UUID, matchID: UUID, clientMessageID: UUID, text: String) async throws -> ChatMessage {
         attempts.append(clientMessageID)
@@ -224,7 +235,7 @@ extension MatchInboxTests {
         await provider.seed(try XCTUnwrap(first.latestMessage), matchID: first.matchID)
         await inbox.open(first)
         XCTAssertTrue(inbox.isUnread(first))
-        inbox.enter(first, name: "Example")
+        inbox.enter(first)
         let thread = try XCTUnwrap(inbox.thread?.model)
         await thread.refresh()
         await thread.read(through: 2)
@@ -269,7 +280,7 @@ extension MatchInboxTests {
         let inbox = MatchInboxModel(provider: provider)
         await inbox.refresh(userID: user)
         let event = try XCTUnwrap(inbox.pages.first?.events.first)
-        inbox.enter(event, name: "A")
+        inbox.enter(event)
         let first = try XCTUnwrap(inbox.thread?.model)
         await first.refresh()
         first.draft = "private"
@@ -282,7 +293,7 @@ extension MatchInboxTests {
         XCTAssertTrue(first.inaccessible)
         XCTAssertTrue(first.messages.isEmpty)
         inbox.leaveThread()
-        inbox.enter(event, name: "A")
+        inbox.enter(event)
         let second = try XCTUnwrap(inbox.thread?.model)
         second.draft = "private draft"
         inbox.leaveThread()

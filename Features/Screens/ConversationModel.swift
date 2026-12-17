@@ -16,7 +16,8 @@ final class ConversationModel {
     private(set) var pending: Pending?
     private(set) var sending = false
     private(set) var loading = false
-    private(set) var loaded = false
+    private(set) var presentation: ConversationPresentation?
+    var loaded: Bool { presentation != nil }
     private(set) var loadFailed = false
     private(set) var inaccessible = false
     private(set) var unauthorized = false
@@ -42,6 +43,7 @@ final class ConversationModel {
     func clear() {
         closed = true
         messages = []
+        presentation = nil
         draft = ""
         pending = nil
         before = nil
@@ -64,7 +66,7 @@ final class ConversationModel {
             }
             merge(page.messages)
             readThrough = max(readThrough, page.readThrough)
-            loaded = true
+            if !older { presentation = page.presentation }
             loadFailed = false
         } catch {
             if !closed && !Task.isCancelled { handle(error); loadFailed = !closed }

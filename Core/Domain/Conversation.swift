@@ -21,7 +21,9 @@ public struct ChatPage: Sendable {
     public let messages: [ChatMessage]
     public let nextBefore: Int?
     public let readThrough: Int
-    public init(messages: [ChatMessage], nextBefore: Int?, readThrough: Int) {
+    public let presentation: ConversationPresentation
+    public init(messages: [ChatMessage], nextBefore: Int?, readThrough: Int, presentation: ConversationPresentation) {
+        self.presentation = presentation
         self.messages = messages
         self.nextBefore = nextBefore
         self.readThrough = readThrough
