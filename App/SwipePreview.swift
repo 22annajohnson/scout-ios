@@ -40,8 +40,12 @@ private actor SwipePreviewProvider: SwipeProviding, MatchInboxProviding, Convers
                 label("headline", "The first hello is yours.", "text.primary"),
                 label("body", "Say hello or ask when they’d like to play.", "text.secondary")
             ]]
+        let copy = ["earlierMessages": "Earlier messages", "today": "TODAY", "sendFailedRetry": "Send failed · Retry",
+                    "placeholder": "Message…", "sendLabel": "Send message", "tooLong": "Use 2,000 characters or fewer.",
+                    "photosDisabled": "Photos are disabled for now.", "loadFailedRetry": "Couldn’t load messages. Retry",
+                    "unavailable": "Conversation unavailable", "backLabel": "Back to Messages"]
         return try ChatPage(messages: threads[matchID] ?? [], nextBefore: nil, readThrough: 0,
-            presentation: ConversationPresentation.decode(header: header, emptyState: empty))
+            presentation: ConversationPresentation.decode(header: header, emptyState: empty, copy: copy))
     }
     func sendMessage(userID: UUID, matchID: UUID, clientMessageID: UUID, text: String) async throws -> ChatMessage {
         if let existing = threads[matchID]?.first(where: { $0.clientMessageID == clientMessageID }) { return existing }

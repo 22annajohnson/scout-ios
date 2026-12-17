@@ -125,6 +125,9 @@ final class MatchInboxTests: XCTestCase {
 }
 
 enum InboxTestPayload {
+    static var copy: [String: String] {
+        Dictionary(uniqueKeysWithValues: ConversationCopy.Key.allCases.map { ($0.rawValue, "Custom " + $0.rawValue) })
+    }
     static var header: [String: Any] {
         ["item": "ConversationHeader", "id": "chat.header", "version": 1,
          "parameters": ["name": "Sam", "subtitle": "Your partner", "backLabel": "Inbox",
@@ -166,7 +169,7 @@ private actor InboxTestProvider: MatchInboxProviding, ConversationProviding {
     func history(userID: UUID, matchID: UUID, before: Int?) async throws -> ChatPage {
         if revoked { throw ChatFailure.inaccessible }
         return try ChatPage(messages: saved[matchID].map { [$0] } ?? [], nextBefore: nil, readThrough: 0,
-            presentation: ConversationPresentation.decode(header: InboxTestPayload.header, emptyState: InboxTestPayload.emptyState))
+            presentation: ConversationPresentation.decode(header: InboxTestPayload.header, emptyState: InboxTestPayload.emptyState, copy: InboxTestPayload.copy))
     }
     func sendMessage(userID: UUID, matchID: UUID, clientMessageID: UUID, text: String) async throws -> ChatMessage {
         attempts.append(clientMessageID)
@@ -246,6 +249,16 @@ extension MatchInboxTests {
         XCTAssertTrue(inbox.isUnread(try event(sequence: 2)))
     }
 
+    func testConversationCopyRequiresCompleteCatalog() throws {
+        let values = InboxTestPayload.copy
+        XCTAssertEqual(try ConversationCopy.decode(values)[.placeholder], "Custom placeholder")
+        for key in values.keys {
+            var missing = values
+            missing[key] = nil
+            XCTAssertThrowsError(try ConversationCopy.decode(missing))
+        }
+    }
+
     func testThreadRetryUsesSameKeyAndHistoryRestoresOneCopy() async throws {
         let provider = InboxTestProvider()
         let match = UUID()
@@ -258,7 +271,8 @@ extension MatchInboxTests {
         thread.draft = "After 6 works"
         await thread.send()
         let pending = try XCTUnwrap(thread.pending)
-        await thread.send(retry: true)
+        guard case .failed = thread.delivery else { return XCTFail("Expected retryable delivery") }
+        await thread.retry()
         let attempts = await provider.attempts
         XCTAssertEqual(attempts, [pending.id, pending.id])
         XCTAssertNil(thread.pending)
@@ -290,7 +304,7 @@ extension MatchInboxTests {
         XCTAssertNil(first.pending)
         await provider.revoke()
         await first.refresh()
-        XCTAssertTrue(first.inaccessible)
+        XCTAssertEqual(first.access, .unavailable)
         XCTAssertTrue(first.messages.isEmpty)
         inbox.leaveThread()
         inbox.enter(event)
@@ -298,6 +312,7 @@ extension MatchInboxTests {
         second.draft = "private draft"
         inbox.leaveThread()
         await inbox.refresh(userID: UUID())
+        XCTAssertEqual(second.access, .closed)
         XCTAssertTrue(second.draft.isEmpty)
         XCTAssertNil(inbox.thread)
     }

@@ -14,10 +14,11 @@ public struct ConversationPresentation: Equatable, Sendable {
         public let children: [Node]
     }
 
+    public let copy: ConversationCopy
     public let header: Header
     public let emptyState: Node
 
-    public static func decode(header: Any?, emptyState: Any?) throws -> Self {
+    public static func decode(header: Any?, emptyState: Any?, copy: Any?) throws -> Self {
         let node = try SwipeJSON.object(header)
         try SwipeJSON.keys(node, required: ["item", "version", "id", "parameters"], optional: ["presentation"])
         guard node["item"] as? String == "ConversationHeader" else { throw ScreenFailure.unsupported }
@@ -38,6 +39,25 @@ public struct ConversationPresentation: Equatable, Sendable {
             return try Node(id: item.id, component: item.component, presentation: item.style,
                 children: item.children.map { try parse($0, depth: depth + 1) })
         }
-        return try Self(header: heading, emptyState: parse(emptyState, depth: 1))
+        return try Self(copy: ConversationCopy.decode(copy), header: heading, emptyState: parse(emptyState, depth: 1))
+    }
+}
+
+public struct ConversationCopy: Equatable, Sendable {
+    public enum Key: String, CaseIterable, Sendable {
+        case earlierMessages, today, sendFailedRetry, placeholder, sendLabel, tooLong, photosDisabled
+        case loadFailedRetry, unavailable, backLabel
+    }
+    private let values: [Key: String]
+    public subscript(key: Key) -> String { values[key] ?? "" }
+
+    public static func decode(_ raw: Any?) throws -> Self {
+        let object = try SwipeJSON.object(raw)
+        try SwipeJSON.keys(object, required: Set(Key.allCases.map(\.rawValue)))
+        var values = [Key: String]()
+        for key in Key.allCases {
+            values[key] = try SwipeJSON.string(object[key.rawValue], max: 240)
+        }
+        return Self(values: values)
     }
 }

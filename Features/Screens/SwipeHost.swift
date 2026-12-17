@@ -206,12 +206,12 @@ public struct ScoutMainTabs: View {
     public var body: some View {
         GeometryReader { geometry in
             if let inbox, let route = inbox.thread {
-                ConversationHost(model: route.model, image: inbox.image(route.event)) {
+                ConversationHost(model: route.model, image: inbox.image(route.event), inboxText: inbox.text) {
                     inbox.leaveThread()
                 }
                 .id(route.event.matchID)
-                .onChange(of: route.model.unauthorized) { _, expired in
-                    if expired { Task { inbox.clear(); model.clear(); await signOut() } }
+                .onChange(of: route.model.access) { _, access in
+                    if access == .expired { Task { inbox.clear(); model.clear(); await signOut() } }
                 }
             } else {
                 ZStack(alignment: .bottom) {

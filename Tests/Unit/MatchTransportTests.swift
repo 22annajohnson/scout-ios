@@ -98,7 +98,7 @@ extension MatchTransportTests {
             ["item": "Stack", "id": "welcome", "version": 1, "parameters": ["spacing": "compact"],
              "components": children]
         }
-        let result = try ConversationPresentation.decode(header: header, emptyState: stack([notice, welcome]))
+        let result = try ConversationPresentation.decode(header: header, emptyState: stack([notice, welcome]), copy: InboxTestPayload.copy)
         XCTAssertEqual(result.emptyState.children.map(\.id), ["notice", "chat.welcome"])
         XCTAssertFalse(result.header.showAvatar)
         XCTAssertFalse(result.header.showSafety)
@@ -106,18 +106,18 @@ extension MatchTransportTests {
         var parameters = try XCTUnwrap(header["parameters"] as? [String: Any])
         parameters["showSafety"] = true
         unsupported["parameters"] = parameters
-        XCTAssertThrowsError(try ConversationPresentation.decode(header: unsupported, emptyState: welcome))
+        XCTAssertThrowsError(try ConversationPresentation.decode(header: unsupported, emptyState: welcome, copy: InboxTestPayload.copy))
         XCTAssertEqual(result.header.presentation.alignment, .center)
         for bad in [stack([welcome, welcome]), stack([header]), stack([])] {
-            XCTAssertThrowsError(try ConversationPresentation.decode(header: header, emptyState: bad))
+            XCTAssertThrowsError(try ConversationPresentation.decode(header: header, emptyState: bad, copy: InboxTestPayload.copy))
         }
         notice["action"] = "send"
-        XCTAssertThrowsError(try ConversationPresentation.decode(header: header, emptyState: notice))
+        XCTAssertThrowsError(try ConversationPresentation.decode(header: header, emptyState: notice, copy: InboxTestPayload.copy))
         var invalid = header
         invalid["components"] = [welcome]
-        XCTAssertThrowsError(try ConversationPresentation.decode(header: invalid, emptyState: welcome))
-        XCTAssertThrowsError(try ConversationPresentation.decode(header: nil, emptyState: welcome))
-        XCTAssertThrowsError(try ConversationPresentation.decode(header: header, emptyState: nil))
+        XCTAssertThrowsError(try ConversationPresentation.decode(header: invalid, emptyState: welcome, copy: InboxTestPayload.copy))
+        XCTAssertThrowsError(try ConversationPresentation.decode(header: nil, emptyState: welcome, copy: InboxTestPayload.copy))
+        XCTAssertThrowsError(try ConversationPresentation.decode(header: header, emptyState: nil, copy: InboxTestPayload.copy))
     }
 
     func testChatTransportBindsConversationActorAndReceipt() async throws {
@@ -140,10 +140,11 @@ extension MatchTransportTests {
         let item: [String: Any] = ["sequence": 4, "text": "Hello", "sentAt": "2026-12-16T14:30:00.123Z",
             "clientMessageId": key.uuidString.lowercased(), "fromMe": true]
         let history = try response(["messages": [item], "nextBefore": 4, "readThrough": 2,
-            "header": InboxTestPayload.header, "emptyState": InboxTestPayload.emptyState])
+            "header": InboxTestPayload.header, "emptyState": InboxTestPayload.emptyState, "copy": InboxTestPayload.copy])
         state.set(data: history)
         let page = try await provider.history(userID: user, matchID: match, before: 5)
         XCTAssertEqual(page.messages.first?.text, "Hello")
+        XCTAssertEqual(page.presentation.copy[.sendLabel], "Custom sendLabel")
         XCTAssertEqual(page.presentation.header.name, "Sam")
         XCTAssertEqual(page.presentation.header.presentation.secondaryForeground, .cyan)
         XCTAssertEqual(page.presentation.emptyState.component, .text("Wave hello", role: "body"))
@@ -155,7 +156,7 @@ extension MatchTransportTests {
         XCTAssertThrowsError(try MessageWire.page(history, userID: user, matchID: UUID(), before: nil))
         XCTAssertThrowsError(try MessageWire.page(history, userID: user, matchID: match, before: 4))
         let duplicate = try response(["messages": [item, item], "nextBefore": NSNull(), "readThrough": 2,
-            "header": InboxTestPayload.header, "emptyState": InboxTestPayload.emptyState])
+            "header": InboxTestPayload.header, "emptyState": InboxTestPayload.emptyState, "copy": InboxTestPayload.copy])
         XCTAssertThrowsError(try MessageWire.page(duplicate, userID: user, matchID: match, before: nil))
         let receipt = try response(["message": item])
         state.set(data: receipt)
