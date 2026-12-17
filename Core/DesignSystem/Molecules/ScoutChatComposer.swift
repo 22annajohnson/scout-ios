@@ -19,9 +19,12 @@ public struct ScoutChatComposer: View {
     @Binding var draft: String
     let placeholder, sendLabel, hint: String
     let canSend: Bool
+    let toolsLabel: String?
+    let openTools: () -> Void
     let send: () -> Void
     public init(draft: Binding<String>, canSend: Bool, placeholder: String, sendLabel: String,
-                hint: String, send: @escaping () -> Void) {
+                hint: String, toolsLabel: String?, openTools: @escaping () -> Void, send: @escaping () -> Void) {
+        self.toolsLabel = toolsLabel; self.openTools = openTools
         self.placeholder = placeholder; self.sendLabel = sendLabel; self.hint = hint
         _draft = draft; self.canSend = canSend; self.send = send
     }
@@ -30,7 +33,10 @@ public struct ScoutChatComposer: View {
             Text(hint)
                 .font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary)
             HStack(spacing: 8) {
-                ScoutChatIcon(.plus).background(ScoutTheme.selected, in: Circle()).opacity(0.45)
+                if let toolsLabel {
+                    Button(action: openTools) { ScoutChatIcon(.plus).background(ScoutTheme.selected, in: Circle()) }
+                        .accessibilityLabel(toolsLabel).accessibilityIdentifier("chat.tools")
+                }
                 TextField(placeholder, text: $draft, prompt: Text(placeholder).foregroundColor(ScoutTheme.secondary), axis: .vertical)
                     .lineLimit(1...5).font(ScoutTheme.font(.body)).accessibilityIdentifier("chat.input")
                 Button(action: send) {

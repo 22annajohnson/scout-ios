@@ -25,13 +25,26 @@ struct ConversationHost: View {
                 if let copy = model.presentation?.copy {
                     ScoutChatComposer(draft: $model.draft, canSend: model.canSend,
                         placeholder: copy[.placeholder], sendLabel: copy[.sendLabel],
-                        hint: copy[model.draft.unicodeScalars.count > 2000 ? .tooLong : .photosDisabled]) {
+                        hint: copy[model.draft.unicodeScalars.count > 2000 ? .tooLong : .photosDisabled],
+                        toolsLabel: model.games?.page?[.tools], openTools: { model.games?.sheet = .tools }) {
                         Task { await model.send() }
                     }
                 }
             }
         }
         .foregroundStyle(ScoutTheme.primary).background(ScoutTheme.canvas.ignoresSafeArea())
+        .sheet(isPresented: Binding(get: { model.games?.sheet != nil }, set: { if !$0 { model.games?.sheet = nil } })) {
+            if let tools = model.games, let page = tools.page {
+                GameToolsSheet(tools: tools, page: page)
+            }
+        }
+        .task(id: phase) {
+            guard phase == .active, let tools = model.games else { return }
+            while !Task.isCancelled && model.access == .active {
+                await tools.perform(.list)
+                do { try await Task.sleep(for: .seconds(20)) } catch { return }
+            }
+        }
         .task(id: phase) {
             guard phase == .active else { return }
             while !Task.isCancelled && model.access == .active {
@@ -50,7 +63,7 @@ struct ConversationHost: View {
                         Button(copy[.earlierMessages]) { Task { await model.refresh(older: true) } }
                     }
                     if model.presentation == nil && model.history == .loading { ProgressView().frame(maxWidth: .infinity) }
-                    if let empty = model.presentation?.emptyState, model.messages.isEmpty, model.pending == nil {
+                    if let empty = model.presentation?.emptyState, model.messages.isEmpty, model.pending == nil, model.games?.page?.games.isEmpty != false {
                         ConversationEmptyState(node: empty)
                     }
                     ForEach(Array(model.messages.enumerated()), id: \.element.sequence) { index, message in
@@ -61,6 +74,12 @@ struct ConversationHost: View {
                         ConversationBubble(text: message.text, direction: message.fromMe ? .outgoing : .incoming) {
                             Text(message.sentAt, style: .time)
                         }.id(message.sequence)
+                    }
+                    if let tools = model.games, let page = tools.page {
+                        ForEach(page.games.reversed()) { game in GameCard(game: game, page: page, tools: tools) }
+                        if case .failed(_, let label) = tools.state {
+                            Button(page[label]) { tools.sheet = .tools }
+                        }
                     }
                     if let pending = model.pending {
                         ConversationBubble(text: pending.text, direction: .outgoing) {

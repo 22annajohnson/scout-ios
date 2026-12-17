@@ -49,7 +49,7 @@ public struct BFFSwipeProvider: SwipeProviding, MatchInboxProviding {
     private func request(_ path: String, userID: UUID, body: Data? = nil, image: Bool = false, capability: String = "swipe-v1", cursor: UUID? = nil, focus: UUID? = nil) async throws -> Data {
         try await send(path, userID: userID, body: body, image: image, capability: capability, cursor: cursor, focus: focus).0
     }
-    private func send(_ path: String, userID: UUID, body: Data? = nil, image: Bool = false, capability: String = "swipe-v1", cursor: UUID? = nil, focus: UUID? = nil, expanded: Int? = nil, before: Int? = nil) async throws -> (Data, HTTPURLResponse) {
+    private func send(_ path: String, userID: UUID, body: Data? = nil, image: Bool = false, capability: String = "swipe-v1", cursor: UUID? = nil, focus: UUID? = nil, expanded: Int? = nil, before: Int? = nil, query: [URLQueryItem] = []) async throws -> (Data, HTTPURLResponse) {
         guard cursor == nil || focus == nil else { throw ScreenFailure.invalidResponse }
         let accessToken = try await token(userID)
         try Task.checkCancellation()
@@ -63,6 +63,7 @@ public struct BFFSwipeProvider: SwipeProviding, MatchInboxProviding {
             guard (1...MessageWire.sequenceLimit).contains(before) else { throw ScreenFailure.invalidResponse }
             url.append(queryItems: [URLQueryItem(name: "before", value: String(before))])
         }
+        if !query.isEmpty { url.append(queryItems: query) }
         var request = URLRequest(url: url)
         if path == "v1/matches", capability == MessageWire.capability, body == nil {
             request.setValue("overview-v1", forHTTPHeaderField: "X-Scout-Inbox")
@@ -77,13 +78,24 @@ public struct BFFSwipeProvider: SwipeProviding, MatchInboxProviding {
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue(capability, forHTTPHeaderField: "X-Scout-Capabilities")
-        if !image && (capability != MessageWire.capability || body == nil) { request.setValue(PresentationRegistry.profile, forHTTPHeaderField: "X-Scout-Components") }
+        if !image && capability != "games-v1" && (capability != MessageWire.capability || body == nil) { request.setValue(PresentationRegistry.profile, forHTTPHeaderField: "X-Scout-Components") }
         request.setValue(image ? "image/jpeg" : "application/json", forHTTPHeaderField: "Accept")
         if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         let (data, response) = try await session.data(for: request)
         try Task.checkCancellation()
         guard let response = response as? HTTPURLResponse else { throw ScreenFailure.invalidResponse }
         guard response.statusCode != 401 else { throw ScreenFailure.unauthorized }
+        if capability == "games-v1", response.statusCode != 200 {
+            switch response.statusCode {
+            case 403, 404: throw GameFailure.unavailable
+            case 422: throw GameFailure.invalidInput
+            case 409:
+                let error = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+                let code = (error?["error"] as? [String: Any])?["code"] as? String
+                throw code == "game_busy" ? GameFailure.busy : GameFailure.closed
+            default: throw ScreenFailure.unavailable
+            }
+        }
         if capability == MessageWire.capability && path != "v1/matches" {
             if [403, 404].contains(response.statusCode) { throw ChatFailure.inaccessible }
             guard (200...299).contains(response.statusCode) else { throw ScreenFailure.unavailable }
@@ -123,5 +135,26 @@ extension BFFSwipeProvider: ConversationProviding {
         let body = try JSONEncoder().encode(["throughSequence": through])
         let data = try await request(messagesPath(matchID) + "/read", userID: userID, body: body, capability: MessageWire.capability)
         return try MessageWire.position(data, userID: userID, matchID: matchID, through: through)
+    }
+}
+
+extension BFFSwipeProvider: GameProviding {
+    public func schedule(userID: UUID, matchID: UUID, command: GameCommand) async throws -> GamePage {
+        var path = "v1/matches/\(matchID.uuidString.lowercased())/games"
+        var query: [URLQueryItem] = []
+        var body: Data?
+        switch command {
+        case .list: break
+        case .check(let start, let minutes):
+            query = [.init(name: "startsAt", value: start.ISO8601Format()), .init(name: "durationMinutes", value: String(minutes))]
+        case .propose(let id, let start, let minutes, let court):
+            body = try JSONSerialization.data(withJSONObject: ["gameId": id.uuidString.lowercased(),
+                "startsAt": start.ISO8601Format(), "durationMinutes": minutes, "court": court], options: .sortedKeys)
+        case .respond(let id, let action):
+            path += "/\(id.uuidString.lowercased())/\(action.rawValue)"
+            body = Data()
+        }
+        let (data, _) = try await send(path, userID: userID, body: body, capability: "games-v1", query: query)
+        return try GamePage(data: data, userID: userID, matchID: matchID)
     }
 }

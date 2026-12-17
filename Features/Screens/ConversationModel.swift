@@ -10,6 +10,7 @@ final class ConversationModel {
     }
     let userID, matchID: UUID
     let provider: any ConversationProviding
+    let games: GameTools?
     private(set) var messages: [ChatMessage] = []
     private(set) var before: Int?
     private(set) var readThrough = 0
@@ -40,6 +41,7 @@ final class ConversationModel {
         self.userID = userID
         self.matchID = matchID
         self.provider = provider
+        games = (provider as? any GameProviding).map { GameTools($0, userID: userID, matchID: matchID) }
     }
 
     func revoke() {
@@ -47,6 +49,7 @@ final class ConversationModel {
     }
 
     func clear(_ reason: Access = .closed) {
+        games?.clear()
         access = reason
         history = .idle
         readingThrough = nil
