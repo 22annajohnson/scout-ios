@@ -17,11 +17,11 @@ struct InboxOverview: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack {
                         ForEach(model.updates) { event in
-                            NewMatchBanner(event: event, open: {
+                            InboxUpdateCard(event: event, open: {
                                 model.enter(event)
                                 dismiss(event)
-                            }, dismiss: { dismiss(event) }, inline: true)
-                            .containerRelativeFrame(.horizontal) { width, _ in model.updates.count == 1 ? width : width * 0.9 }
+                            }, dismiss: { dismiss(event) })
+                            .containerRelativeFrame(.horizontal) { width, _ in model.updates.count == 1 ? width : width * 0.84 }
                         }
                     }
                 }
@@ -74,8 +74,10 @@ struct InboxOverview: View {
         let selected = model.filter == filter
         return Button { model.filter = filter } label: {
             Text(title).font(ScoutTheme.swipeFont(size: 14, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 40)
-                .foregroundStyle(selected ? ScoutTheme.canvas : ScoutTheme.primary)
-                .background(selected ? ScoutTheme.mint : ScoutTheme.panel, in: RoundedRectangle(cornerRadius: 14)).frame(minHeight: 44)
+                .foregroundStyle(selected ? ScoutTheme.cyan : ScoutTheme.primary)
+                .background(selected ? ScoutTheme.cyan.opacity(0.10) : ScoutTheme.panel, in: RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(selected ? ScoutTheme.cyan : ScoutTheme.secondary.opacity(0.24)))
+                .frame(minHeight: 44)
         }
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier(filter == .all ? "inbox.all" : "inbox.new")
@@ -106,5 +108,38 @@ private extension MatchInboxNode {
     var rowKey: String {
         if case .row(let event, _, _, _, _, _) = content { return event.uuidString }
         return id
+    }
+}
+
+private struct InboxUpdateCard: View {
+    let event: MatchEvent
+    let open: () -> Void
+    let dismiss: () -> Void
+
+    var body: some View {
+        if let copy = event.banner {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Text(copy.category.uppercased()).font(.caption.bold()).foregroundStyle(ScoutTheme.mint)
+                    Spacer()
+                    Button(action: dismiss) {
+                        Image(systemName: "checkmark").font(.subheadline.bold())
+                            .frame(width: 36, height: 36).background(ScoutTheme.cyan.opacity(0.10), in: Circle())
+                            .frame(width: 44, height: 44)
+                    }.accessibilityLabel(copy.dismissLabel)
+                }
+                Button(action: open) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(copy.title).font(.headline)
+                        Text(copy.detail).font(.subheadline).foregroundStyle(ScoutTheme.secondary)
+                        Text(copy.openLabel).font(.subheadline.bold()).foregroundStyle(ScoutTheme.cyan)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .multilineTextAlignment(.leading).buttonStyle(.plain)
+            .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 16)
+            .background(ScoutTheme.cyan.opacity(0.09), in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(ScoutTheme.cyan.opacity(0.25)))
+        }
     }
 }

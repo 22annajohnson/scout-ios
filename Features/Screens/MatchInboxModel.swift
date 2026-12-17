@@ -106,7 +106,7 @@ public final class MatchInboxModel {
     private var photoFlights: [PhotoKey: (id: UUID, task: Task<Data, Error>)] = [:]
     private struct Ack: Hashable { let id: UUID; let kind: MatchAcknowledgment }
     public init(provider: any MatchInboxProviding) { self.provider = provider }
-    public var banner: MatchEvent? { notifications.first { !acknowledged.contains(.init(id: $0.id, kind: .banner)) } }
+    public var banner: MatchEvent? { updates.first }
     public var nextCursor: UUID? { pages.last?.nextCursor }
     public func text(_ key: MatchMessage) -> String { pages.first?.messages[key] ?? key.fallback }
     public func event(_ id: UUID) -> MatchEvent? { pages.lazy.flatMap(\.events).first { $0.id == id } ?? notifications.first { $0.id == id } }

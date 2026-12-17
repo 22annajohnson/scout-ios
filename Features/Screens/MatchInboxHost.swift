@@ -111,13 +111,12 @@ struct NewMatchBanner: View {
     let event: MatchEvent
     let open: () -> Void
     let dismiss: () -> Void
-    var inline = false
     var body: some View {
         if let copy = event.banner {
             ScoutMatchBanner(category: copy.category, title: copy.title, detail: copy.detail,
                              openLabel: copy.openLabel, dismissLabel: copy.dismissLabel,
                              open: open, dismiss: dismiss)
-                .padding(.horizontal, inline ? 0 : 16).accessibilityIdentifier("matches.banner")
+                .padding(.horizontal, 16).accessibilityIdentifier("matches.banner")
         }
     }
 }
