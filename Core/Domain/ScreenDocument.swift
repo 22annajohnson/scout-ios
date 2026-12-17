@@ -149,7 +149,7 @@ public struct ScreenDocument: Equatable, Sendable {
         }
         var messages: [AuthMessageKey: String] = [:]
         if capability == .authMessages || capability == .recovery {
-            let messageKeys = capability == .recovery ? AuthMessageKey.allCases : AuthMessageKey.authFlowKeys
+            let messageKeys = capability == .recovery ? AuthMessageKey.recoveryKeys : AuthMessageKey.authFlowKeys
             guard let parameters = roots[0]["parameters"] as? [String: Any],
                   let catalog = parameters["messages"] as? [String: Any],
                   Set(catalog.keys) == Set(messageKeys.map(\.rawValue)) else { throw ScreenFailure.invalidResponse }

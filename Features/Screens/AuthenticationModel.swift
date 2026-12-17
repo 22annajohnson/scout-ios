@@ -241,6 +241,8 @@ public final class AuthenticationModel {
             case .weakPassword: message = .weakPassword
             case .rateLimited: message = .rateLimited
             case .signupUnavailable: message = .signupUnavailable
+            case .emailAlreadyRegistered: message = .emailAlreadyRegistered
+            case .signupVerificationFailed: message = .signupVerificationFailed
             case .expired: message = .sessionExpired
             default: message = .verificationFailed
             }

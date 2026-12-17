@@ -67,12 +67,26 @@ public actor SupabaseSessionAuthenticator: AccountCreating, PasswordRecovering {
     public func signUp(email: String, password: String) async throws -> SignupOutcome {
         do {
             if try recovery.read() != nil { try await cancelRecovery() }
-            let response = try await auth.signUp(email: email, password: password, redirectTo: AuthCallback.url)
+            let response: AuthResponse
+            do {
+                response = try await auth.signUp(email: email, password: password, redirectTo: AuthCallback.url)
+            } catch let error as AuthError where [.emailExists, .userAlreadyExists].contains(error.errorCode) {
+                throw AuthenticationFailure.emailAlreadyRegistered
+            }
             try recovery.remove()
             // Providers may obfuscate existing accounts. A user-only response grants no access.
             guard let session = response.session else { return .confirmationPending }
-            return .verified(try await verify(session))
-        } catch { throw safe(error) }
+            do {
+                return .verified(try await verify(session))
+            } catch AuthenticationFailure.confirmationRequired {
+                throw AuthenticationFailure.confirmationRequired
+            } catch {
+                throw AuthenticationFailure.signupVerificationFailed
+            }
+        } catch {
+            let failure = safe(error)
+            throw failure == .unavailable ? AuthenticationFailure.signupUnavailable : failure
+        }
     }
 
     public func resendConfirmation(email: String) async throws {
