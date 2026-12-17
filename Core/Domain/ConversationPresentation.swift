@@ -29,6 +29,7 @@ public struct ConversationPresentation: Equatable, Sendable {
             backLabel: SwipeJSON.string(p["backLabel"], max: 120),
             showAvatar: SwipeJSON.boolean(p["showAvatar"]), showSafety: SwipeJSON.boolean(p["showSafety"]),
             presentation: ComponentPresentation.decode(node["presentation"], component: "ProfileDetails"))
+        guard !heading.showSafety else { throw ScreenFailure.unsupported }
         var ids = Set([try SwipeJSON.identifier(node["id"])])
         func parse(_ raw: Any?, depth: Int) throws -> Node {
             guard depth <= 6, ids.count <= 100 else { throw ScreenFailure.invalidResponse }

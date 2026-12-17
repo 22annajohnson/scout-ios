@@ -101,7 +101,12 @@ extension MatchTransportTests {
         let result = try ConversationPresentation.decode(header: header, emptyState: stack([notice, welcome]))
         XCTAssertEqual(result.emptyState.children.map(\.id), ["notice", "chat.welcome"])
         XCTAssertFalse(result.header.showAvatar)
-        XCTAssertTrue(result.header.showSafety)
+        XCTAssertFalse(result.header.showSafety)
+        var unsupported = header
+        var parameters = try XCTUnwrap(header["parameters"] as? [String: Any])
+        parameters["showSafety"] = true
+        unsupported["parameters"] = parameters
+        XCTAssertThrowsError(try ConversationPresentation.decode(header: unsupported, emptyState: welcome))
         XCTAssertEqual(result.header.presentation.alignment, .center)
         for bad in [stack([welcome, welcome]), stack([header]), stack([])] {
             XCTAssertThrowsError(try ConversationPresentation.decode(header: header, emptyState: bad))

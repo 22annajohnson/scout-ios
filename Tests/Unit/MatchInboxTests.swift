@@ -128,7 +128,7 @@ enum InboxTestPayload {
     static var header: [String: Any] {
         ["item": "ConversationHeader", "id": "chat.header", "version": 1,
          "parameters": ["name": "Sam", "subtitle": "Your partner", "backLabel": "Inbox",
-                        "showAvatar": false, "showSafety": true],
+                        "showAvatar": false, "showSafety": false],
          "presentation": ["secondaryForeground": "accent.cyan", "alignment": "center"]]
     }
     static var emptyState: [String: Any] {
