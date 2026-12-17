@@ -21,8 +21,15 @@ final class SwipeTests: XCTestCase {
         XCTAssertEqual(gallery.value as? String, original)
         XCTAssertFalse(app.buttons["swipe.like"].exists)
         XCTAssertFalse(app.buttons["swipe.pass"].exists)
-        card.swipeUp()
-        XCTAssertTrue(app.staticTexts["A new player to discover"].isHittable)
+        // Stop before releasing so scroll momentum cannot carry the heading offscreen.
+        let heading = app.staticTexts["A new player to discover"]
+        let start = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        for _ in 0..<6 {
+            if heading.exists && heading.isHittable { break }
+            start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -180)),
+                        withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        XCTAssertTrue(heading.isHittable)
     }
 
     @MainActor func testBrowseSharedDaysWithoutDecidingCard() {
@@ -44,8 +51,12 @@ final class SwipeTests: XCTestCase {
         capture.name = "Shared week"; capture.lifetime = .keepAlways; add(capture)
         app.buttons["swipe.day.3"].tap()
         XCTAssertEqual(summary.label, "Wed · Player 9–11 AM · No shared times")
-        summary.swipeLeft()
-        XCTAssertEqual(summary.label, "Thu · 6:30–8 PM")
+        // Drag across the chart, independent of the changing summary text width.
+        let chart = summary.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 1))
+            .withOffset(CGVector(dx: 160, dy: 32))
+        chart.press(forDuration: 0.1, thenDragTo: chart.withOffset(CGVector(dx: -110, dy: 0)),
+                    withVelocity: .slow, thenHoldForDuration: 0.1)
+        XCTAssertTrue(summary.wait(for: \.label, toEqual: "Thu · 6:30–8 PM", timeout: 3))
         XCTAssertEqual(card.value as? String, candidate)
     }
 
