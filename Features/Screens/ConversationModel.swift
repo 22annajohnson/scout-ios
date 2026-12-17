@@ -34,6 +34,11 @@ final class ConversationModel {
         self.provider = provider
     }
 
+    func revoke() {
+        inaccessible = true
+        clear()
+    }
+
     func clear() {
         closed = true
         messages = []
@@ -107,6 +112,6 @@ final class ConversationModel {
 
     private func handle(_ error: Error) {
         if error as? ScreenFailure == .unauthorized { unauthorized = true; clear() }
-        if error is ChatFailure { inaccessible = true; clear() }
+        if error is ChatFailure { revoke() }
     }
 }

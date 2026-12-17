@@ -16,6 +16,7 @@ public final class MatchInboxModel {
         let model: ConversationModel
     }
     private(set) var thread: ThreadRoute?
+    private var readPositions: [UUID: Int] = [:]
     private var unfinished: [UUID: ConversationModel] = [:]
     var supportsChat: Bool { provider is any ConversationProviding }
 
@@ -32,6 +33,7 @@ public final class MatchInboxModel {
 
     func leaveThread() {
         guard let route = thread else { return }
+        readPositions[route.event.matchID] = max(readPositions[route.event.matchID] ?? 0, route.model.readThrough)
         if route.model.pending != nil || !route.model.draft.isEmpty {
             unfinished[route.event.matchID] = route.model
         } else { route.model.clear() }
@@ -55,13 +57,19 @@ public final class MatchInboxModel {
     public var nextCursor: UUID? { pages.last?.nextCursor }
     public func text(_ key: MatchMessage) -> String { pages.first?.messages[key] ?? key.fallback }
     public func event(_ id: UUID) -> MatchEvent? { pages.lazy.flatMap(\.events).first { $0.id == id } ?? notifications.first { $0.id == id } }
-    public func isUnread(_ event: MatchEvent) -> Bool { event.unread && !acknowledged.contains(.init(id: event.id, kind: .inbox)) }
+    public func isUnread(_ event: MatchEvent) -> Bool {
+        if let latest = event.latestMessage {
+            return event.unreadMessages && latest.sequence > (readPositions[event.matchID] ?? 0)
+        }
+        return event.unread && !acknowledged.contains(.init(id: event.id, kind: .inbox))
+    }
     public func image(_ event: MatchEvent) -> Data? { event.photoID.flatMap { photos[PhotoKey(eventID: event.id, photoID: $0)] } }
     public func clear() {
         thread?.model.clear()
         thread = nil
         unfinished.values.forEach { $0.clear() }
         unfinished = [:]
+        readPositions = [:]
         generation = UUID(); userID = nil
         photoFlights.values.forEach { $0.task.cancel() }; photoFlights = [:]; photos = [:]
         pages = []; notifications = []; acknowledged = []; pending = []; ackFlights = []
@@ -98,6 +106,10 @@ public final class MatchInboxModel {
                 guard existing.isDisjoint(with: page.events.map(\.id)), page.nextCursor != cursor else { throw ScreenFailure.invalidResponse }
                 pages.append(page)
             } else { pages = [page] }
+            for item in page.events where !item.available {
+                unfinished.removeValue(forKey: item.matchID)?.revoke()
+                if thread?.event.matchID == item.matchID { thread?.model.revoke() }
+            }
             notifications = page.notifications
             if let event = requestedOpen, page.events.contains(where: { $0.id == event.id && $0.matchID == event.matchID }) {
                 requestedOpen = nil

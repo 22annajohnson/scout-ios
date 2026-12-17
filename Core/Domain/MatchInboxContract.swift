@@ -10,9 +10,14 @@ public struct MatchEvent: Equatable, Sendable, Identifiable {
     public let unread, bannerPending, celebrationPending, available: Bool
     public let photoID: UUID?
     public let banner: MatchBanner?
-    static func decode(_ raw: Any?, userID: UUID) throws -> Self {
+    public let latestMessage: ChatMessage?
+    public let unreadMessages: Bool
+    static func decode(_ raw: Any?, userID: UUID, messaging: Bool = false) throws -> Self {
         let p = try SwipeJSON.object(raw)
-        try SwipeJSON.keys(p, required: ["eventId", "matchId", "peerCandidateId", "createdAt", "unread", "bannerPending", "celebrationPending", "photoId", "available", "banner"])
+        let keys: Set<String> = ["eventId", "matchId", "peerCandidateId", "createdAt", "unread", "bannerPending", "celebrationPending", "photoId", "available", "banner"]
+        try SwipeJSON.keys(p, required: messaging ? keys.union(["latestMessage", "unreadMessages"]) : keys)
+        let latest = !messaging || p["latestMessage"] is NSNull ? nil : try MessageWire.message(p["latestMessage"])
+        let unreadMessages = messaging ? try SwipeJSON.boolean(p["unreadMessages"]) : false
         let peer = try SwipeJSON.uuid(p["peerCandidateId"])
         guard peer != userID else { throw ScreenFailure.invalidResponse }
         let timestamp = try SwipeJSON.string(p["createdAt"], max: 40)
@@ -24,6 +29,7 @@ public struct MatchEvent: Equatable, Sendable, Identifiable {
         let pending = try SwipeJSON.boolean(p["bannerPending"])
         let celebration = try SwipeJSON.boolean(p["celebrationPending"])
         let available = try SwipeJSON.boolean(p["available"])
+        guard !unreadMessages || latest != nil, available || latest == nil else { throw ScreenFailure.invalidResponse }
         let photo = p["photoId"] is NSNull ? nil : try SwipeJSON.uuid(p["photoId"])
         let banner: MatchBanner?
         if p["banner"] is NSNull { banner = nil }
@@ -33,7 +39,7 @@ public struct MatchEvent: Equatable, Sendable, Identifiable {
             banner = try .init(category: SwipeJSON.string(b["category"], max: 80), title: SwipeJSON.string(b["title"], max: 240), detail: SwipeJSON.string(b["detail"], max: 240), openLabel: SwipeJSON.string(b["openLabel"], max: 240), dismissLabel: SwipeJSON.string(b["dismissLabel"], max: 240))
         }
         guard !(pending && celebration), pending == (banner != nil), available || (photo == nil && !celebration) else { throw ScreenFailure.invalidResponse }
-        return try .init(id: SwipeJSON.uuid(p["eventId"]), matchID: SwipeJSON.uuid(p["matchId"]), peerID: peer, createdAt: date, unread: SwipeJSON.boolean(p["unread"]), bannerPending: pending, celebrationPending: celebration, available: available, photoID: photo, banner: banner)
+        return try .init(id: SwipeJSON.uuid(p["eventId"]), matchID: SwipeJSON.uuid(p["matchId"]), peerID: peer, createdAt: date, unread: SwipeJSON.boolean(p["unread"]), bannerPending: pending, celebrationPending: celebration, available: available, photoID: photo, banner: banner, latestMessage: latest, unreadMessages: unreadMessages)
     }
     public static func decodeDetail(_ data: Data, userID: UUID, matchID: UUID) throws -> Self {
         let p = try SwipeJSON.envelope(data, payload: "result")
@@ -81,12 +87,12 @@ public struct MatchInboxPage: Sendable {
     public let nextCursor: UUID?
     public let root: MatchInboxNode
     public let messages: [MatchMessage: String]
-    public static func decode(_ data: Data, userID: UUID, portable: Bool = false) throws -> Self {
+    public static func decode(_ data: Data, userID: UUID, portable: Bool = false, messaging: Bool = false) throws -> Self {
         let p = try SwipeJSON.envelope(data, payload: "result")
         try SwipeJSON.keys(p, required: ["userId", "events", "notifications", "nextCursor", "screen", "messages"])
         guard try SwipeJSON.uuid(p["userId"]) == userID else { throw ScreenFailure.unauthorized }
-        let events = try SwipeJSON.array(p["events"], min: 0, max: 20).map { try MatchEvent.decode($0, userID: userID) }
-        let notifications = try SwipeJSON.array(p["notifications"], min: 0, max: 5).map { try MatchEvent.decode($0, userID: userID) }
+        let events = try SwipeJSON.array(p["events"], min: 0, max: 20).map { try MatchEvent.decode($0, userID: userID, messaging: messaging) }
+        let notifications = try SwipeJSON.array(p["notifications"], min: 0, max: 5).map { try MatchEvent.decode($0, userID: userID, messaging: messaging) }
         for list in [events, notifications] {
             guard Set(list.map(\.id)).count == list.count, Set(list.map(\.matchID)).count == list.count else { throw ScreenFailure.invalidResponse }
         }
