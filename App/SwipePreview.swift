@@ -23,6 +23,7 @@ struct SwipePreview: View {
     }
 }
 private actor SwipePreviewProvider: SwipeProviding, MatchInboxProviding, ConversationProviding {
+    private var schedules: [UUID: [[String: Any]]] = [:]
     private var threads: [UUID: [ChatMessage]] = [:]
     private var failedOnce = false
     func history(userID: UUID, matchID: UUID, before: Int?) async throws -> ChatPage {
@@ -251,4 +252,41 @@ private final class PreviewPendingStore: SwipePendingStoring, @unchecked Sendabl
     }
 }
 
+#endif
+
+#if DEBUG
+extension SwipePreviewProvider: GameProviding {
+    func schedule(userID: UUID, matchID: UUID, command: GameCommand) async throws -> GamePage {
+        guard ProcessInfo.processInfo.arguments.contains("--game-tools") else { throw GameFailure.unavailable }
+        let copy = ["propose":"Propose a game", "accept":"Accept", "decline":"Decline", "pending":"Game proposed",
+            "confirmed":"Game confirmed", "declined":"Game declined", "reminder":"Your game starts soon",
+            "busy":"Time unavailable", "tools":"Game tools", "date":"Date", "time":"Time", "duration":"Minutes",
+            "court":"Court", "cancel":"Cancel", "retry":"Retry", "sheetTitle":"Propose a singles game",
+            "closeLabel":"Close", "loadFailed":"Load failed", "saveFailed":"Save failed", "unavailable":"Unavailable",
+            "invalidInput":"Check your input", "closed":"Closed"]
+        let future = Date(timeIntervalSince1970: floor(Date.now.timeIntervalSince1970 / 60) * 60 + 86400)
+        var games = schedules[matchID] ?? [["gameId": UUID().uuidString.lowercased(), "court":"Riverside",
+            "startsAt":future.ISO8601Format(), "durationMinutes":60, "fromMe":false, "actions":["accept","decline"],
+            "status":"pending", "remindAt":NSNull()]]
+        var free: Any = NSNull()
+        switch command {
+        case .list: break
+        case .check: free = true
+        case .propose(let id, let start, let minutes, let court):
+            if !games.contains(where: { $0["gameId"] as? String == id.uuidString.lowercased() }) {
+                games.insert(["gameId":id.uuidString.lowercased(), "court":court, "startsAt":start.ISO8601Format(),
+                    "durationMinutes":minutes, "fromMe":true, "actions":[], "status":"pending", "remindAt":NSNull()], at: 0)
+            }
+        case .respond(let id, let action):
+            guard let index = games.firstIndex(where: { $0["gameId"] as? String == id.uuidString.lowercased() }) else { throw GameFailure.closed }
+            games[index]["status"] = action == .accept ? "confirmed" : "declined"
+            games[index]["actions"] = []
+        }
+        schedules[matchID] = games
+        let result: [String: Any] = ["userId":userID.uuidString.lowercased(), "matchId":matchID.uuidString.lowercased(),
+                                     "copy":copy, "games":games, "free":free]
+        let data = try JSONSerialization.data(withJSONObject:["version":1, "requestId":"preview", "result":result])
+        return try GamePage(data: data, userID: userID, matchID: matchID)
+    }
+}
 #endif

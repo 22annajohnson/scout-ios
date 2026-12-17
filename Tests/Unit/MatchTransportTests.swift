@@ -187,3 +187,37 @@ extension MatchTransportTests {
         XCTAssertThrowsError(try MatchInboxPage.decode(InboxTestPayload.page(user: user), userID: user, messaging: true))
     }
 }
+
+extension MatchTransportTests {
+    func testBoundGameActionsAndSlotRequests() async throws {
+        let state = MatchTransportProtocol.state
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MatchTransportProtocol.self]
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel(); state.reset() }
+        let provider = try BFFSwipeProvider(baseURL: URL(string: "https://scout.invalid")!, session: session, token: { _ in "offline" })
+        let user = UUID(), match = UUID(), game = UUID()
+        let start = try XCTUnwrap(ISO8601DateFormatter().date(from: "2030-01-01T11:00:00Z"))
+        let copy = Dictionary(uniqueKeysWithValues: GamePage.Label.allCases.map { ($0.rawValue, $0.rawValue) })
+        func payload(fromMe: Bool) throws -> Data {
+            let row: [String: Any] = ["gameId": game.uuidString.lowercased(), "court":"Park", "startsAt":start.ISO8601Format(),
+                "durationMinutes":60, "fromMe":fromMe, "actions":["accept","decline"], "status":"pending", "remindAt":NSNull()]
+            let result: [String: Any] = ["userId":user.uuidString.lowercased(), "matchId":match.uuidString.lowercased(),
+                "copy":copy, "games":[row], "free":true]
+            return try JSONSerialization.data(withJSONObject:["version":1, "requestId":"test", "result":result])
+        }
+        let valid = try payload(fromMe: false)
+        XCTAssertThrowsError(try GamePage(data: valid, userID: UUID(), matchID: match))
+        XCTAssertThrowsError(try GamePage(data: valid, userID: user, matchID: UUID()))
+        XCTAssertThrowsError(try GamePage(data: payload(fromMe: true), userID: user, matchID: match))
+        state.set(data: valid)
+        let result = try await provider.schedule(userID: user, matchID: match, command: .check(start, 60))
+        XCTAssertEqual(result.games.first?.actions, [.accept, .decline])
+        XCTAssertEqual(state.request?.value(forHTTPHeaderField: "X-Scout-Capabilities"), "games-v1")
+        XCTAssertNil(state.request?.value(forHTTPHeaderField: "X-Scout-Components"))
+        XCTAssertTrue(state.request?.url?.query?.contains("durationMinutes=60") == true)
+        _ = try await provider.schedule(userID: user, matchID: match, command: .respond(game, .accept))
+        XCTAssertEqual(state.request?.httpMethod, "POST")
+        XCTAssertTrue(state.request?.url?.path.hasSuffix("/games/\(game.uuidString.lowercased())/accept") == true)
+    }
+}

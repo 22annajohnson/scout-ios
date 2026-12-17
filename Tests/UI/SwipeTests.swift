@@ -521,3 +521,32 @@ final class SwipeTests: XCTestCase {
     }
 
 }
+
+extension SwipeTests {
+    @MainActor func testSinglesProposalTools() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--swipe-fixture", "--swipe-match", "--game-tools"]
+        app.launch()
+        XCTAssertTrue(app.buttons["swipe.like"].waitForExistence(timeout: 10))
+        app.buttons["swipe.like"].tap()
+        XCTAssertTrue(app.buttons["swipe.match.messages"].waitForExistence(timeout: 8))
+        app.buttons["swipe.match.messages"].tap()
+        XCTAssertTrue(app.buttons["Accept"].waitForExistence(timeout: 5))
+        app.buttons["Accept"].tap()
+        XCTAssertTrue(app.staticTexts["Game confirmed"].waitForExistence(timeout: 5))
+        app.buttons["chat.tools"].tap()
+        app.buttons["games.propose"].tap()
+        let field = app.textFields["games.court"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("Park Court")
+        let submit = app.buttons["games.submit"]
+        XCTAssertTrue(submit.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        submit.tap()
+        XCTAssertTrue(app.staticTexts["Game proposed"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Park Court"].exists)
+        XCTAssertFalse(app.buttons["Accept"].exists)
+        XCTAssertFalse(app.buttons["tab.messages"].exists)
+    }
+}

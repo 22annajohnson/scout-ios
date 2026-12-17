@@ -317,3 +317,27 @@ extension MatchInboxTests {
         XCTAssertNil(inbox.thread)
     }
 }
+
+private actor LostGameResponse: GameProviding {
+    private(set) var requests: [GameCommand] = []
+    func schedule(userID: UUID, matchID: UUID, command: GameCommand) async throws -> GamePage {
+        requests.append(command)
+        throw ScreenFailure.unavailable
+    }
+}
+
+extension MatchInboxTests {
+    func testProposalRetryRetainsIdentityAndStopsOnClear() async throws {
+        let provider = LostGameResponse()
+        let tools = GameTools(provider, userID: user, matchID: UUID())
+        let original = GameCommand.propose(UUID(), Date(), 60, "Park")
+        await tools.perform(original)
+        guard case .failed(let retry, .saveFailed) = tools.state else { return XCTFail("Expected retry") }
+        await tools.perform(.propose(UUID(), Date(), 60, "Park"))
+        await tools.perform(retry)
+        tools.clear()
+        await tools.perform(original)
+        let requests = await provider.requests
+        XCTAssertEqual(requests, [original, original])
+    }
+}
