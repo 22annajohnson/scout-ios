@@ -76,7 +76,9 @@ struct ConversationHost: View {
                         }.id(message.sequence)
                     }
                     if let tools = model.games, let page = tools.page {
-                        ForEach(page.games.reversed()) { game in GameCard(game: game, page: page, tools: tools) }
+                        ForEach(page.games.reversed()) { game in
+                            GameExchange(game: game, page: page, tools: tools, peer: model.presentation?.header.name)
+                        }
                         if case .failed(_, let label) = tools.state {
                             Button(page[label]) { tools.sheet = .tools }
                         }
@@ -104,6 +106,9 @@ struct ConversationHost: View {
             .accessibilityIdentifier("chat.history")
             .onChange(of: model.messages.last?.sequence) { old, _ in
                 if atEnd || old == nil || model.messages.last?.fromMe == true { proxy.scrollTo("end", anchor: .bottom) }
+            }
+            .onChange(of: model.games?.page?.games.map { ($0.id.uuidString + $0.status.rawValue) }) { old, _ in
+                if atEnd || old == nil { proxy.scrollTo("end", anchor: .bottom) }
             }
             .onChange(of: model.pending?.id) { _, id in if id != nil { proxy.scrollTo("end", anchor: .bottom) } }
         }
@@ -171,5 +176,50 @@ private struct ConversationEmptyState: View {
         PortableComponentFactory(component: node.component, style: node.presentation.nativeStyle) {
             ForEach(node.children) { ConversationEmptyState(node: $0) }
         }
+    }
+}
+
+private struct GameExchange: View {
+    let game: SinglesGame
+    let page: GamePage
+    let tools: GameTools
+    let peer: String?
+
+    var body: some View {
+        if game.status == .confirmed {
+            receipt(accepted: false)
+            receipt(accepted: true)
+        } else {
+            GameCard(game: game, page: page, tools: tools)
+                .frame(maxWidth: 300)
+                .frame(maxWidth: .infinity, alignment: game.fromMe ? .trailing : .leading)
+        }
+    }
+
+    private func receipt(accepted: Bool) -> some View {
+        let mine = accepted ? !game.fromMe : game.fromMe
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                if accepted { Image(systemName: "checkmark.circle.fill").accessibilityHidden(true) }
+                Text(accepted ? "Accepted game" : page[.pending]).font(.subheadline.bold())
+            }.foregroundStyle(accepted ? ScoutTheme.mint : ScoutTheme.cyan)
+            if !mine, let peer { Text(verbatim: peer).font(.caption.bold()) }
+            Text(game.start..<game.start.addingTimeInterval(Double(game.minutes * 60)),
+                 format: .interval.day().month().hour().minute()).font(.headline)
+            Text(verbatim: game.court).font(.subheadline).foregroundStyle(ScoutTheme.secondary)
+            if accepted {
+                Text(page[.confirmed]).font(.caption).foregroundStyle(ScoutTheme.mint)
+                if let reminder = game.remindAt, reminder <= Date.now, game.start > Date.now {
+                    Text(page[.reminder]).foregroundStyle(ScoutTheme.cyan)
+                }
+            }
+        }
+        .frame(maxWidth: 268, alignment: .leading)
+        .padding(16)
+        .background(mine ? ScoutTheme.mint.opacity(0.13) : ScoutTheme.panel, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(accepted ? ScoutTheme.mint.opacity(0.45) : .clear))
+        .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("games.\(accepted ? "accepted" : "proposal").\(mine ? "outgoing" : "incoming")")
     }
 }
