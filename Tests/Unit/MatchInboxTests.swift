@@ -341,6 +341,22 @@ private actor LostGameResponse: GameProviding {
 }
 
 extension MatchInboxTests {
+    func testQuarterHourStartsIncludeEveningsAndRespectClockChanges() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        for (month, day, count) in [(3, 8, 92), (11, 1, 100), (12, 17, 96)] {
+            let date = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: month, day: day)))
+            let slots = GameSlots.day(containing: date, calendar: calendar)
+            XCTAssertEqual(slots.count, count)
+            XCTAssertEqual(Set(slots).count, count)
+            for hour in [19, 20] {
+                XCTAssertEqual(slots.filter { calendar.component(.hour, from: $0) == hour }
+                    .map { calendar.component(.minute, from: $0) }, [0, 15, 30, 45])
+            }
+            XCTAssertEqual(GameSlots.roundUp(date.addingTimeInterval(60)), slots[1])
+        }
+    }
+
     func testProposalRetryRetainsIdentityAndStopsOnClear() async throws {
         let provider = LostGameResponse()
         let tools = GameTools(provider, userID: user, matchID: UUID())

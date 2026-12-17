@@ -107,7 +107,7 @@ final class GameTools {
 struct GameToolsSheet: View {
     let tools: GameTools
     let page: GamePage
-    @State private var start = Date(timeIntervalSince1970: ceil(Date.now.timeIntervalSince1970 / 900) * 900 + 3600)
+    @State private var start = GameSlots.roundUp(Date.now.addingTimeInterval(3600))
     @State private var minutes = 60
     @State private var court = ""
 
@@ -151,16 +151,36 @@ struct GameToolsSheet: View {
         let slot = GameCommand.check(start, minutes)
         let venue = court.trimmingCharacters(in: .whitespacesAndNewlines)
         return VStack(spacing: 16) {
-            DatePicker(page[.date], selection: $start, in: Date.now..., displayedComponents: .date)
-            DatePicker(page[.time], selection: $start, displayedComponents: .hourAndMinute)
+            VStack(alignment: .leading, spacing: 12) {
+                DatePicker(page[.date], selection: Binding(get: { start }, set: {
+                    start = GameSlots.roundUp(max($0, Date.now))
+                }), in: Date.now..., displayedComponents: .date)
+                    .font(.headline)
+                GameWeek(start: $start)
+                HStack {
+                    Text(page[.time]).font(.subheadline.bold())
+                    Spacer()
+                    Text(start..<start.addingTimeInterval(Double(minutes * 60)), format: .interval.hour().minute())
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(ScoutTheme.mint)
+                }
+                QuarterHourGrid(start: $start, busy: tools.checked == slot && page.free == false)
+                Text(TimeZone.current.identifier.replacingOccurrences(of: "_", with: " "))
+                    .font(.caption).foregroundStyle(ScoutTheme.secondary)
+            }
+            .padding(16).background(ScoutTheme.panel, in: RoundedRectangle(cornerRadius: 22))
             Stepper("\(page[.duration]) · \(minutes)", value: $minutes, in: 30...180, step: 15)
             TextField(page[.court], text: $court).padding().background(ScoutTheme.panel, in: RoundedRectangle(cornerRadius: 16))
                 .accessibilityIdentifier("games.court")
-            Button(page[.propose]) {
+            Button {
                 let command = GameCommand.propose(UUID(), start, minutes, venue)
                 Task { await tools.perform(command) }
+            } label: {
+                Text(page[.propose]).font(.headline).foregroundStyle(ScoutTheme.canvas)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .background(LinearGradient(colors: [ScoutTheme.mint, ScoutTheme.cyan], startPoint: .leading, endPoint: .trailing), in: Capsule())
             }
-            .buttonStyle(.borderedProminent).foregroundStyle(ScoutTheme.canvas)
+            .buttonStyle(.plain)
+            .opacity(venue.isEmpty || page.free != true || tools.checked != slot ? 0.5 : 1)
             .disabled(venue.isEmpty || venue.unicodeScalars.count > 120 || start <= Date.now || page.free != true || tools.checked != slot || !tools.ready)
             .accessibilityIdentifier("games.submit")
         }
@@ -193,5 +213,83 @@ struct GameCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding().background(ScoutTheme.panel, in: RoundedRectangle(cornerRadius: 18))
+    }
+}
+
+enum GameSlots {
+    static func roundUp(_ date: Date) -> Date {
+        Date(timeIntervalSince1970: ceil(date.timeIntervalSince1970 / 900) * 900)
+    }
+
+    static func day(containing date: Date, calendar: Calendar = .current) -> [Date] {
+        guard let day = calendar.dateInterval(of: .day, for: date) else { return [] }
+        return (0..<Int(day.duration / 900)).map { day.start.addingTimeInterval(Double($0 * 900)) }
+    }
+}
+
+private struct QuarterHourGrid: View {
+    @Binding var start: Date
+    let busy: Bool
+    @Environment(\.dynamicTypeSize) private var size
+
+    var body: some View {
+        let slots = GameSlots.day(containing: start)
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: size.isAccessibilitySize ? 2 : 4), spacing: 8) {
+                    ForEach(slots, id: \.self) { time in
+                        let selected = start == time
+                        let blocked = selected && busy
+                        Button { start = time } label: {
+                            Text(time, style: .time).font(.caption.weight(.semibold))
+                                .lineLimit(1).minimumScaleFactor(0.7).strikethrough(blocked)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .foregroundStyle(selected ? ScoutTheme.canvas : ScoutTheme.primary)
+                                .background(selected ? (blocked ? Color.orange : ScoutTheme.mint) : Color.white.opacity(0.07),
+                                            in: RoundedRectangle(cornerRadius: 12))
+                        }
+                        .buttonStyle(.plain).disabled(time <= Date.now)
+                        .opacity(time <= Date.now ? 0.32 : 1)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                        .id(time)
+                    }
+                }
+            }
+            .frame(height: 148)
+            .onChange(of: slots.first, initial: true) { _, _ in proxy.scrollTo(start, anchor: .center) }
+        }
+    }
+}
+
+private struct GameWeek: View {
+    @Binding var start: Date
+    @Environment(\.calendar) private var calendar
+
+    var body: some View {
+        let today = calendar.startOfDay(for: Date.now)
+        let first = max(today, calendar.dateInterval(of: .weekOfYear, for: start)?.start ?? start)
+        HStack(spacing: 4) {
+            ForEach(0..<7, id: \.self) { index in
+                if let date = calendar.date(byAdding: .day, value: index, to: first) {
+                    let chosen = calendar.isDate(date, inSameDayAs: start)
+                    Button {
+                        let selected = calendar.date(bySettingHour: calendar.component(.hour, from: start),
+                                                     minute: calendar.component(.minute, from: start), second: 0, of: date) ?? date
+                        start = GameSlots.roundUp(max(selected, Date.now))
+                    } label: {
+                        VStack(spacing: 2) {
+                            Text(date, format: .dateTime.weekday(.narrow)).font(.caption2)
+                            Text(date, format: .dateTime.day()).font(.subheadline.bold())
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                        .foregroundStyle(chosen ? ScoutTheme.canvas : ScoutTheme.primary)
+                        .background(chosen ? ScoutTheme.mint : Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(date.formatted(date: .complete, time: .omitted))
+                    .accessibilityAddTraits(chosen ? .isSelected : [])
+                }
+            }
+        }
     }
 }
