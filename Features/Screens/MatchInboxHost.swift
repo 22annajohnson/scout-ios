@@ -74,23 +74,25 @@ struct MatchInboxFactory: View {
             }
         case .row(let id, let name, let preview, let context, let time, let label):
             if let event = model.event(id) {
+                let row = InboxStyle(model.pages.first?.overview, .row)
                 let latest = model.latest(event)
                 Button { model.enter(event) } label: {
-                    HStack(spacing: style.spacing ?? 12) {
+                    HStack(spacing: row.tokens.spacing ?? style.spacing ?? 12) {
                         MatchAvatar(data: model.image(event), name: name).frame(width: 48, height: 48)
                         VStack(alignment: style.alignment ?? .leading, spacing: 4) {
-                            Text(name).font(ScoutTheme.swipeFont(size: 17, weight: .semibold))
-                            Text(verbatim: latest?.text ?? preview).lineLimit(2).font(ScoutTheme.swipeFont(size: 13, weight: .medium)).foregroundStyle(style.secondaryForeground ?? ScoutTheme.secondary)
-                            if latest == nil { Text(context).font(ScoutTheme.swipeFont(size: 11, weight: .medium)).foregroundStyle(ScoutTheme.mint) }
+                            Text(name).font(row.title(ScoutTheme.swipeFont(size: 17, weight: .semibold))).foregroundStyle(row.tokens.foreground ?? style.foreground ?? ScoutTheme.primary)
+                            Text(verbatim: latest?.text ?? preview).lineLimit(2).font(row.detail(ScoutTheme.swipeFont(size: 13, weight: .medium))).foregroundStyle(row.tokens.secondaryForeground ?? style.secondaryForeground ?? ScoutTheme.secondary)
+                            if latest == nil { Text(context).font(ScoutTheme.swipeFont(size: 11, weight: .medium)).foregroundStyle((row.tokens.accent ?? ScoutTheme.mint)) }
                         }.frame(maxWidth: .infinity, alignment: style.frameAlignment)
                         VStack(spacing: 8) {
-                            Text(latest.map { $0.sentAt.formatted(date: Calendar.current.isDateInToday($0.sentAt) ? .omitted : .abbreviated, time: Calendar.current.isDateInToday($0.sentAt) ? .shortened : .omitted) } ?? time).font(ScoutTheme.swipeFont(size: 11, weight: .medium)).foregroundStyle(style.secondaryForeground ?? ScoutTheme.secondary)
-                            if model.isUnread(event) { Circle().fill(ScoutTheme.mint).frame(width: 10, height: 10) }
+                            Text(latest.map { $0.sentAt.formatted(date: Calendar.current.isDateInToday($0.sentAt) ? .omitted : .abbreviated, time: Calendar.current.isDateInToday($0.sentAt) ? .shortened : .omitted) } ?? time).font(ScoutTheme.swipeFont(size: 11, weight: .medium)).foregroundStyle(row.tokens.secondaryForeground ?? style.secondaryForeground ?? ScoutTheme.secondary)
+                            if model.isUnread(event) { Circle().fill((row.tokens.accent ?? ScoutTheme.mint)).frame(width: 10, height: 10) }
                         }
-                    }.padding(.vertical, 16).padding(.horizontal, 12).contentShape(Rectangle())
+                    }.padding(row.tokens.padding ?? EdgeInsets(top: 16, leading: 12, bottom: 16, trailing: 12)).contentShape(Rectangle())
                 }.buttonStyle(.plain).id(id).accessibilityLabel(latest.map { name + ", " + $0.text } ?? label)
                     .accessibilityIdentifier("matches.row.\(id.uuidString.lowercased())")
-                    .background(model.selectedEventID == id ? ScoutTheme.mint.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 16))
+                    .background(model.selectedEventID == id ? (row.tokens.accent ?? ScoutTheme.mint).opacity(0.08) : .clear, in: row.shape(16))
+                    .background(row.tokens.background ?? .clear, in: row.shape(16))
                     .task(id: event.photoID) { await model.photo(event) }
             }
         }

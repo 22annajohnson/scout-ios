@@ -8,16 +8,20 @@ struct InboxOverview: View {
 
     var body: some View {
         let rows = model.overviewRows
-        LazyVStack(alignment: .leading, spacing: 16) {
+        let root = model.pages.first?.root.presentation.nativeStyle ?? .init()
+        LazyVStack(alignment: root.alignment ?? .leading, spacing: root.spacing ?? 16) {
             ForEach(rows.header) { node in
                 MatchInboxFactory(node: node, model: model)
             }
             if !model.updates.isEmpty {
-                Text(copy.updates.uppercased()).font(ScoutTheme.swipeFont(size: 12, weight: .bold)).tracking(1).foregroundStyle(ScoutTheme.mint)
+                let style = InboxStyle(copy, .updatesHeading)
+                Text(copy.updates).font(style.title(ScoutTheme.swipeFont(size: 12, weight: .bold)))
+                    .tracking(1).foregroundStyle(style.tokens.foreground ?? ScoutTheme.mint)
+                    .padding(style.tokens.padding ?? EdgeInsets())
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack {
                         ForEach(model.updates) { event in
-                            InboxUpdateCard(event: event, open: {
+                            InboxUpdateCard(style: InboxStyle(copy, .updateCard), event: event, open: {
                                 model.enter(event)
                                 dismiss(event)
                             }, dismiss: { dismiss(event) })
@@ -55,7 +59,8 @@ struct InboxOverview: View {
                 list(rows.conversations)
             }
         }
-        .padding(16)
+        .padding(root.padding ?? EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16))
+        .background(root.background ?? .clear)
     }
 
     private func list(_ rows: [MatchInboxNode]) -> some View {
@@ -63,7 +68,10 @@ struct InboxOverview: View {
     }
 
     private func title(_ text: String) -> some View {
-        Text(text).font(ScoutTheme.swipeFont(size: 19, weight: .bold))
+        let style = InboxStyle(copy, .sectionHeading)
+        return Text(text).font(style.title(ScoutTheme.swipeFont(size: 19, weight: .bold)))
+            .foregroundStyle(style.tokens.foreground ?? ScoutTheme.primary)
+            .padding(style.tokens.padding ?? EdgeInsets())
     }
 
     private func dismiss(_ event: MatchEvent) {
@@ -72,11 +80,13 @@ struct InboxOverview: View {
 
     private func chip(_ title: String, _ filter: MatchInboxModel.Filter) -> some View {
         let selected = model.filter == filter
+        let style = InboxStyle(copy, selected ? .selectedFilter : .filter)
         return Button { model.filter = filter } label: {
-            Text(title).font(ScoutTheme.swipeFont(size: 14, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 40)
-                .foregroundStyle(selected ? ScoutTheme.cyan : ScoutTheme.primary)
-                .background(selected ? ScoutTheme.cyan.opacity(0.10) : ScoutTheme.panel, in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(selected ? ScoutTheme.cyan : ScoutTheme.secondary.opacity(0.24)))
+            Text(title).font(style.title(ScoutTheme.swipeFont(size: 14, weight: .semibold)))
+                .padding(style.tokens.padding ?? EdgeInsets()).frame(maxWidth: .infinity, minHeight: 40)
+                .foregroundStyle(style.tokens.foreground ?? (selected ? ScoutTheme.cyan : ScoutTheme.primary))
+                .background(style.tokens.background ?? (selected ? ScoutTheme.cyan.opacity(0.10) : ScoutTheme.panel), in: style.shape(14))
+                .overlay(style.shape(14).stroke(selected ? (style.tokens.foreground ?? ScoutTheme.cyan) : ScoutTheme.secondary.opacity(0.24)))
                 .frame(minHeight: 44)
         }
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -90,14 +100,15 @@ private struct ChatStarter: View {
     let model: MatchInboxModel
 
     var body: some View {
+        let style = InboxStyle(model.pages.first?.overview, .starter)
         Button { model.enter(event) } label: {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: style.tokens.spacing ?? 6) {
                 MatchAvatar(data: model.image(event), name: name).frame(width: 44, height: 44)
-                Text(name).font(ScoutTheme.font(.label)).lineLimit(2)
-                Text(detail).font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary).lineLimit(2)
+                Text(name).font(style.title(ScoutTheme.font(.label))).foregroundStyle(style.tokens.foreground ?? ScoutTheme.primary).lineLimit(2)
+                Text(detail).font(style.detail(ScoutTheme.font(.caption))).foregroundStyle(style.tokens.secondaryForeground ?? ScoutTheme.secondary).lineLimit(2)
             }
-            .frame(width: 126, alignment: .leading).padding(12)
-            .background(ScoutTheme.panel, in: RoundedRectangle(cornerRadius: 18))
+            .frame(width: 126, alignment: .leading).padding(style.tokens.padding ?? EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
+            .background(style.tokens.background ?? ScoutTheme.panel, in: style.shape(18))
         }
         .buttonStyle(.plain).task(id: event.photoID) { await model.photo(event) }
         .accessibilityIdentifier("matches.row.\(event.id.uuidString.lowercased())")
@@ -112,34 +123,35 @@ private extension MatchInboxNode {
 }
 
 private struct InboxUpdateCard: View {
+    let style: InboxStyle
     let event: MatchEvent
     let open: () -> Void
     let dismiss: () -> Void
 
     var body: some View {
         if let copy = event.banner {
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: style.tokens.spacing ?? 5) {
                 HStack {
-                    Text(copy.category.uppercased()).font(.caption.bold()).foregroundStyle(ScoutTheme.mint)
+                    Text(copy.category).font(.caption.bold()).foregroundStyle(style.tokens.accent ?? ScoutTheme.mint)
                     Spacer()
                     Button(action: dismiss) {
                         Image(systemName: "checkmark").font(.subheadline.bold())
-                            .frame(width: 36, height: 36).background(ScoutTheme.cyan.opacity(0.10), in: Circle())
+                            .frame(width: 36, height: 36).background((style.tokens.accent ?? ScoutTheme.cyan).opacity(0.10), in: Circle())
                             .frame(width: 44, height: 44)
                     }.accessibilityLabel(copy.dismissLabel)
                 }
                 Button(action: open) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(copy.title).font(.headline)
-                        Text(copy.detail).font(.subheadline).foregroundStyle(ScoutTheme.secondary)
-                        Text(copy.openLabel).font(.subheadline.bold()).foregroundStyle(ScoutTheme.cyan)
+                    VStack(alignment: .leading, spacing: style.tokens.spacing ?? 6) {
+                        Text(copy.title).font(style.title(.headline)).foregroundStyle(style.tokens.foreground ?? ScoutTheme.primary)
+                        Text(copy.detail).font(style.detail(.subheadline)).foregroundStyle(style.tokens.secondaryForeground ?? ScoutTheme.secondary)
+                        Text(copy.openLabel).font(.subheadline.bold()).foregroundStyle(style.tokens.accent ?? ScoutTheme.cyan)
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             .multilineTextAlignment(.leading).buttonStyle(.plain)
-            .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 16)
-            .background(ScoutTheme.cyan.opacity(0.09), in: RoundedRectangle(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).stroke(ScoutTheme.cyan.opacity(0.25)))
+            .padding(style.tokens.padding ?? EdgeInsets(top: 6, leading: 16, bottom: 16, trailing: 16))
+            .background(style.tokens.background ?? ScoutTheme.cyan.opacity(0.09), in: style.shape(20))
+            .overlay(style.shape(20).stroke((style.tokens.accent ?? ScoutTheme.cyan).opacity(0.25)))
         }
     }
 }

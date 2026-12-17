@@ -241,8 +241,18 @@ private actor SwipePreviewProvider: SwipeProviding, MatchInboxProviding, Convers
             }
             result["events"] = events
             result["notifications"] = events.filter { $0["bannerPending"] as? Bool == true }
-            result["overview"] = ["all": "All", "newMatches": "New", "startChat": "Start a chat",
-                "updates": "YOUR UPDATES", "conversations": "Conversations", "emptyNew": "No new matches here."]
+            let styles: [String: [String: Any]] = [
+                "updatesHeading": ["fontSize": 12, "foreground": "accent.mint"],
+                "sectionHeading": ["fontSize": 19],
+                "filter": ["cornerRadius": 14, "foreground": "text.primary"],
+                "selectedFilter": ["cornerRadius": 14, "foreground": "accent.cyan"],
+                "starter": ["spacing": 6, "secondarySize": 13],
+                "updateCard": ["accent": "accent.cyan", "fontSize": 17],
+                "row": ["spacing": 12, "accent": "accent.mint"],
+                "messageBanner": ["background": "surface.elevated", "cornerRadius": 20]
+            ]
+            result["overview"] = ["styles": styles, "dismissLabel": "Dismiss notification", "all": "All", "newMatches": "New", "startChat": "Start a chat",
+                "updates": "YOUR UPDATES", "conversations": "Conversations", "emptyNew": "No new matches here."] as [String: Any]
             object["result"] = result
         }
         return try MatchInboxPage.decode(JSONSerialization.data(withJSONObject: object), userID: userID,

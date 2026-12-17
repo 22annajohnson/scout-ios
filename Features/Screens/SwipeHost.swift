@@ -246,26 +246,12 @@ public struct ScoutMainTabs: View {
         }.background(ScoutTheme.canvas).foregroundStyle(ScoutTheme.primary)
             .overlay(alignment: .top) {
                 if scenePhase == .active, model.confirmedMatch == nil, let inbox, let notice = inbox.incoming {
-                    HStack(spacing: 12) {
-                        Button {
-                            inbox.dismissIncoming()
-                            inbox.leaveThread()
-                            selected = .messages
-                            inbox.enter(notice.event)
-                        } label: {
-                            HStack {
-                                MatchAvatar(data: inbox.image(notice.event), name: notice.name).frame(width: 44, height: 44)
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(notice.name).font(.headline).foregroundStyle(ScoutTheme.mint)
-                                    Text(verbatim: notice.message.text).lineLimit(2).foregroundStyle(ScoutTheme.primary)
-                                }.frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                        }
-                        Button { inbox.dismissIncoming() } label: {
-                            Image(systemName: "xmark").frame(width: 44, height: 44)
-                        }.accessibilityLabel(Text("Dismiss"))
+                    IncomingMessageBanner(inbox: inbox, notice: notice) {
+                        inbox.dismissIncoming()
+                        inbox.leaveThread()
+                        selected = .messages
+                        inbox.enter(notice.event)
                     }
-                    .buttonStyle(.plain).padding(12).background(ScoutTheme.panel, in: RoundedRectangle(cornerRadius: 20))
                     .padding(.horizontal, 16).accessibilityIdentifier("inbox.messageBanner")
                     .task(id: notice.message.clientMessageID) {
                         do { try await Task.sleep(for: .seconds(5)) } catch { return }

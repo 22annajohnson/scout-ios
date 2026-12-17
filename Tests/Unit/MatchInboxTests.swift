@@ -377,3 +377,23 @@ extension MatchInboxTests {
         XCTAssertEqual(requests, [original, original])
     }
 }
+
+extension MatchInboxTests {
+    func testOverviewStylesAreScopedAndBounded() throws {
+        var copy: [String: Any] = ["all": "All", "newMatches": "New", "startChat": "Start", "conversations": "Chats",
+                                   "updates": "Updates", "emptyNew": "Empty"]
+        XCTAssertTrue(try InboxOverviewCopy(copy).styles.isEmpty)
+        copy["dismissLabel"] = "Close alert"
+        copy["styles"] = ["selectedFilter": ["foreground": "accent.blue", "cornerRadius": 8],
+                          "messageBanner": ["spacing": 20, "secondarySize": 16]]
+        let decoded = try InboxOverviewCopy(copy)
+        XCTAssertEqual(decoded.styles[.selectedFilter]?.tokens.foreground, .blue)
+        XCTAssertNil(decoded.styles[.filter])
+        XCTAssertEqual(decoded.styles[.messageBanner]?.secondarySize, 16)
+        XCTAssertEqual(decoded.dismissLabel, "Close alert")
+        for bad in [["fontSize": 31], ["spacing": 5], ["cornerRadius": -1], ["fontSize": true], ["background": "url"]] as [[String: Any]] {
+            copy["styles"] = ["filter": bad]
+            XCTAssertThrowsError(try InboxOverviewCopy(copy))
+        }
+    }
+}
