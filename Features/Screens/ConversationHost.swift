@@ -4,8 +4,8 @@ import SwiftUI
 
 struct ConversationHost: View {
     @Bindable var model: ConversationModel
-    let name: String
     let image: Data?
+    let inboxText: (MatchMessage) -> String
     let back: () -> Void
     @Environment(\.scenePhase) private var phase
     @State private var atEnd = true
@@ -13,28 +13,19 @@ struct ConversationHost: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Button(action: back) { ScoutChatIcon(.back) }
-                    .accessibilityLabel("Back to Messages").accessibilityIdentifier("chat.back")
-                if !model.inaccessible {
-                    MatchAvatar(data: image, name: name).frame(width: 44, height: 44)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(name).font(ScoutTheme.swipeFont(size: 17, weight: .semibold)).lineLimit(2)
-                        Text("Your match").font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary)
-                    }
-                }
-                Spacer()
-                ScoutChatIcon(.safety).opacity(0.45)
-            }.padding(.horizontal, 4).padding(.vertical, 12)
-            if model.inaccessible {
-                ContentUnavailableView("Conversation unavailable", systemImage: "lock")
+            ConversationHeader(header: model.presentation?.header, image: image,
+                               backLabel: model.presentation?.header.backLabel ?? model.copy?[.backLabel] ?? "Back", back: back)
+            if model.access == .unavailable {
+                ContentUnavailableView { Label(model.copy?[.unavailable] ?? inboxText(.unavailableProfile), systemImage: "lock") }
             } else {
-                if model.loadFailed {
-                    Button("Couldn’t load messages. Retry") { Task { await model.refresh() } }.padding()
+                if model.history == .failed {
+                    Button(model.copy?[.loadFailedRetry] ?? inboxText(.retry)) { Task { await model.refresh() } }.padding()
                 }
                 timeline
-                if model.loaded {
-                    ScoutChatComposer(draft: $model.draft, canSend: model.canSend) {
+                if let copy = model.presentation?.copy {
+                    ScoutChatComposer(draft: $model.draft, canSend: model.canSend,
+                        placeholder: copy[.placeholder], sendLabel: copy[.sendLabel],
+                        hint: copy[model.draft.unicodeScalars.count > 2000 ? .tooLong : .photosDisabled]) {
                         Task { await model.send() }
                     }
                 }
@@ -43,7 +34,7 @@ struct ConversationHost: View {
         .foregroundStyle(ScoutTheme.primary).background(ScoutTheme.canvas.ignoresSafeArea())
         .task(id: phase) {
             guard phase == .active else { return }
-            while !Task.isCancelled && !model.inaccessible && !model.unauthorized {
+            while !Task.isCancelled && model.access == .active {
                 await model.refresh()
                 if let visibleLast { await model.read(through: visibleLast) }
                 do { try await Task.sleep(for: .seconds(5)) } catch { return }
@@ -55,31 +46,29 @@ struct ConversationHost: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
-                    if model.before != nil {
-                        Button("Earlier messages") { Task { await model.refresh(older: true) } }
+                    if model.before != nil, let copy = model.copy {
+                        Button(copy[.earlierMessages]) { Task { await model.refresh(older: true) } }
                     }
-                    if !model.loaded && model.loading { ProgressView().frame(maxWidth: .infinity) }
-                    if model.loaded && model.messages.isEmpty && model.pending == nil {
-                        Text("YOU MATCHED WITH " + name.uppercased()).foregroundStyle(ScoutTheme.mint)
-                            .font(ScoutTheme.font(.caption))
-                        Text("The first hello is yours.").font(ScoutTheme.swipeFont(size: 24, weight: .bold))
-                        Text("Say hello or ask when they’d like to play.")
-                            .font(ScoutTheme.font(.body)).foregroundStyle(ScoutTheme.secondary)
+                    if model.presentation == nil && model.history == .loading { ProgressView().frame(maxWidth: .infinity) }
+                    if let empty = model.presentation?.emptyState, model.messages.isEmpty, model.pending == nil {
+                        ConversationEmptyState(node: empty)
                     }
                     ForEach(Array(model.messages.enumerated()), id: \.element.sequence) { index, message in
                         if index == 0 || !Calendar.current.isDate(model.messages[index - 1].sentAt, inSameDayAs: message.sentAt) {
-                            Text(Calendar.current.isDateInToday(message.sentAt) ? "TODAY" : message.sentAt.formatted(date: .abbreviated, time: .omitted))
+                            Text(Calendar.current.isDateInToday(message.sentAt) ? model.copy?[.today] ?? "" : message.sentAt.formatted(date: .abbreviated, time: .omitted))
                                 .font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary)
                         }
-                        bubble(message.text, outgoing: message.fromMe) {
+                        ConversationBubble(text: message.text, direction: message.fromMe ? .outgoing : .incoming) {
                             Text(message.sentAt, style: .time)
                         }.id(message.sequence)
                     }
                     if let pending = model.pending {
-                        bubble(pending.text, outgoing: true) {
-                            if model.sending { ProgressView() }
-                            else {
-                                Button("Send failed · Retry") { Task { await model.send(retry: true) } }
+                        ConversationBubble(text: pending.text, direction: .outgoing) {
+                            switch model.delivery {
+                            case .idle: EmptyView()
+                            case .sending: ProgressView()
+                            case .failed:
+                                Button(model.copy?[.sendFailedRetry] ?? inboxText(.retry)) { Task { await model.retry() } }
                                     .foregroundStyle(ScoutTheme.cyan).accessibilityIdentifier("chat.retry")
                             }
                         }
@@ -101,7 +90,15 @@ struct ConversationHost: View {
         }
     }
 
-    private func bubble<Status: View>(_ text: String, outgoing: Bool, @ViewBuilder status: () -> Status) -> some View {
+}
+
+private struct ConversationBubble<Status: View>: View {
+    enum Direction { case incoming, outgoing }
+    let text: String
+    let direction: Direction
+    @ViewBuilder let status: () -> Status
+    private var outgoing: Bool { direction == .outgoing }
+    var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(verbatim: text).font(ScoutTheme.font(.body)).textSelection(.enabled)
             status().font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary)
@@ -111,5 +108,49 @@ struct ConversationHost: View {
         .overlay(RoundedRectangle(cornerRadius: 22).stroke(outgoing ? ScoutTheme.accentBorder : ScoutTheme.border))
         .padding(outgoing ? .leading : .trailing, 40)
         .frame(maxWidth: .infinity, alignment: outgoing ? .trailing : .leading)
+    }
+}
+
+private struct ConversationHeader: View {
+    let header: ConversationPresentation.Header?
+    let image: Data?
+    let backLabel: String
+    let back: () -> Void
+    private var style: ScoutComponentStyle { header?.presentation.nativeStyle ?? .init() }
+
+    var body: some View {
+        HStack(spacing: style.spacing ?? 8) {
+            Button(action: back) { ScoutChatIcon(.back) }
+                .accessibilityLabel(backLabel)
+                .accessibilityIdentifier("chat.back")
+            if let header {
+                if header.showAvatar {
+                    MatchAvatar(data: image, name: header.name).frame(width: 44, height: 44).clipShape(Circle())
+                }
+                VStack(alignment: style.alignment ?? .leading, spacing: 2) {
+                    Text(header.name).font(ScoutTheme.swipeFont(size: 17, weight: .semibold)).lineLimit(2)
+                    Text(header.subtitle).font(ScoutTheme.font(.caption))
+                        .foregroundStyle(style.secondaryForeground ?? ScoutTheme.secondary)
+                }
+                .multilineTextAlignment(style.textAlignment)
+                .frame(maxWidth: .infinity, alignment: style.frameAlignment)
+                if header.showSafety { ScoutChatIcon(.safety).opacity(0.45) }
+            } else {
+                Spacer()
+            }
+        }
+        .foregroundStyle(style.foreground ?? ScoutTheme.primary)
+        .padding(style.padding ?? EdgeInsets(top: 12, leading: 4, bottom: 12, trailing: 4))
+        .background(style.background ?? .clear)
+        .overlay(Rectangle().strokeBorder(style.border ?? .clear).allowsHitTesting(false))
+    }
+}
+
+private struct ConversationEmptyState: View {
+    let node: ConversationPresentation.Node
+    var body: some View {
+        PortableComponentFactory(component: node.component, style: node.presentation.nativeStyle) {
+            ForEach(node.children) { ConversationEmptyState(node: $0) }
+        }
     }
 }

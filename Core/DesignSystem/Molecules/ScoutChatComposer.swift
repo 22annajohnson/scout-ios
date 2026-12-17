@@ -13,22 +13,25 @@ public struct ScoutChatIcon: View {
 
 public struct ScoutChatComposer: View {
     @Binding var draft: String
+    let placeholder, sendLabel, hint: String
     let canSend: Bool
     let send: () -> Void
-    public init(draft: Binding<String>, canSend: Bool, send: @escaping () -> Void) {
+    public init(draft: Binding<String>, canSend: Bool, placeholder: String, sendLabel: String,
+                hint: String, send: @escaping () -> Void) {
+        self.placeholder = placeholder; self.sendLabel = sendLabel; self.hint = hint
         _draft = draft; self.canSend = canSend; self.send = send
     }
     public var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(draft.unicodeScalars.count > 2000 ? "Use 2,000 characters or fewer." : "Photos are disabled for now.")
+            Text(hint)
                 .font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary)
             HStack(spacing: 8) {
                 ScoutChatIcon(.plus).background(ScoutTheme.selected, in: Circle()).opacity(0.45)
-                TextField("Message…", text: $draft, prompt: Text("Message…").foregroundColor(ScoutTheme.secondary), axis: .vertical)
+                TextField(placeholder, text: $draft, prompt: Text(placeholder).foregroundColor(ScoutTheme.secondary), axis: .vertical)
                     .lineLimit(1...5).font(ScoutTheme.font(.body)).accessibilityIdentifier("chat.input")
                 Button(action: send) {
                     ScoutChatIcon(.send).background(ScoutTheme.selected, in: Circle())
-                }.accessibilityLabel("Send message").accessibilityIdentifier("chat.send")
+                }.accessibilityLabel(sendLabel).accessibilityIdentifier("chat.send")
                     .disabled(!canSend).opacity(canSend ? 1 : 0.5)
             }
             .padding(.horizontal, 8).padding(.vertical, 4)

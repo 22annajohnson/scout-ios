@@ -12,21 +12,20 @@ public final class MatchInboxModel {
     public private(set) var selectedEventID: UUID?
     struct ThreadRoute {
         let event: MatchEvent
-        let name: String
         let model: ConversationModel
     }
     private(set) var thread: ThreadRoute?
     private var unfinished: [UUID: ConversationModel] = [:]
     var supportsChat: Bool { provider is any ConversationProviding }
 
-    func enter(_ event: MatchEvent, name: String) {
+    func enter(_ event: MatchEvent) {
         guard event.available, let userID, let chat = provider as? any ConversationProviding else {
             Task { await open(event) }
             return
         }
         let model = unfinished.removeValue(forKey: event.matchID)
             ?? ConversationModel(userID: userID, matchID: event.matchID, provider: chat)
-        thread = ThreadRoute(event: event, name: name, model: model)
+        thread = ThreadRoute(event: event, model: model)
         Task { await open(event) }
     }
 
