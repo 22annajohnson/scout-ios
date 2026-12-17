@@ -147,11 +147,16 @@ enum InboxTestPayload {
     static func detail(user: UUID, peer: UUID = peerID, celebration: Bool = true) throws -> MatchEvent {
         try MatchEvent.decodeDetail(JSONSerialization.data(withJSONObject: ["version": 1, "requestId": "test", "result": ["userId": user.uuidString.lowercased(), "event": event(peer: peer, celebration: celebration)]]), userID: user, matchID: matchID)
     }
-    static func page(user: UUID) throws -> Data {
+    static func page(user: UUID, messaging: Bool = false, latest: [String: Any]? = nil) throws -> Data {
+        var item = event()
+        if messaging {
+            item["latestMessage"] = (latest as Any?) ?? NSNull()
+            item["unreadMessages"] = latest != nil
+        }
         let row: [String: Any] = ["item": "MatchRow", "id": "match.row", "version": 1, "parameters": ["eventId": eventID.uuidString.lowercased(), "name": "Example", "preview": "You matched.", "context": "New match", "timeLabel": "Now", "accessibilityLabel": "Example, new match", "action": ["kind": "native", "operation": "matches.open", "eventId": eventID.uuidString.lowercased()]]]
         let root: [String: Any] = ["item": "MatchInbox", "id": "match.inbox", "version": 1, "parameters": ["requiredNativeState": "sessionVerified"], "components": [row]]
         let screen: [String: Any] = ["version": 1, "requestId": "test", "template": ["id": "matches", "revision": 1], "components": [root]]
-        let result: [String: Any] = ["userId": user.uuidString.lowercased(), "events": [event()], "notifications": [event()], "nextCursor": NSNull(), "screen": screen, "messages": Dictionary(uniqueKeysWithValues: MatchMessage.allCases.map { ($0.rawValue, $0.fallback) })]
+        let result: [String: Any] = ["userId": user.uuidString.lowercased(), "events": [item], "notifications": [item], "nextCursor": NSNull(), "screen": screen, "messages": Dictionary(uniqueKeysWithValues: MatchMessage.allCases.map { ($0.rawValue, $0.fallback) })]
         return try JSONSerialization.data(withJSONObject: ["version": 1, "requestId": "test", "result": result])
     }
 }
@@ -160,6 +165,7 @@ private actor InboxTestProvider: MatchInboxProviding, ConversationProviding {
     var saved: [UUID: ChatMessage] = [:]
     var revoked = false
     func revoke() { revoked = true }
+    func seed(_ message: ChatMessage, matchID: UUID) { saved[matchID] = message }
     func history(userID: UUID, matchID: UUID, before: Int?) async throws -> ChatPage {
         if revoked { throw ChatFailure.inaccessible }
         return try ChatPage(messages: saved[matchID].map { [$0] } ?? [], nextBefore: nil, readThrough: 0,
@@ -218,6 +224,31 @@ private actor InboxTestProvider: MatchInboxProviding, ConversationProviding {
 }
 
 extension MatchInboxTests {
+    func testReadDotAdvancesOnlyThroughVisibleTextOfOpenedMatch() async throws {
+        let provider = InboxTestProvider()
+        let inbox = MatchInboxModel(provider: provider)
+        await inbox.refresh(userID: user)
+        func event(sequence: Int) throws -> MatchEvent {
+            let item: [String: Any] = ["sequence": sequence, "text": "Hello", "sentAt": "2026-12-16T14:30:00Z",
+                "clientMessageId": UUID().uuidString.lowercased(), "fromMe": false]
+            return try XCTUnwrap(MatchInboxPage.decode(InboxTestPayload.page(user: user, messaging: true, latest: item),
+                userID: user, messaging: true).events.first)
+        }
+        let first = try event(sequence: 1)
+        await provider.seed(try XCTUnwrap(first.latestMessage), matchID: first.matchID)
+        await inbox.open(first)
+        XCTAssertTrue(inbox.isUnread(first))
+        inbox.enter(first)
+        let thread = try XCTUnwrap(inbox.thread?.model)
+        await thread.refresh()
+        await thread.read(through: 2)
+        XCTAssertEqual(thread.readThrough, 0)
+        await thread.read(through: 1)
+        inbox.leaveThread()
+        XCTAssertFalse(inbox.isUnread(first))
+        XCTAssertTrue(inbox.isUnread(try event(sequence: 2)))
+    }
+
     func testConversationCopyRequiresCompleteCatalog() throws {
         let values = InboxTestPayload.copy
         XCTAssertEqual(try ConversationCopy.decode(values)[.placeholder], "Custom placeholder")

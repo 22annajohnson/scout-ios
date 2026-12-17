@@ -31,8 +31,8 @@ public struct BFFSwipeProvider: SwipeProviding, MatchInboxProviding {
         try await request("v1/swipe/candidates/\(candidateID.uuidString.lowercased())/photos/\(photoID.uuidString.lowercased())", userID: userID, image: true)
     }
     public func matches(userID: UUID, cursor: UUID?, focus: UUID?) async throws -> MatchInboxPage {
-        let data = try await request("v1/matches", userID: userID, capability: "match-inbox-v1", cursor: cursor, focus: focus)
-        return try MatchInboxPage.decode(data, userID: userID, portable: true)
+        let data = try await request("v1/matches", userID: userID, capability: MessageWire.capability, cursor: cursor, focus: focus)
+        return try MatchInboxPage.decode(data, userID: userID, portable: true, messaging: true)
     }
     public func match(_ matchID: UUID, userID: UUID) async throws -> MatchEvent {
         let data = try await request("v1/matches/\(matchID.uuidString.lowercased())", userID: userID, capability: "match-inbox-v1")
@@ -49,7 +49,7 @@ public struct BFFSwipeProvider: SwipeProviding, MatchInboxProviding {
     private func request(_ path: String, userID: UUID, body: Data? = nil, image: Bool = false, capability: String = "swipe-v1", cursor: UUID? = nil, focus: UUID? = nil) async throws -> Data {
         try await send(path, userID: userID, body: body, image: image, capability: capability, cursor: cursor, focus: focus).0
     }
-    private func send(_ path: String, userID: UUID, body: Data? = nil, image: Bool = false, capability: String = "swipe-v1", cursor: UUID? = nil, focus: UUID? = nil, expanded: Int? = nil) async throws -> (Data, HTTPURLResponse) {
+    private func send(_ path: String, userID: UUID, body: Data? = nil, image: Bool = false, capability: String = "swipe-v1", cursor: UUID? = nil, focus: UUID? = nil, expanded: Int? = nil, before: Int? = nil) async throws -> (Data, HTTPURLResponse) {
         guard cursor == nil || focus == nil else { throw ScreenFailure.invalidResponse }
         let accessToken = try await token(userID)
         try Task.checkCancellation()
@@ -58,6 +58,10 @@ public struct BFFSwipeProvider: SwipeProviding, MatchInboxProviding {
             guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { throw ScreenFailure.configuration }
             components.queryItems = [URLQueryItem(name: focus == nil ? "cursor" : "focus", value: value.uuidString.lowercased())]
             guard let paged = components.url else { throw ScreenFailure.configuration }; url = paged
+        }
+        if let before {
+            guard (1...MessageWire.sequenceLimit).contains(before) else { throw ScreenFailure.invalidResponse }
+            url.append(queryItems: [URLQueryItem(name: "before", value: String(before))])
         }
         var request = URLRequest(url: url)
         if path == "v1/swipe/candidates" { request.setValue("week-v2", forHTTPHeaderField: "X-Scout-Availability") }
@@ -70,16 +74,20 @@ public struct BFFSwipeProvider: SwipeProviding, MatchInboxProviding {
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue(capability, forHTTPHeaderField: "X-Scout-Capabilities")
-        if !image { request.setValue(PresentationRegistry.profile, forHTTPHeaderField: "X-Scout-Components") }
+        if !image && (capability != MessageWire.capability || body == nil) { request.setValue(PresentationRegistry.profile, forHTTPHeaderField: "X-Scout-Components") }
         request.setValue(image ? "image/jpeg" : "application/json", forHTTPHeaderField: "Accept")
         if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         let (data, response) = try await session.data(for: request)
         try Task.checkCancellation()
         guard let response = response as? HTTPURLResponse else { throw ScreenFailure.invalidResponse }
         guard response.statusCode != 401 else { throw ScreenFailure.unauthorized }
+        if capability == MessageWire.capability && path != "v1/matches" {
+            if [403, 404].contains(response.statusCode) { throw ChatFailure.inaccessible }
+            guard (200...299).contains(response.statusCode) else { throw ScreenFailure.unavailable }
+        }
         guard (200...299).contains(response.statusCode) else {
             guard response.mimeType == "application/json", data.count <= 524_288 else { throw ScreenFailure.unavailable }
-            if capability == "match-inbox-v1" { throw try MatchInboxServiceError.decode(data) }
+            if capability == "match-inbox-v1" || capability == MessageWire.capability { throw try MatchInboxServiceError.decode(data) }
             throw try SwipeServiceError.decode(data)
         }
         guard response.mimeType == (image ? "image/jpeg" : "application/json"), data.count <= (image ? 2_097_152 : 524_288) else { throw ScreenFailure.invalidResponse }
@@ -89,4 +97,28 @@ public struct BFFSwipeProvider: SwipeProviding, MatchInboxProviding {
 private final class SwipeNoRedirects: NSObject, URLSessionTaskDelegate, Sendable {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) { completionHandler(nil) }
+}
+
+extension BFFSwipeProvider: ConversationProviding {
+    private func messagesPath(_ matchID: UUID) -> String {
+        "v1/matches/\(matchID.uuidString.lowercased())/messages"
+    }
+    public func history(userID: UUID, matchID: UUID, before: Int?) async throws -> ChatPage {
+        let (data, _) = try await send(messagesPath(matchID), userID: userID,
+            capability: MessageWire.capability, before: before)
+        return try MessageWire.page(data, userID: userID, matchID: matchID, before: before)
+    }
+    public func sendMessage(userID: UUID, matchID: UUID, clientMessageID: UUID, text: String) async throws -> ChatMessage {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              text.unicodeScalars.count <= 2000 else { throw ScreenFailure.invalidResponse }
+        let body = try JSONEncoder().encode(["clientMessageId": clientMessageID.uuidString.lowercased(), "text": text])
+        let data = try await request(messagesPath(matchID), userID: userID, body: body, capability: MessageWire.capability)
+        return try MessageWire.receipt(data, userID: userID, matchID: matchID, key: clientMessageID, text: text)
+    }
+    public func markRead(userID: UUID, matchID: UUID, through: Int) async throws -> Int {
+        guard (1...MessageWire.sequenceLimit).contains(through) else { throw ScreenFailure.invalidResponse }
+        let body = try JSONEncoder().encode(["throughSequence": through])
+        let data = try await request(messagesPath(matchID) + "/read", userID: userID, body: body, capability: MessageWire.capability)
+        return try MessageWire.position(data, userID: userID, matchID: matchID, through: through)
+    }
 }

@@ -1,12 +1,16 @@
 import SwiftUI
 
 public struct ScoutChatIcon: View {
-    public enum Glyph: String { case back = "Back", send = "Send", plus = "Plus", safety = "Safety" }
+    public enum Glyph: String {
+        case back = "chevron.backward", send = "paperplane", plus = "plus", safety = "checkmark.shield"
+    }
     let icon: Glyph
     public init(_ icon: Glyph) { self.icon = icon }
     public var body: some View {
-        Image("Chat" + icon.rawValue, bundle: .module).renderingMode(.template)
-            .foregroundStyle(ScoutTheme.primary).frame(width: 24, height: 24)
+        Image(systemName: icon.rawValue)
+            .font(.system(size: icon == .back ? 16 : 19, weight: .medium))
+            .rotationEffect(.degrees(icon == .send ? 45 : 0))
+            .frame(width: 24, height: 24)
             .frame(width: 44, height: 44).accessibilityHidden(true)
     }
 }
