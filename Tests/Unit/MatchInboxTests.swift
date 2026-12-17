@@ -5,6 +5,28 @@ import XCTest
 @MainActor
 final class MatchInboxTests: XCTestCase {
     let user = UUID(uuidString: "10000000-0000-4000-8000-000000000001")!
+    func testIncomingPreviewDoesNotReplayOrInterruptCurrentThread() async throws {
+        let inbox = MatchInboxModel(provider: InboxTestProvider())
+        await inbox.refresh(userID: user)
+        func page(_ sequence: Int, mine: Bool = false) throws -> MatchInboxPage {
+            let latest: [String: Any] = ["sequence": sequence, "text": "Meet at seven?",
+                "sentAt": "2026-12-16T14:30:00Z", "clientMessageId": UUID().uuidString.lowercased(), "fromMe": mine]
+            return try MatchInboxPage.decode(InboxTestPayload.page(user: user, messaging: true, latest: latest), userID: user, messaging: true)
+        }
+        let first = try page(1)
+        inbox.updatePreviews(first, announce: true)
+        XCTAssertEqual(inbox.incoming?.message.text, "Meet at seven?")
+        inbox.dismissIncoming()
+        inbox.updatePreviews(first, announce: true)
+        XCTAssertNil(inbox.incoming)
+        inbox.enter(try XCTUnwrap(first.events.first))
+        inbox.updatePreviews(try page(2), announce: true)
+        XCTAssertNil(inbox.incoming)
+        inbox.leaveThread()
+        inbox.updatePreviews(try page(3, mine: true), announce: true)
+        XCTAssertNil(inbox.incoming)
+    }
+
     func testNewFilterWaitsForLastPageBeforeShowingEmptyState() throws {
         let page = try MatchInboxPage.decode(InboxTestPayload.page(user: user), userID: user)
         let event = try XCTUnwrap(page.events.first)
@@ -369,5 +391,25 @@ extension MatchInboxTests {
         await tools.perform(original)
         let requests = await provider.requests
         XCTAssertEqual(requests, [original, original])
+    }
+}
+
+extension MatchInboxTests {
+    func testOverviewStylesAreScopedAndBounded() throws {
+        var copy: [String: Any] = ["all": "All", "newMatches": "New", "startChat": "Start", "conversations": "Chats",
+                                   "updates": "Updates", "emptyNew": "Empty"]
+        XCTAssertTrue(try InboxOverviewCopy(copy).styles.isEmpty)
+        copy["dismissLabel"] = "Close alert"
+        copy["styles"] = ["selectedFilter": ["foreground": "accent.blue", "cornerRadius": 8],
+                          "messageBanner": ["spacing": 20, "secondarySize": 16]]
+        let decoded = try InboxOverviewCopy(copy)
+        XCTAssertEqual(decoded.styles[.selectedFilter]?.tokens.foreground, .blue)
+        XCTAssertNil(decoded.styles[.filter])
+        XCTAssertEqual(decoded.styles[.messageBanner]?.secondarySize, 16)
+        XCTAssertEqual(decoded.dismissLabel, "Close alert")
+        for bad in [["fontSize": 31], ["spacing": 5], ["cornerRadius": -1], ["fontSize": true], ["background": "url"]] as [[String: Any]] {
+            copy["styles"] = ["filter": bad]
+            XCTAssertThrowsError(try InboxOverviewCopy(copy))
+        }
     }
 }

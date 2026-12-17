@@ -49,6 +49,7 @@ final class MatchTransportTests: XCTestCase {
         MatchTransportProtocol.state.set(data: try InboxTestPayload.page(user: user, messaging: true))
         _ = try await provider.matches(userID: user, cursor: nil, focus: InboxTestPayload.eventID)
         let request = try XCTUnwrap(MatchTransportProtocol.state.request)
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-Scout-Inbox"), "overview-v2")
         XCTAssertEqual(request.value(forHTTPHeaderField: "X-Scout-Capabilities"), "messages-v1")
         XCTAssertEqual(request.value(forHTTPHeaderField: "X-Scout-Components"), "presentation-tree-v1")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer offline-test-token")

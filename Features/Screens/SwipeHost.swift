@@ -245,7 +245,19 @@ public struct ScoutMainTabs: View {
             }
         }.background(ScoutTheme.canvas).foregroundStyle(ScoutTheme.primary)
             .overlay(alignment: .top) {
-                if model.confirmedMatch == nil, let inbox, inbox.thread == nil,
+                if scenePhase == .active, model.confirmedMatch == nil, let inbox, let notice = inbox.incoming {
+                    IncomingMessageBanner(inbox: inbox, notice: notice) {
+                        inbox.dismissIncoming()
+                        inbox.leaveThread()
+                        selected = .messages
+                        inbox.enter(notice.event)
+                    }
+                    .padding(.horizontal, 16).accessibilityIdentifier("inbox.messageBanner")
+                    .task(id: notice.message.clientMessageID) {
+                        do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                        if inbox.incoming == notice { inbox.dismissIncoming() }
+                    }
+                } else if model.confirmedMatch == nil, let inbox, inbox.thread == nil,
                    selected != .messages || inbox.pages.first?.overview == nil, let event = inbox.banner {
                     NewMatchBanner(event: event, open: {
                         selected = .messages
@@ -258,7 +270,7 @@ public struct ScoutMainTabs: View {
                 while !Task.isCancelled {
                     model.resumePending()
                     await inbox.refresh(userID: userID)
-                    do { try await Task.sleep(for: .seconds(30)) } catch { return }
+                    do { try await Task.sleep(for: .seconds(10)) } catch { return }
                 }
             }
             .onChange(of: inbox?.unauthorized) { _, expired in

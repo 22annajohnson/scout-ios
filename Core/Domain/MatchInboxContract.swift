@@ -82,11 +82,20 @@ public struct MatchInboxNode: Equatable, Sendable, Identifiable {
     public let children: [MatchInboxNode]
 }
 public struct InboxOverviewCopy: Sendable {
+    public let styles: [InboxPart: InboxPresentation]
+    public let dismissLabel: String?
     public let all, newMatches, startChat, conversations, updates, emptyNew: String
 
     init(_ raw: Any) throws {
         let values = try SwipeJSON.object(raw)
-        try SwipeJSON.keys(values, required: ["all", "newMatches", "startChat", "conversations", "updates", "emptyNew"])
+        try SwipeJSON.keys(values, required: ["all", "newMatches", "startChat", "conversations", "updates", "emptyNew"],
+                           optional: ["styles", "dismissLabel"])
+        dismissLabel = try values["dismissLabel"].map { try SwipeJSON.string($0, max: 120) }
+        let rawStyles = try values["styles"].map(SwipeJSON.object) ?? [:]
+        styles = try Dictionary(uniqueKeysWithValues: rawStyles.map { key, value in
+            guard let part = InboxPart(rawValue: key) else { throw ScreenFailure.unsupported }
+            return (part, try InboxPresentation(value, part: part))
+        })
         func label(_ key: String) throws -> String { try SwipeJSON.string(values[key], max: 120) }
         all = try label("all")
         newMatches = try label("newMatches")
