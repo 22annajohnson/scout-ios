@@ -43,7 +43,7 @@ private actor SwipePreviewProvider: SwipeProviding, MatchInboxProviding, Convers
             ]]
         let copy = ["earlierMessages": "Earlier messages", "today": "TODAY", "sendFailedRetry": "Send failed · Retry",
                     "placeholder": "Message…", "sendLabel": "Send message", "tooLong": "Use 2,000 characters or fewer.",
-                    "photosDisabled": "Photos are disabled for now.", "loadFailedRetry": "Couldn’t load messages. Retry",
+                    "photosDisabled": "Messages", "loadFailedRetry": "Couldn’t load messages. Retry",
                     "unavailable": "Conversation unavailable", "backLabel": "Back to Messages"]
         return try ChatPage(messages: threads[matchID] ?? [], nextBefore: nil, readThrough: 0,
             presentation: ConversationPresentation.decode(header: header, emptyState: empty, copy: copy))

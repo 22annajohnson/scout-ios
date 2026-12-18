@@ -23,6 +23,35 @@ public final class MatchInboxModel {
         let message: ChatMessage
     }
     private(set) var incoming: Incoming?
+    struct Proposal: Identifiable {
+        let id: String
+        let gameID: UUID
+        let event: MatchEvent
+        let name: String
+        let start: Date
+    }
+    private var announced: Set<String> = []
+    private var opened: Set<String> = []
+    private var dismissed: Set<String> = []
+    var proposalBanner: String?
+    var proposals: [Proposal] {
+        var ids = Set<String>()
+        return pages.flatMap { page in
+            page.invites.compactMap { invite -> Proposal? in
+                guard invite.start > Date.now, !dismissed.contains(invite.id),
+                      let event = (page.events + page.notifications).first(where: { $0.matchID == invite.matchID && $0.available }),
+                      ids.insert(invite.id).inserted else { return nil }
+                return Proposal(id: invite.id, gameID: invite.gameID, event: event, name: page.root.peerName(for: event.id) ?? "", start: invite.start)
+            }
+        }
+    }
+    var hasUnread: Bool {
+        pages.flatMap(\.events).contains(where: isUnread) || proposals.contains { !opened.contains($0.id) }
+    }
+    func dismissProposal(_ id: String) {
+        dismissed.insert(id)
+        if proposalBanner == id { proposalBanner = nil }
+    }
     private var seen: [UUID: Int] = [:]
     private var recent: [UUID: ChatMessage] = [:]
 
@@ -35,6 +64,15 @@ public final class MatchInboxModel {
     }
 
     func updatePreviews(_ page: MatchInboxPage, announce: Bool) {
+        for invite in page.invites {
+            if thread?.event.matchID == invite.matchID {
+                opened.insert(invite.id)
+                announced.insert(invite.id)
+            } else if announce && !opened.contains(invite.id) && !dismissed.contains(invite.id) && announced.insert(invite.id).inserted {
+                proposalBanner = invite.id
+                break
+            }
+        }
         var newest: Incoming?
         for event in page.events {
             let key = event.matchID
@@ -72,6 +110,10 @@ public final class MatchInboxModel {
             return
         }
         if incoming?.event.matchID == event.matchID { incoming = nil }
+        for proposal in proposals where proposal.event.matchID == event.matchID {
+            opened.insert(proposal.id)
+            if proposalBanner == proposal.id { proposalBanner = nil }
+        }
         let model = unfinished.removeValue(forKey: event.matchID)
             ?? ConversationModel(userID: userID, matchID: event.matchID, provider: chat)
         thread = ThreadRoute(event: event, model: model)
@@ -80,6 +122,13 @@ public final class MatchInboxModel {
 
     func leaveThread() {
         guard let route = thread else { return }
+        if let games = route.model.games?.page?.games {
+            for proposal in proposals where proposal.event.matchID == route.event.matchID {
+                if games.contains(where: { $0.id == proposal.gameID && $0.status != .pending }) {
+                    dismissProposal(proposal.id)
+                }
+            }
+        }
         if let last = route.model.messages.last, route.event.available {
             recent[route.event.matchID] = last
             seen[route.event.matchID] = max(last.sequence, seen[route.event.matchID] ?? 0)
@@ -174,6 +223,8 @@ public final class MatchInboxModel {
 
     public func clear() {
         stopListening()
+        proposalBanner = nil
+        opened = []; dismissed = []; announced = []
         thread?.model.clear()
         thread = nil
         unfinished.values.forEach { $0.clear() }

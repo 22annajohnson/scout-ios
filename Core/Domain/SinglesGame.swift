@@ -22,10 +22,20 @@ public struct SinglesGame: Identifiable, Sendable {
     public let status: Status
     public let actions: [GameAction]
     public let remindAt: Date?
+    public let createdAt, respondedAt: Date?
 
     init(_ raw: Any) throws {
         let row = try SwipeJSON.object(raw)
-        try SwipeJSON.keys(row, required: ["gameId", "startsAt", "durationMinutes", "court", "fromMe", "status", "actions", "remindAt"])
+        try SwipeJSON.keys(row, required: ["gameId", "startsAt", "durationMinutes", "court", "fromMe", "status", "actions", "remindAt"], optional: ["createdAt", "respondedAt"])
+        func timestamp(_ value: Any) throws -> Date {
+            let text = try SwipeJSON.string(value, max: 36)
+            let formatter = ISO8601DateFormatter()
+            if text.contains(".") { formatter.formatOptions.insert(.withFractionalSeconds) }
+            guard let date = formatter.date(from: text) else { throw ScreenFailure.invalidResponse }
+            return date
+        }
+        createdAt = try row["createdAt"].map(timestamp)
+        respondedAt = try row["respondedAt"].map(timestamp)
         id = try SwipeJSON.uuid(row["gameId"])
         func time(_ raw: Any?) throws -> Date {
             let text = try SwipeJSON.string(raw, max: 20)
@@ -57,12 +67,18 @@ public struct GamePage: Sendable {
     }
     public let games: [SinglesGame]
     public let free: Bool?
+    public let busy: Set<Date>
     private let copy: [Label: String]
     public subscript(_ key: Label) -> String { copy[key] ?? "" }
 
     public init(data: Data, userID: UUID, matchID: UUID) throws {
         let page = try SwipeJSON.envelope(data, payload: "result", maximumBytes: 65536)
-        try SwipeJSON.keys(page, required: ["userId", "matchId", "games", "free", "copy"])
+        try SwipeJSON.keys(page, required: ["userId", "matchId", "games", "free", "copy"], optional: ["busy"])
+        let parser = ISO8601DateFormatter()
+        busy = try Set(SwipeJSON.array(page["busy"] ?? [], min: 0, max: 201).map {
+            guard let date = parser.date(from: try SwipeJSON.string($0, max: 20)) else { throw ScreenFailure.invalidResponse }
+            return date
+        })
         guard try SwipeJSON.uuid(page["userId"]) == userID else { throw ScreenFailure.unauthorized }
         guard try SwipeJSON.uuid(page["matchId"]) == matchID else { throw ScreenFailure.invalidResponse }
         free = page["free"] is NSNull ? nil : try SwipeJSON.boolean(page["free"])

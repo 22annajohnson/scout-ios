@@ -17,21 +17,21 @@ public struct ScoutChatIcon: View {
 
 public struct ScoutChatComposer: View {
     @Binding var draft: String
-    let placeholder, sendLabel, hint: String
+    let placeholder, sendLabel: String
+    let hint: String?
     let canSend: Bool
     let toolsLabel: String?
     let openTools: () -> Void
     let send: () -> Void
     public init(draft: Binding<String>, canSend: Bool, placeholder: String, sendLabel: String,
-                hint: String, toolsLabel: String?, openTools: @escaping () -> Void, send: @escaping () -> Void) {
+                hint: String?, toolsLabel: String?, openTools: @escaping () -> Void, send: @escaping () -> Void) {
         self.toolsLabel = toolsLabel; self.openTools = openTools
         self.placeholder = placeholder; self.sendLabel = sendLabel; self.hint = hint
         _draft = draft; self.canSend = canSend; self.send = send
     }
     public var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(hint)
-                .font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary)
+            if let hint { Text(hint).font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary) }
             HStack(spacing: 8) {
                 if let toolsLabel {
                     Button(action: openTools) { ScoutChatIcon(.plus).background(ScoutTheme.selected, in: Circle()) }

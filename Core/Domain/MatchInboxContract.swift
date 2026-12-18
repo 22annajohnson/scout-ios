@@ -107,6 +107,12 @@ public struct InboxOverviewCopy: Sendable {
 }
 
 public struct MatchInboxPage: Sendable {
+    public struct Invite: Identifiable, Sendable {
+        public let gameID, matchID: UUID
+        public var id: String { "\(matchID)/\(gameID)" }
+        public let start: Date
+    }
+    public internal(set) var invites: [Invite] = []
     public let overview: InboxOverviewCopy?
     public let userID: UUID
     public let events, notifications: [MatchEvent]
@@ -115,7 +121,7 @@ public struct MatchInboxPage: Sendable {
     public let messages: [MatchMessage: String]
     public static func decode(_ data: Data, userID: UUID, portable: Bool = false, messaging: Bool = false) throws -> Self {
         let p = try SwipeJSON.envelope(data, payload: "result")
-        try SwipeJSON.keys(p, required: ["userId", "events", "notifications", "nextCursor", "screen", "messages"], optional: messaging ? ["overview"] : [])
+        try SwipeJSON.keys(p, required: ["userId", "events", "notifications", "nextCursor", "screen", "messages"], optional: messaging ? ["overview", "invites"] : [])
         guard try SwipeJSON.uuid(p["userId"]) == userID else { throw ScreenFailure.unauthorized }
         let events = try SwipeJSON.array(p["events"], min: 0, max: 20).map { try MatchEvent.decode($0, userID: userID, messaging: messaging) }
         let notifications = try SwipeJSON.array(p["notifications"], min: 0, max: 5).map { try MatchEvent.decode($0, userID: userID, messaging: messaging) }
@@ -134,7 +140,19 @@ public struct MatchInboxPage: Sendable {
         let root = try parser.node(SwipeJSON.document(p["screen"]), parent: nil, depth: 1)
         let cursor = p["nextCursor"] is NSNull ? nil : try SwipeJSON.uuid(p["nextCursor"])
         guard cursor == nil || (events.count == 20 && events.last?.id == cursor) else { throw ScreenFailure.invalidResponse }
-        return try .init(overview: p["overview"].map(InboxOverviewCopy.init), userID: userID, events: events, notifications: notifications, nextCursor: cursor, root: root, messages: messages)
+        var result = try Self(overview: p["overview"].map(InboxOverviewCopy.init), userID: userID, events: events, notifications: notifications, nextCursor: cursor, root: root, messages: messages)
+        let dateParser = ISO8601DateFormatter()
+        result.invites = try SwipeJSON.array(p["invites"] ?? [], min: 0, max: 30).map {
+            let row = try SwipeJSON.object($0)
+            try SwipeJSON.keys(row, required: ["gameId", "matchId", "startsAt"])
+            let match = try SwipeJSON.uuid(row["matchId"])
+            guard (events + notifications).contains(where: { $0.matchID == match && $0.available }),
+                  let start = dateParser.date(from: try SwipeJSON.string(row["startsAt"], max: 20))
+            else { throw ScreenFailure.invalidResponse }
+            return Invite(gameID: try SwipeJSON.uuid(row["gameId"]), matchID: match, start: start)
+        }
+        guard Set(result.invites.map(\.id)).count == result.invites.count else { throw ScreenFailure.invalidResponse }
+        return result
     }
 }
 private struct InboxParser {

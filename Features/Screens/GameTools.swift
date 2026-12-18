@@ -163,7 +163,7 @@ struct GameToolsSheet: View {
                     Text(start..<start.addingTimeInterval(Double(minutes * 60)), format: .interval.hour().minute())
                         .font(.subheadline.weight(.semibold)).foregroundStyle(ScoutTheme.mint)
                 }
-                QuarterHourGrid(start: $start, busy: tools.checked == slot && page.free == false)
+                QuarterHourGrid(start: $start, busy: page.busy, loaded: tools.checked == slot, selectedBusy: page.free == false)
                 Text(TimeZone.current.identifier.replacingOccurrences(of: "_", with: " "))
                     .font(.caption).foregroundStyle(ScoutTheme.secondary)
             }
@@ -229,7 +229,8 @@ enum GameSlots {
 
 private struct QuarterHourGrid: View {
     @Binding var start: Date
-    let busy: Bool
+    let busy: Set<Date>
+    let loaded, selectedBusy: Bool
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
@@ -238,18 +239,18 @@ private struct QuarterHourGrid: View {
             ScrollView {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: size.isAccessibilitySize ? 2 : 4), spacing: 8) {
                     ForEach(slots, id: \.self) { time in
-                        let selected = start == time
-                        let blocked = selected && busy
+                        let blocked = busy.contains(time) || time <= Date.now || (loaded && start == time && selectedBusy)
+                        let selected = start == time && !blocked
                         Button { start = time } label: {
                             Text(time, style: .time).font(.caption.weight(.semibold))
                                 .lineLimit(1).minimumScaleFactor(0.7).strikethrough(blocked)
                                 .frame(maxWidth: .infinity, minHeight: 44)
                                 .foregroundStyle(selected ? ScoutTheme.canvas : ScoutTheme.primary)
-                                .background(selected ? (blocked ? Color.orange : ScoutTheme.mint) : Color.white.opacity(0.07),
+                                .background(selected ? ScoutTheme.mint : Color.white.opacity(0.07),
                                             in: RoundedRectangle(cornerRadius: 12))
                         }
-                        .buttonStyle(.plain).disabled(time <= Date.now)
-                        .opacity(time <= Date.now ? 0.32 : 1)
+                        .buttonStyle(.plain).disabled(blocked || !loaded)
+                        .opacity(blocked ? 0.32 : 1)
                         .accessibilityAddTraits(selected ? .isSelected : [])
                         .id(time)
                     }

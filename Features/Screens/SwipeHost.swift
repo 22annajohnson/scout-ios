@@ -236,7 +236,7 @@ public struct ScoutMainTabs: View {
                         }
                     }.frame(maxWidth: .infinity, maxHeight: .infinity).ignoresSafeArea(edges: .bottom)
                     ScoutFloatingNavigation(selected: $selected, expanded: $expanded, width: geometry.size.width - 32,
-                                            reduceMotion: systemReduceMotion || forceReduceMotion, model: model) { decision in
+                                            reduceMotion: systemReduceMotion || forceReduceMotion, model: model, hasUnread: inbox?.hasUnread == true) { decision in
                         guard model.canDecide, authorizeDecision() else { return }
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         Task { await model.decide(decision) }
@@ -245,7 +245,20 @@ public struct ScoutMainTabs: View {
             }
         }.background(ScoutTheme.canvas).foregroundStyle(ScoutTheme.primary)
             .overlay(alignment: .top) {
-                if scenePhase == .active, model.confirmedMatch == nil, let inbox, let notice = inbox.incoming {
+                if scenePhase == .active, model.confirmedMatch == nil, let inbox,
+                   let invite = inbox.proposals.first(where: { $0.id == inbox.proposalBanner }) {
+                    ProposalNotice(invite: invite, open: {
+                        inbox.leaveThread()
+                        selected = .messages
+                        inbox.enter(invite.event)
+                    }, dismiss: { inbox.proposalBanner = nil })
+                    .padding(.horizontal, 16)
+                    .accessibilityIdentifier("inbox.proposalBanner")
+                    .task(id: invite.id) {
+                        do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                        if inbox.proposalBanner == invite.id { inbox.proposalBanner = nil }
+                    }
+                } else if scenePhase == .active, model.confirmedMatch == nil, let inbox, let notice = inbox.incoming {
                     IncomingMessageBanner(inbox: inbox, notice: notice) {
                         inbox.dismissIncoming()
                         inbox.leaveThread()

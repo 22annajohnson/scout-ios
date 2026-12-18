@@ -49,7 +49,7 @@ final class MatchTransportTests: XCTestCase {
         MatchTransportProtocol.state.set(data: try InboxTestPayload.page(user: user, messaging: true))
         _ = try await provider.matches(userID: user, cursor: nil, focus: InboxTestPayload.eventID)
         let request = try XCTUnwrap(MatchTransportProtocol.state.request)
-        XCTAssertEqual(request.value(forHTTPHeaderField: "X-Scout-Inbox"), "overview-v2")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-Scout-Inbox"), "overview-v3")
         XCTAssertEqual(request.value(forHTTPHeaderField: "X-Scout-Capabilities"), "messages-v1")
         XCTAssertEqual(request.value(forHTTPHeaderField: "X-Scout-Components"), "presentation-tree-v1")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer offline-test-token")
@@ -201,10 +201,10 @@ extension MatchTransportTests {
         let start = try XCTUnwrap(ISO8601DateFormatter().date(from: "2030-01-01T11:00:00Z"))
         let copy = Dictionary(uniqueKeysWithValues: GamePage.Label.allCases.map { ($0.rawValue, $0.rawValue) })
         func payload(fromMe: Bool) throws -> Data {
-            let row: [String: Any] = ["gameId": game.uuidString.lowercased(), "court":"Park", "startsAt":start.ISO8601Format(),
+            let row: [String: Any] = ["gameId": game.uuidString.lowercased(), "court":"Park", "startsAt":start.ISO8601Format(), "createdAt":"2029-12-01T11:30:00.123456Z",
                 "durationMinutes":60, "fromMe":fromMe, "actions":["accept","decline"], "status":"pending", "remindAt":NSNull()]
             let result: [String: Any] = ["userId":user.uuidString.lowercased(), "matchId":match.uuidString.lowercased(),
-                "copy":copy, "games":[row], "free":true]
+                "copy":copy, "games":[row], "free":true, "busy":["2030-01-01T11:15:00Z"]]
             return try JSONSerialization.data(withJSONObject:["version":1, "requestId":"test", "result":result])
         }
         let valid = try payload(fromMe: false)
@@ -213,8 +213,10 @@ extension MatchTransportTests {
         XCTAssertThrowsError(try GamePage(data: payload(fromMe: true), userID: user, matchID: match))
         state.set(data: valid)
         let result = try await provider.schedule(userID: user, matchID: match, command: .check(start, 60))
+        XCTAssertNotNil(result.games.first?.createdAt)
+        XCTAssertTrue(result.busy.contains(start.addingTimeInterval(900)))
         XCTAssertEqual(result.games.first?.actions, [.accept, .decline])
-        XCTAssertEqual(state.request?.value(forHTTPHeaderField: "X-Scout-Capabilities"), "games-v1")
+        XCTAssertEqual(state.request?.value(forHTTPHeaderField: "X-Scout-Capabilities"), "games-v2")
         XCTAssertNil(state.request?.value(forHTTPHeaderField: "X-Scout-Components"))
         XCTAssertTrue(state.request?.url?.query?.contains("durationMinutes=60") == true)
         _ = try await provider.schedule(userID: user, matchID: match, command: .respond(game, .accept))

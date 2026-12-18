@@ -25,7 +25,7 @@ struct ConversationHost: View {
                 if let copy = model.presentation?.copy {
                     ScoutChatComposer(draft: $model.draft, canSend: model.canSend,
                         placeholder: copy[.placeholder], sendLabel: copy[.sendLabel],
-                        hint: copy[model.draft.unicodeScalars.count > 2000 ? .tooLong : .photosDisabled],
+                        hint: model.draft.unicodeScalars.count > 2000 ? copy[.tooLong] : nil,
                         toolsLabel: model.games?.page?[.tools], openTools: { model.games?.sheet = .tools }) {
                         Task { await model.send() }
                     }
@@ -66,19 +66,24 @@ struct ConversationHost: View {
                     if let empty = model.presentation?.emptyState, model.messages.isEmpty, model.pending == nil, model.games?.page?.games.isEmpty != false {
                         ConversationEmptyState(node: empty)
                     }
-                    ForEach(Array(model.messages.enumerated()), id: \.element.sequence) { index, message in
-                        if index == 0 || !Calendar.current.isDate(model.messages[index - 1].sentAt, inSameDayAs: message.sentAt) {
-                            Text(Calendar.current.isDateInToday(message.sentAt) ? model.copy?[.today] ?? "" : message.sentAt.formatted(date: .abbreviated, time: .omitted))
+                    let timeline = ChatEntry.ordered(model.messages, model.games?.page?.games ?? [])
+                    ForEach(Array(timeline.enumerated()), id: \.element.id) { index, entry in
+                        if entry.date != .distantPast && (index == 0 || !Calendar.current.isDate(timeline[index - 1].date, inSameDayAs: entry.date)) {
+                            Text(Calendar.current.isDateInToday(entry.date) ? model.copy?[.today] ?? "" : entry.date.formatted(date: .abbreviated, time: .omitted))
                                 .font(ScoutTheme.font(.caption)).foregroundStyle(ScoutTheme.secondary)
                         }
-                        ConversationBubble(text: message.text, direction: message.fromMe ? .outgoing : .incoming) {
-                            Text(message.sentAt, style: .time)
-                        }.id(message.sequence)
+                        switch entry {
+                        case .text(let message):
+                            ConversationBubble(text: message.text, direction: message.fromMe ? .outgoing : .incoming) {
+                                Text(message.sentAt, style: .time)
+                            }.id(message.sequence)
+                        case .game(let game, let accepted):
+                            if let tools = model.games, let page = tools.page {
+                                GameExchange(game: game, page: page, tools: tools, peer: model.presentation?.header.name, accepted: accepted)
+                            }
+                        }
                     }
                     if let tools = model.games, let page = tools.page {
-                        ForEach(page.games.reversed()) { game in
-                            GameExchange(game: game, page: page, tools: tools, peer: model.presentation?.header.name)
-                        }
                         if case .failed(_, let label) = tools.state {
                             Button(page[label]) { tools.sheet = .tools }
                         }
@@ -184,11 +189,11 @@ private struct GameExchange: View {
     let page: GamePage
     let tools: GameTools
     let peer: String?
+    let accepted: Bool
 
     var body: some View {
         if game.status == .confirmed {
-            receipt(accepted: false)
-            receipt(accepted: true)
+            receipt(accepted: accepted)
         } else {
             GameCard(game: game, page: page, tools: tools)
                 .frame(maxWidth: 300)
@@ -221,5 +226,34 @@ private struct GameExchange: View {
         .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("games.\(accepted ? "accepted" : "proposal").\(mine ? "outgoing" : "incoming")")
+    }
+}
+
+enum ChatEntry: Identifiable {
+    case text(ChatMessage)
+    case game(SinglesGame, Bool)
+
+    var date: Date {
+        switch self {
+        case .text(let message): message.sentAt
+        case .game(let game, let accepted):
+            (accepted ? game.respondedAt : nil) ?? game.createdAt ?? .distantPast
+        }
+    }
+
+    var id: String {
+        switch self {
+        case .text(let message): "text-\(message.sequence)"
+        case .game(let game, let accepted): "\(game.id)-\(accepted)"
+        }
+    }
+
+    static func ordered(_ messages: [ChatMessage], _ games: [SinglesGame]) -> [ChatEntry] {
+        var entries = messages.map(ChatEntry.text)
+        for game in games.reversed() {
+            entries.append(.game(game, false))
+            if game.status == .confirmed { entries.append(.game(game, true)) }
+        }
+        return entries.sorted { $0.date < $1.date }
     }
 }
