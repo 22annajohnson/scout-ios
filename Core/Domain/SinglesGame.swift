@@ -1,10 +1,10 @@
 import Foundation
 
-public enum GameAction: String, Sendable { case accept, decline }
+public enum GameAction: String, Sendable { case accept, decline, cancel, reschedule }
 public enum GameCommand: Equatable, Sendable {
     case list
-    case check(Date, Int)
-    case propose(UUID, Date, Int, String)
+    case check(Date, Int, replacing: UUID? = nil)
+    case propose(UUID, Date, Int, String, replacing: UUID? = nil)
     case respond(UUID, GameAction)
 }
 public enum GameFailure: Error { case busy, closed, invalidInput, unavailable }
@@ -13,8 +13,9 @@ public protocol GameProviding: Sendable {
 }
 
 public struct SinglesGame: Identifiable, Sendable {
-    public enum Status: String, Sendable { case pending, confirmed, declined }
+    public enum Status: String, Sendable { case pending, confirmed, declined, cancelled, rescheduled }
     public let id: UUID
+    public let replacesGameID: UUID?
     public let start: Date
     public let minutes: Int
     public let court: String
@@ -26,7 +27,7 @@ public struct SinglesGame: Identifiable, Sendable {
 
     init(_ raw: Any) throws {
         let row = try SwipeJSON.object(raw)
-        try SwipeJSON.keys(row, required: ["gameId", "startsAt", "durationMinutes", "court", "fromMe", "status", "actions", "remindAt"], optional: ["createdAt", "respondedAt"])
+        try SwipeJSON.keys(row, required: ["gameId", "replacesGameId", "startsAt", "durationMinutes", "court", "fromMe", "status", "actions", "remindAt"], optional: ["createdAt", "respondedAt"])
         func timestamp(_ value: Any) throws -> Date {
             let text = try SwipeJSON.string(value, max: 36)
             let formatter = ISO8601DateFormatter()
@@ -37,6 +38,8 @@ public struct SinglesGame: Identifiable, Sendable {
         createdAt = try row["createdAt"].map(timestamp)
         respondedAt = try row["respondedAt"].map(timestamp)
         id = try SwipeJSON.uuid(row["gameId"])
+        replacesGameID = row["replacesGameId"] is NSNull ? nil : try SwipeJSON.uuid(row["replacesGameId"])
+        guard replacesGameID != id else { throw ScreenFailure.invalidResponse }
         func time(_ raw: Any?) throws -> Date {
             let text = try SwipeJSON.string(raw, max: 20)
             guard let date = ISO8601DateFormatter().date(from: text), text.hasSuffix(":00Z"),
@@ -50,11 +53,16 @@ public struct SinglesGame: Identifiable, Sendable {
         guard let value = Status(rawValue: try SwipeJSON.string(row["status"], max: 16)) else { throw ScreenFailure.invalidResponse }
         status = value
         actions = try SwipeJSON.array(row["actions"], min: 0, max: 2).map {
-            guard let action = GameAction(rawValue: try SwipeJSON.string($0, max: 8)) else { throw ScreenFailure.invalidResponse }
+            guard let action = GameAction(rawValue: try SwipeJSON.string($0, max: 10)) else { throw ScreenFailure.invalidResponse }
             return action
         }
         remindAt = row["remindAt"] is NSNull ? nil : try time(row["remindAt"])
-        guard actions.isEmpty || (!fromMe && status == .pending && Set(actions).count == actions.count),
+        let allowed: Set<GameAction> = switch status {
+        case .pending where !fromMe: [.accept, .decline]
+        case .confirmed: [.reschedule, .cancel]
+        default: []
+        }
+        guard Set(actions).count == actions.count, allowed.isSuperset(of: actions),
               remindAt == nil || (status == .confirmed && remindAt == start.addingTimeInterval(-3600))
         else { throw ScreenFailure.invalidResponse }
     }
@@ -63,6 +71,7 @@ public struct SinglesGame: Identifiable, Sendable {
 public struct GamePage: Sendable {
     public enum Label: String, CaseIterable, Sendable {
         case propose, accept, decline, pending, confirmed, declined, reminder, busy, tools, date, time, duration
+        case reschedule, cancelGame, cancelled, rescheduled, replacementPending
         case court, cancel, retry, sheetTitle, closeLabel, loadFailed, saveFailed, unavailable, invalidInput, closed
     }
     public let games: [SinglesGame]

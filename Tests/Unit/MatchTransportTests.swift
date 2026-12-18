@@ -202,7 +202,7 @@ extension MatchTransportTests {
         let copy = Dictionary(uniqueKeysWithValues: GamePage.Label.allCases.map { ($0.rawValue, $0.rawValue) })
         func payload(fromMe: Bool) throws -> Data {
             let row: [String: Any] = ["gameId": game.uuidString.lowercased(), "court":"Park", "startsAt":start.ISO8601Format(), "createdAt":"2029-12-01T11:30:00.123456Z",
-                "durationMinutes":60, "fromMe":fromMe, "actions":["accept","decline"], "status":"pending", "remindAt":NSNull()]
+                "durationMinutes":60, "fromMe":fromMe, "actions":["accept","decline"], "status":"pending", "replacesGameId":NSNull(), "remindAt":NSNull()]
             let result: [String: Any] = ["userId":user.uuidString.lowercased(), "matchId":match.uuidString.lowercased(),
                 "copy":copy, "games":[row], "free":true, "busy":["2030-01-01T11:15:00Z"]]
             return try JSONSerialization.data(withJSONObject:["version":1, "requestId":"test", "result":result])
@@ -216,9 +216,16 @@ extension MatchTransportTests {
         XCTAssertNotNil(result.games.first?.createdAt)
         XCTAssertTrue(result.busy.contains(start.addingTimeInterval(900)))
         XCTAssertEqual(result.games.first?.actions, [.accept, .decline])
-        XCTAssertEqual(state.request?.value(forHTTPHeaderField: "X-Scout-Capabilities"), "games-v2")
+        XCTAssertEqual(state.request?.value(forHTTPHeaderField: "X-Scout-Capabilities"), "games-v3")
         XCTAssertNil(state.request?.value(forHTTPHeaderField: "X-Scout-Components"))
         XCTAssertTrue(state.request?.url?.query?.contains("durationMinutes=60") == true)
+        let original = game.uuidString.lowercased()
+        _ = try await provider.schedule(userID: user, matchID: match, command: .check(start, 60, replacing: game))
+        XCTAssertTrue(state.request?.url?.query?.contains("replacingGameId=" + original) == true)
+        _ = try await provider.schedule(userID: user, matchID: match, command: .propose(UUID(), start, 60, "Park", replacing: game))
+        XCTAssertTrue(state.request?.url?.path.hasSuffix("/games/\(original)/reschedule") == true)
+        _ = try await provider.schedule(userID: user, matchID: match, command: .respond(game, .cancel))
+        XCTAssertTrue(state.request?.url?.path.hasSuffix("/games/\(original)/cancel") == true)
         _ = try await provider.schedule(userID: user, matchID: match, command: .respond(game, .accept))
         XCTAssertEqual(state.request?.httpMethod, "POST")
         XCTAssertTrue(state.request?.url?.path.hasSuffix("/games/\(game.uuidString.lowercased())/accept") == true)

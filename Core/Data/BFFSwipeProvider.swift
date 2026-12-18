@@ -80,14 +80,14 @@ public struct BFFSwipeProvider: SwipeProviding, MatchInboxProviding {
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue(capability, forHTTPHeaderField: "X-Scout-Capabilities")
-        if !image && capability != "games-v2" && (capability != MessageWire.capability || body == nil) { request.setValue(PresentationRegistry.profile, forHTTPHeaderField: "X-Scout-Components") }
+        if !image && capability != "games-v3" && (capability != MessageWire.capability || body == nil) { request.setValue(PresentationRegistry.profile, forHTTPHeaderField: "X-Scout-Components") }
         request.setValue(image ? "image/jpeg" : "application/json", forHTTPHeaderField: "Accept")
         if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         let (data, response) = try await session.data(for: request)
         try Task.checkCancellation()
         guard let response = response as? HTTPURLResponse else { throw ScreenFailure.invalidResponse }
         guard response.statusCode != 401 else { throw ScreenFailure.unauthorized }
-        if capability == "games-v2", response.statusCode != 200 {
+        if capability == "games-v3", response.statusCode != 200 {
             switch response.statusCode {
             case 403, 404: throw GameFailure.unavailable
             case 422: throw GameFailure.invalidInput
@@ -147,16 +147,19 @@ extension BFFSwipeProvider: GameProviding {
         var body: Data?
         switch command {
         case .list: break
-        case .check(let start, let minutes):
+        case .check(let start, let minutes, let original):
             query = [.init(name: "startsAt", value: start.ISO8601Format()), .init(name: "durationMinutes", value: String(minutes))]
-        case .propose(let id, let start, let minutes, let court):
+            if let original { query.append(.init(name: "replacingGameId", value: original.uuidString.lowercased())) }
+        case .propose(let id, let start, let minutes, let court, let original):
+            if let original { path += "/\(original.uuidString.lowercased())/reschedule" }
             body = try JSONSerialization.data(withJSONObject: ["gameId": id.uuidString.lowercased(),
                 "startsAt": start.ISO8601Format(), "durationMinutes": minutes, "court": court], options: .sortedKeys)
         case .respond(let id, let action):
+            guard action != .reschedule else { throw GameFailure.invalidInput }
             path += "/\(id.uuidString.lowercased())/\(action.rawValue)"
             body = Data()
         }
-        let (data, _) = try await send(path, userID: userID, body: body, capability: "games-v2", query: query)
+        let (data, _) = try await send(path, userID: userID, body: body, capability: "games-v3", query: query)
         return try GamePage(data: data, userID: userID, matchID: matchID)
     }
 }

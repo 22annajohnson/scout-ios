@@ -5,11 +5,39 @@ import XCTest
 @MainActor
 final class MatchInboxTests: XCTestCase {
     let user = UUID(uuidString: "10000000-0000-4000-8000-000000000001")!
+    func testRescheduleKeepsOriginalReminderUntilAcceptance() throws {
+        let original = UUID(), replacement = UUID()
+        func decode(_ id: UUID, _ status: String, _ actions: [String], reminder: Bool) throws -> SinglesGame {
+            let minute = id == original ? "00" : "15"
+            var row: [String: Any] = [
+                "gameId": id.uuidString.lowercased(), "replacesGameId": NSNull(),
+                "startsAt": "2030-01-01T18:\(minute):00Z", "durationMinutes": 60,
+                "court": "Demo court", "fromMe": false, "status": status, "actions": actions,
+                "remindAt": NSNull(), "createdAt": "2029-12-31T12:00:00Z"
+            ]
+            if id == replacement { row["replacesGameId"] = original.uuidString.lowercased() }
+            if reminder { row["remindAt"] = "2030-01-01T17:\(minute):00Z" }
+            return try SinglesGame(row)
+        }
+        let booked = try decode(original, "confirmed", ["cancel"], reminder: true)
+        let proposed = try decode(replacement, "pending", ["accept", "decline"], reminder: false)
+        XCTAssertEqual(proposed.replacesGameID, booked.id)
+        XCTAssertNil(proposed.remindAt)
+        XCTAssertEqual(booked.remindAt, booked.start.addingTimeInterval(-3600))
+        XCTAssertNil(try decode(original, "rescheduled", [], reminder: false).remindAt)
+        let accepted = try decode(replacement, "confirmed", ["reschedule", "cancel"], reminder: true)
+        XCTAssertEqual(accepted.remindAt, accepted.start.addingTimeInterval(-3600))
+        XCTAssertNil(try decode(replacement, "cancelled", [], reminder: false).remindAt)
+        XCTAssertThrowsError(try decode(replacement, "cancelled", [], reminder: true))
+        XCTAssertThrowsError(try decode(original, "rescheduled", ["cancel"], reminder: false))
+        XCTAssertThrowsError(try decode(replacement, "pending", ["reschedule"], reminder: false))
+    }
+
     func testProposalAlertAndTimeline() async throws {
         let id = UUID(), match = InboxTestPayload.matchID
         let game = try SinglesGame(["gameId": id.uuidString.lowercased(), "startsAt": "2030-01-01T19:00:00Z",
             "durationMinutes": 60, "court": "Park", "fromMe": false, "actions": [], "status": "confirmed",
-            "remindAt": NSNull(), "createdAt": "2026-12-17T12:00:00Z", "respondedAt": "2026-12-17T12:02:00Z"] as [String: Any])
+            "replacesGameId": NSNull(), "remindAt": NSNull(), "createdAt": "2026-12-17T12:00:00Z", "respondedAt": "2026-12-17T12:02:00Z"] as [String: Any])
         let message = ChatMessage(clientMessageID: UUID(), sequence: 1, fromMe: true, text: "Sure!",
                                   sentAt: try XCTUnwrap(game.createdAt).addingTimeInterval(60))
         let entries = ChatEntry.ordered([message], [game])
