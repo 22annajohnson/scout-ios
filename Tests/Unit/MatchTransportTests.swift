@@ -224,3 +224,14 @@ extension MatchTransportTests {
         XCTAssertTrue(state.request?.url?.path.hasSuffix("/games/\(game.uuidString.lowercased())/accept") == true)
     }
 }
+
+extension MatchTransportTests {
+    func testBroadcastRejectsUnexpectedPayloads() {
+        let scope = MessageSubscription(userID: UUID())
+        XCTAssertTrue(MessageRealtime.accepts(["type": "broadcast", "event": "messages_changed", "payload": ["version": 1]], for: scope))
+        XCTAssertTrue(MessageRealtime.accepts(["type": "broadcast", "event": "messages_changed",
+            "payload": ["version": 1, "id": "a0000000-0000-4000-8000-000000000001"]], for: scope))
+        XCTAssertFalse(MessageRealtime.accepts(["type": "broadcast", "event": "other", "payload": ["version": 1]], for: scope))
+        XCTAssertFalse(MessageRealtime.accepts(["type": "broadcast", "event": "messages_changed", "payload": ["version": 1, "text": "no"]], for: scope))
+    }
+}

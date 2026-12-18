@@ -4,10 +4,12 @@ import ScoutDomain
 
 /// One SDK client owns refresh and Keychain storage. Debug builds can also display the verified account email.
 public actor SupabaseSessionAuthenticator: AccountCreating, PasswordRecovering {
+    private let realtime: MessageRealtime?
     private let auth: AuthClient
     private let recovery: RecoveryIntentStore
     private let verifyToken: @Sendable (String) async throws -> UUID
     public init(projectURL: URL, publishableKey: String, backendURL: URL) throws {
+        realtime = MessageRealtime(url: projectURL, key: publishableKey)
         recovery = RecoveryIntentStore(storage: RecoveryKeychainStorage(),
                                        key: "scout.dev.\(projectURL.host ?? "unknown").recovery")
         let verifier = try BFFSessionVerifier(baseURL: backendURL)
@@ -25,6 +27,7 @@ public actor SupabaseSessionAuthenticator: AccountCreating, PasswordRecovering {
     }
 
     init(auth: AuthClient, recovery: RecoveryIntentStore, verifyToken: @escaping @Sendable (String) async throws -> UUID) {
+        realtime = nil
         self.auth = auth; self.recovery = recovery; self.verifyToken = verifyToken
     }
 
@@ -41,7 +44,7 @@ public actor SupabaseSessionAuthenticator: AccountCreating, PasswordRecovering {
     }
 
     public nonisolated func swipeProvider(baseURL: URL) throws -> BFFSwipeProvider {
-        try BFFSwipeProvider(baseURL: baseURL) { [self] userID in
+        try BFFSwipeProvider(baseURL: baseURL, realtime: realtime) { [self] userID in
             try await onboardingToken(userID: userID)
         }
     }
