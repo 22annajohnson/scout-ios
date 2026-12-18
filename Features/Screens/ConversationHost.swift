@@ -237,7 +237,11 @@ enum ChatEntry: Identifiable {
         switch self {
         case .text(let message): message.sentAt
         case .game(let game, let accepted):
-            (accepted ? game.respondedAt : nil) ?? game.createdAt ?? .distantPast
+            // Confirmed games retain a separate original proposal and acceptance.
+            switch game.status {
+            case .confirmed where !accepted, .pending: game.createdAt ?? .distantPast
+            default: game.respondedAt ?? game.createdAt ?? .distantPast
+            }
         }
     }
 
