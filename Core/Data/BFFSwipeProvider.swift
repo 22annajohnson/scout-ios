@@ -6,12 +6,14 @@ public struct BFFSwipeProvider: SwipeProviding, MatchInboxProviding {
     public let pendingStore: any SwipePendingStoring
     private let baseURL: URL
     private let session: URLSession
+    private let realtime: MessageRealtime?
     private let token: @Sendable (UUID) async throws -> String
-    init(baseURL: URL, session: URLSession? = nil, token: @escaping @Sendable (UUID) async throws -> String) throws {
+    init(baseURL: URL, session: URLSession? = nil, realtime: MessageRealtime? = nil, token: @escaping @Sendable (UUID) async throws -> String) throws {
         let loopback = ["127.0.0.1", "localhost", "::1"].contains(baseURL.host ?? "")
         guard baseURL.scheme == "https" || (baseURL.scheme == "http" && loopback),
               baseURL.host != nil, baseURL.user == nil, baseURL.password == nil,
               baseURL.query == nil, baseURL.fragment == nil else { throw ScreenFailure.configuration }
+        self.realtime = realtime
         self.baseURL = baseURL; self.token = token
         self.pendingStore = KeychainSwipePendingStore(baseURL: baseURL)
         let config = URLSessionConfiguration.ephemeral
@@ -156,5 +158,11 @@ extension BFFSwipeProvider: GameProviding {
         }
         let (data, _) = try await send(path, userID: userID, body: body, capability: "games-v2", query: query)
         return try GamePage(data: data, userID: userID, matchID: matchID)
+    }
+}
+
+extension BFFSwipeProvider: MessageSignalSource {
+    public func subscribe(_ subscription: MessageSubscription) -> AsyncStream<MessageSignal> {
+        realtime?.stream(subscription, token: token) ?? AsyncStream { $0.finish() }
     }
 }
