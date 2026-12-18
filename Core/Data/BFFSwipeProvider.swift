@@ -66,7 +66,7 @@ public struct BFFSwipeProvider: SwipeProviding, MatchInboxProviding {
         if !query.isEmpty { url.append(queryItems: query) }
         var request = URLRequest(url: url)
         if path == "v1/matches", capability == MessageWire.capability, body == nil {
-            request.setValue("overview-v2", forHTTPHeaderField: "X-Scout-Inbox")
+            request.setValue("overview-v3", forHTTPHeaderField: "X-Scout-Inbox")
         }
         if path == "v1/swipe/candidates" { request.setValue("week-v2", forHTTPHeaderField: "X-Scout-Availability") }
         if let expanded {
@@ -78,14 +78,14 @@ public struct BFFSwipeProvider: SwipeProviding, MatchInboxProviding {
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue(capability, forHTTPHeaderField: "X-Scout-Capabilities")
-        if !image && capability != "games-v1" && (capability != MessageWire.capability || body == nil) { request.setValue(PresentationRegistry.profile, forHTTPHeaderField: "X-Scout-Components") }
+        if !image && capability != "games-v2" && (capability != MessageWire.capability || body == nil) { request.setValue(PresentationRegistry.profile, forHTTPHeaderField: "X-Scout-Components") }
         request.setValue(image ? "image/jpeg" : "application/json", forHTTPHeaderField: "Accept")
         if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         let (data, response) = try await session.data(for: request)
         try Task.checkCancellation()
         guard let response = response as? HTTPURLResponse else { throw ScreenFailure.invalidResponse }
         guard response.statusCode != 401 else { throw ScreenFailure.unauthorized }
-        if capability == "games-v1", response.statusCode != 200 {
+        if capability == "games-v2", response.statusCode != 200 {
             switch response.statusCode {
             case 403, 404: throw GameFailure.unavailable
             case 422: throw GameFailure.invalidInput
@@ -154,7 +154,7 @@ extension BFFSwipeProvider: GameProviding {
             path += "/\(id.uuidString.lowercased())/\(action.rawValue)"
             body = Data()
         }
-        let (data, _) = try await send(path, userID: userID, body: body, capability: "games-v1", query: query)
+        let (data, _) = try await send(path, userID: userID, body: body, capability: "games-v2", query: query)
         return try GamePage(data: data, userID: userID, matchID: matchID)
     }
 }

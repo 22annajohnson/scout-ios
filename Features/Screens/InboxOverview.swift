@@ -13,19 +13,24 @@ struct InboxOverview: View {
             ForEach(rows.header) { node in
                 MatchInboxFactory(node: node, model: model)
             }
-            if !model.updates.isEmpty {
+            if !model.updates.isEmpty || !model.proposals.isEmpty {
                 let style = InboxStyle(copy, .updatesHeading)
                 Text(copy.updates).font(style.title(ScoutTheme.swipeFont(size: 12, weight: .bold)))
                     .tracking(1).foregroundStyle(style.tokens.foreground ?? ScoutTheme.mint)
                     .padding(style.tokens.padding ?? EdgeInsets())
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack {
+                        ForEach(model.proposals) { invite in
+                            ProposalNotice(invite: invite, open: { model.enter(invite.event) },
+                                           dismiss: { model.dismissProposal(invite.id) })
+                                .containerRelativeFrame(.horizontal) { width, _ in model.proposals.count + model.updates.count == 1 ? width : width * 0.84 }
+                        }
                         ForEach(model.updates) { event in
                             InboxUpdateCard(style: InboxStyle(copy, .updateCard), event: event, open: {
                                 model.enter(event)
                                 dismiss(event)
                             }, dismiss: { dismiss(event) })
-                            .containerRelativeFrame(.horizontal) { width, _ in model.updates.count == 1 ? width : width * 0.84 }
+                            .containerRelativeFrame(.horizontal) { width, _ in model.updates.count + model.proposals.count == 1 ? width : width * 0.84 }
                         }
                     }
                 }
@@ -153,5 +158,32 @@ private struct InboxUpdateCard: View {
             .background(style.tokens.background ?? ScoutTheme.cyan.opacity(0.09), in: style.shape(20))
             .overlay(style.shape(20).stroke((style.tokens.accent ?? ScoutTheme.cyan).opacity(0.25)))
         }
+    }
+}
+
+struct ProposalNotice: View {
+    let invite: MatchInboxModel.Proposal
+    let open, dismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Button(action: open) {
+                HStack(spacing: 12) {
+                    Image(systemName: "calendar.badge.plus").foregroundStyle(ScoutTheme.mint)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Game proposal").font(.caption.bold()).foregroundStyle(ScoutTheme.mint)
+                        Text(invite.name).font(.headline)
+                        Text(invite.start.formatted(date: .abbreviated, time: .shortened)).font(.subheadline)
+                    }
+                    Spacer(minLength: 0)
+                }.contentShape(Rectangle())
+            }
+            Button(action: dismiss) {
+                Image(systemName: "xmark").frame(width: 44, height: 44)
+            }.accessibilityLabel("Dismiss")
+        }
+        .buttonStyle(.plain).foregroundStyle(ScoutTheme.primary)
+        .padding(12).background(ScoutTheme.panel, in: RoundedRectangle(cornerRadius: 22))
+        .overlay(RoundedRectangle(cornerRadius: 22).stroke(ScoutTheme.mint.opacity(0.55)))
     }
 }

@@ -10,6 +10,7 @@ struct ScoutFloatingNavigation: View {
     let width: CGFloat
     let reduceMotion: Bool
     let model: SwipeModel
+    var hasUnread = false
     let decide: (SwipeDecision) -> Void
     private var isSwipe: Bool { selected == .swipe }
     private var compact: Bool { width < 376 }
@@ -39,7 +40,14 @@ struct ScoutFloatingNavigation: View {
                 if !isSwipe || expanded {
                     ForEach(ScoutMainTabs.Tab.allCases, id: \.self) { tab in
                         Button { selected = tab } label: {
-                            ScoutSwipeIcon(tab.icon).frame(maxWidth: .infinity).frame(height: 48)
+                            ScoutSwipeIcon(tab.icon)
+                                .overlay(alignment: .topTrailing) {
+                                    if tab == .messages && hasUnread {
+                                        Circle().fill(selected == tab ? ScoutTheme.inverse : ScoutTheme.mint)
+                                            .frame(width: 9, height: 9).offset(x: 5, y: -3)
+                                            .accessibilityIdentifier("tab.messages.unread")
+                                    }
+                                }.frame(maxWidth: .infinity).frame(height: 48)
                                 .background(selected == tab ? ScoutTheme.mint : .clear, in: RoundedRectangle(cornerRadius: 16))
                         }.foregroundStyle(selected == tab ? ScoutTheme.inverse : ScoutTheme.secondary)
                             .accessibilityLabel(tab.rawValue).accessibilityAddTraits(selected == tab ? .isSelected : [])

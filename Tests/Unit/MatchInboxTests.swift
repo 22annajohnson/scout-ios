@@ -5,6 +5,33 @@ import XCTest
 @MainActor
 final class MatchInboxTests: XCTestCase {
     let user = UUID(uuidString: "10000000-0000-4000-8000-000000000001")!
+    func testProposalAlertAndTimeline() async throws {
+        let id = UUID(), match = InboxTestPayload.matchID
+        let game = try SinglesGame(["gameId": id.uuidString.lowercased(), "startsAt": "2030-01-01T19:00:00Z",
+            "durationMinutes": 60, "court": "Park", "fromMe": false, "actions": [], "status": "confirmed",
+            "remindAt": NSNull(), "createdAt": "2026-12-17T12:00:00Z", "respondedAt": "2026-12-17T12:02:00Z"] as [String: Any])
+        let message = ChatMessage(clientMessageID: UUID(), sequence: 1, fromMe: true, text: "Sure!",
+                                  sentAt: try XCTUnwrap(game.createdAt).addingTimeInterval(60))
+        let entries = ChatEntry.ordered([message], [game])
+        XCTAssertEqual(entries.map(\.id), ["\(id)-false", "text-1", "\(id)-true"])
+        let provider = InboxTestProvider()
+        await provider.invite(id)
+        let inbox = MatchInboxModel(provider: provider)
+        await inbox.refresh(userID: user)
+        var page = try XCTUnwrap(inbox.pages.first)
+        XCTAssertEqual(inbox.proposals.first?.gameID, id)
+        XCTAssertTrue(inbox.hasUnread)
+        inbox.updatePreviews(page, announce: true)
+        XCTAssertEqual(inbox.proposalBanner, page.invites.first?.id)
+        inbox.proposalBanner = nil
+        inbox.updatePreviews(page, announce: true)
+        XCTAssertNil(inbox.proposalBanner)
+        inbox.enter(try XCTUnwrap(page.events.first))
+        page.invites = [.init(gameID: UUID(), matchID: match, start: game.start)]
+        inbox.updatePreviews(page, announce: true)
+        XCTAssertNil(inbox.proposalBanner)
+    }
+
     func testIncomingPreviewDoesNotReplayOrInterruptCurrentThread() async throws {
         let inbox = MatchInboxModel(provider: InboxTestProvider())
         await inbox.refresh(userID: user)
@@ -197,6 +224,8 @@ enum InboxTestPayload {
     }
 }
 private actor InboxTestProvider: MatchInboxProviding, ConversationProviding {
+    var inviteID: UUID?
+    func invite(_ id: UUID) { inviteID = id }
     var attempts: [UUID] = []
     var saved: [UUID: ChatMessage] = [:]
     var revoked = false
@@ -228,6 +257,16 @@ private actor InboxTestProvider: MatchInboxProviding, ConversationProviding {
     func pauseNext() { paused = true }
     func matches(userID: UUID, cursor: UUID?, focus: UUID?) async throws -> MatchInboxPage {
         focuses.append(focus)
+        if let inviteID {
+            let data = try InboxTestPayload.page(user: userID, messaging: true)
+            var payload = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+            var result = payload["result"] as! [String: Any]
+            result["invites"] = [["gameId": inviteID.uuidString.lowercased(),
+                                  "matchId": InboxTestPayload.matchID.uuidString.lowercased(),
+                                  "startsAt": "2030-01-01T19:00:00Z"]]
+            payload["result"] = result
+            return try MatchInboxPage.decode(JSONSerialization.data(withJSONObject: payload), userID: userID, messaging: true)
+        }
         if let item = saved[InboxTestPayload.matchID] {
             let latest: [String: Any] = ["sequence": item.sequence, "text": item.text,
                 "sentAt": item.sentAt.ISO8601Format(), "clientMessageId": item.clientMessageID.uuidString.lowercased(),
