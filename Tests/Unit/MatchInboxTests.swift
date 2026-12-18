@@ -228,6 +228,13 @@ private actor InboxTestProvider: MatchInboxProviding, ConversationProviding {
     func pauseNext() { paused = true }
     func matches(userID: UUID, cursor: UUID?, focus: UUID?) async throws -> MatchInboxPage {
         focuses.append(focus)
+        if let item = saved[InboxTestPayload.matchID] {
+            let latest: [String: Any] = ["sequence": item.sequence, "text": item.text,
+                "sentAt": item.sentAt.ISO8601Format(), "clientMessageId": item.clientMessageID.uuidString.lowercased(),
+                "fromMe": item.fromMe]
+            return try MatchInboxPage.decode(InboxTestPayload.page(user: userID, messaging: true, latest: latest),
+                                             userID: userID, messaging: true)
+        }
         if paused { paused = false; await withCheckedContinuation { continuation = $0; waiting = true } }
         let data = try InboxTestPayload.page(user: userID)
         if offPage && focus == nil {
@@ -411,5 +418,119 @@ extension MatchInboxTests {
             copy["styles"] = ["filter": bad]
             XCTAssertThrowsError(try InboxOverviewCopy(copy))
         }
+    }
+}
+
+@MainActor private final class FakeSignals: MessageSignalSource {
+    let channel = AsyncStream<MessageSignal>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    func subscribe(_ subscription: MessageSubscription) -> AsyncStream<MessageSignal> { channel.stream }
+    func emit(_ signal: MessageSignal) { channel.continuation.yield(signal) }
+}
+
+extension MatchInboxTests {
+    func testPrivateMessageSignalScope() {
+        let key = MessageSubscription(userID: user)
+        let valid = Data(#"{"version":1}"#.utf8)
+        XCTAssertTrue(key.accepts(topic: key.topic, event: "messages_changed", payload: valid))
+        XCTAssertFalse(key.accepts(topic: MessageSubscription(userID: UUID()).topic, event: key.event, payload: valid))
+        XCTAssertFalse(key.accepts(topic: key.topic, event: "other", payload: valid))
+        for raw in [#"{"version":true}"#, #"{"version":2}"#, #"{"version":1,"text":"private"}"#] {
+            XCTAssertFalse(key.accepts(topic: key.topic, event: key.event, payload: Data(raw.utf8)))
+        }
+    }
+
+    func testReconnectAndMessageBurstRefreshOnlyAuthorizedData() async throws {
+        let provider = InboxTestProvider()
+        let model = MatchInboxModel(provider: provider)
+        let source = FakeSignals()
+        await model.refresh(userID: user)
+        model.listen(userID: user, source: source)
+        defer { model.clear() }
+        func seed(_ sequence: Int) async {
+            await provider.seed(ChatMessage(clientMessageID: UUID(), sequence: sequence, fromMe: false,
+                text: "Hello", sentAt: Date()), matchID: InboxTestPayload.matchID)
+        }
+        await seed(1)
+        for _ in 0..<20 { source.emit(.changed) }
+        for _ in 0..<100 where model.incoming == nil { try await Task.sleep(for: .milliseconds(20)) }
+        let notice = try XCTUnwrap(model.incoming)
+        XCTAssertTrue(model.isUnread(notice.event))
+        let count = await provider.focuses.count
+        XCTAssertEqual(count, 2)
+        model.dismissIncoming()
+        source.emit(.connected)
+        for _ in 0..<100 {
+            if await provider.focuses.count > count && !model.loading { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let reconnected = await provider.focuses.count
+        XCTAssertEqual(reconnected, 3)
+        XCTAssertNil(model.incoming)
+        model.enter(notice.event)
+        await seed(2)
+        source.emit(.changed)
+        for _ in 0..<100 where model.thread?.model.messages.last?.sequence != 2 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(model.thread?.model.messages.last?.sequence, 2)
+        XCTAssertNil(model.incoming)
+    }
+
+    func testLateSignalCannotRestoreSignedOutOrPreviousAccount() async throws {
+        let provider = InboxTestProvider()
+        let model = MatchInboxModel(provider: provider)
+        let old = FakeSignals(), new = FakeSignals()
+        await model.refresh(userID: user)
+        model.listen(userID: user, source: old)
+        await provider.pauseNext()
+        old.emit(.changed)
+        for _ in 0..<100 {
+            if await provider.waiting { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let paused = await provider.waiting
+        XCTAssertTrue(paused)
+        let other = UUID()
+        await model.refresh(userID: other)
+        await provider.resume()
+        old.emit(.changed)
+        model.listen(userID: other, source: new)
+        try await Task.sleep(for: .milliseconds(250))
+        XCTAssertEqual(model.pages.first?.userID, other)
+        model.clear()
+        new.emit(.connected)
+        try await Task.sleep(for: .milliseconds(250))
+        XCTAssertTrue(model.pages.isEmpty)
+        let calls = await provider.focuses.count
+        XCTAssertEqual(calls, 3)
+    }
+}
+
+extension MatchInboxTests {
+    func testCommitDuringRefreshIsNotDroppedAndBackgroundStopsDelivery() async throws {
+        let provider = InboxTestProvider()
+        let model = MatchInboxModel(provider: provider)
+        let source = FakeSignals()
+        await model.refresh(userID: user)
+        model.listen(userID: user, source: source)
+        await provider.pauseNext()
+        source.emit(.changed)
+        for _ in 0..<100 {
+            if await provider.waiting { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let paused = await provider.waiting
+        XCTAssertTrue(paused)
+        source.emit(.changed)
+        await provider.resume()
+        for _ in 0..<100 {
+            if await provider.focuses.count == 3 { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        model.stopListening()
+        source.emit(.connected)
+        try await Task.sleep(for: .milliseconds(250))
+        let calls = await provider.focuses.count
+        XCTAssertEqual(calls, 3)
     }
 }

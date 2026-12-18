@@ -117,7 +117,63 @@ public final class MatchInboxModel {
         return event.unread && !acknowledged.contains(.init(id: event.id, kind: .inbox))
     }
     public func image(_ event: MatchEvent) -> Data? { event.photoID.flatMap { photos[PhotoKey(eventID: event.id, photoID: $0)] } }
+    @ObservationIgnored private var listener: Task<Void, Never>?
+    @ObservationIgnored private var refreshWorker: Task<Void, Never>?
+    private var subscriptionID = UUID()
+    private var invalidation = 0
+
+    func stopListening() {
+        subscriptionID = UUID()
+        listener?.cancel()
+        listener = nil
+        refreshWorker?.cancel()
+        refreshWorker = nil
+    }
+
+    func listen(userID: UUID, source: any MessageSignalSource) {
+        stopListening()
+        guard self.userID == userID, !unauthorized else { return }
+        let token = subscriptionID
+        let stream = source.subscribe(MessageSubscription(userID: userID))
+        listener = Task { [weak self] in
+            for await _ in stream {
+                guard let self, !Task.isCancelled, subscriptionID == token else { return }
+                scheduleRefresh(userID: userID, token: token)
+            }
+        }
+    }
+
+    // Coalesce bursts, but retain a trailing refresh if a commit raced the HTTP read.
+    private func scheduleRefresh(userID: UUID, token: UUID) {
+        invalidation &+= 1
+        guard refreshWorker == nil else { return }
+        refreshWorker = Task { [weak self] in
+            defer { if self?.subscriptionID == token { self?.refreshWorker = nil } }
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+                guard let self, subscriptionID == token, !unauthorized else { return }
+                guard !loading, thread?.model.history != .loading else { continue }
+                let version = invalidation
+                await refresh(userID: userID)
+                guard subscriptionID == token, !Task.isCancelled, !unauthorized else { return }
+                if let active = thread?.model {
+                    if active.history == .loading { continue }
+                    await active.refresh()
+                }
+                if invalidation == version { return }
+            }
+        }
+    }
+
+    func startForeground(userID: UUID) {
+        if self.userID != userID { clear(); self.userID = userID }
+        if let source = provider as? any MessageSignalSource {
+            listen(userID: userID, source: source)
+        }
+    }
+
     public func clear() {
+        stopListening()
         thread?.model.clear()
         thread = nil
         unfinished.values.forEach { $0.clear() }

@@ -265,8 +265,10 @@ public struct ScoutMainTabs: View {
                     }, dismiss: { Task { await inbox.acknowledge(event, kind: .banner) } })
                 }
             }
-            .task(id: scenePhase) {
-                guard scenePhase == .active, let inbox else { return }
+            .task(id: scenePhase == .active ? userID : nil) {
+                guard !Task.isCancelled, let inbox else { return }
+                guard scenePhase == .active else { inbox.stopListening(); return }
+                inbox.startForeground(userID: userID)
                 while !Task.isCancelled {
                     model.resumePending()
                     await inbox.refresh(userID: userID)
