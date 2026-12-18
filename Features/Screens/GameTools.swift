@@ -15,9 +15,23 @@ final class GameTools {
     let userID, matchID: UUID
     private(set) var state = State.idle
     private(set) var page: GamePage?
+    private(set) var replacement: SinglesGame?
+
+    func select(_ action: GameAction, for game: SinglesGame) async {
+        guard canEdit, game.actions.contains(action) else { return }
+        switch action {
+        case .reschedule:
+            replacement = game
+            sheet = .proposal
+        case .cancel: await perform(.respond(game.id, .cancel))
+        case .accept, .decline: await perform(.respond(game.id, action))
+        }
+    }
+
     var sheet: Sheet? {
         didSet {
             guard sheet == nil else { return }
+            replacement = nil
             switch state {
             case .checking, .failed(_, .busy), .failed(_, .loadFailed), .failed(_, .invalidInput), .failed(_, .closed):
                 revision += 1
@@ -111,17 +125,27 @@ struct GameToolsSheet: View {
     @State private var minutes = 60
     @State private var court = ""
 
+    private var title: GamePage.Label {
+        tools.replacement != nil ? .reschedule : tools.sheet == .proposal ? .sheetTitle : .tools
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 HStack {
-                    Text(page[tools.sheet == .proposal ? .sheetTitle : .tools]).font(ScoutTheme.font(.headline))
+                    Text(page[title]).font(ScoutTheme.font(.headline))
                     Spacer()
                     Button { tools.sheet = nil } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
                         .accessibilityLabel(page[.closeLabel])
                 }
                 if tools.sheet == .proposal {
-                    proposal
+                    proposal.onAppear {
+                        if let original = tools.replacement {
+                            start = original.start
+                            minutes = original.minutes
+                            court = original.court
+                        }
+                    }
                 } else {
                     Button { tools.sheet = .proposal } label: {
                         Label(page[.propose], systemImage: "calendar.badge.plus").frame(maxWidth: .infinity, alignment: .leading)
@@ -148,7 +172,7 @@ struct GameToolsSheet: View {
     }
 
     private var proposal: some View {
-        let slot = GameCommand.check(start, minutes)
+        let slot = GameCommand.check(start, minutes, replacing: tools.replacement?.id)
         let venue = court.trimmingCharacters(in: .whitespacesAndNewlines)
         return VStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 12) {
@@ -172,10 +196,10 @@ struct GameToolsSheet: View {
             TextField(page[.court], text: $court).padding().background(ScoutTheme.panel, in: RoundedRectangle(cornerRadius: 16))
                 .accessibilityIdentifier("games.court")
             Button {
-                let command = GameCommand.propose(UUID(), start, minutes, venue)
+                let command = GameCommand.propose(UUID(), start, minutes, venue, replacing: tools.replacement?.id)
                 Task { await tools.perform(command) }
             } label: {
-                Text(page[.propose]).font(.headline).foregroundStyle(ScoutTheme.canvas)
+                Text(page[tools.replacement == nil ? .propose : .reschedule]).font(.headline).foregroundStyle(ScoutTheme.canvas)
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .background(LinearGradient(colors: [ScoutTheme.mint, ScoutTheme.cyan], startPoint: .leading, endPoint: .trailing), in: Capsule())
             }
@@ -193,9 +217,19 @@ struct GameCard: View {
     let game: SinglesGame
     let page: GamePage
     let tools: GameTools
+    private var title: GamePage.Label {
+        switch game.status {
+        case .pending: game.replacesGameID == nil ? .pending : .replacementPending
+        case .confirmed: .confirmed
+        case .declined: .declined
+        case .cancelled: .cancelled
+        case .rescheduled: .rescheduled
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(page[game.status == .pending ? .pending : game.status == .confirmed ? .confirmed : .declined])
+            Text(page[title])
                 .font(ScoutTheme.font(.label)).foregroundStyle(ScoutTheme.mint)
             Text(verbatim: game.court).font(ScoutTheme.font(.body))
             Text(game.start..<game.start.addingTimeInterval(Double(game.minutes * 60)), format: .interval.day().month().hour().minute())
@@ -203,16 +237,50 @@ struct GameCard: View {
             if let reminder = game.remindAt, reminder <= Date.now, game.start > Date.now {
                 Text(page[.reminder]).foregroundStyle(ScoutTheme.cyan)
             }
-            HStack {
-                ForEach(game.actions, id: \.rawValue) { action in
-                    Button(page[action == .accept ? .accept : .decline]) {
-                        Task { await tools.perform(.respond(game.id, action)) }
-                    }.buttonStyle(.bordered).disabled(!tools.canEdit)
-                }
-            }
+            GameControls(game: game, page: page, tools: tools)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding().background(ScoutTheme.panel, in: RoundedRectangle(cornerRadius: 18))
+    }
+}
+
+struct GameControls: View {
+    let game: SinglesGame
+    let page: GamePage
+    let tools: GameTools
+
+    private func label(_ action: GameAction) -> GamePage.Label {
+        switch action {
+        case .accept: .accept
+        case .decline: .decline
+        case .cancel: .cancelGame
+        case .reschedule: .reschedule
+        }
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack { buttons }.fixedSize(horizontal: true, vertical: false)
+            VStack(alignment: .leading) { buttons }
+        }
+        .buttonStyle(.bordered)
+        .disabled(!tools.canEdit)
+        .confirmationDialog(page[.cancelGame], isPresented: $confirmCancel, titleVisibility: .visible) {
+            Button(page[.cancelGame], role: .destructive) {
+                Task { await tools.select(.cancel, for: game) }
+            }.accessibilityIdentifier("games.confirmCancellation")
+        } message: { Text(verbatim: game.court) }
+    }
+
+    @State private var confirmCancel = false
+
+    private var buttons: some View {
+        ForEach(game.actions, id: \.rawValue) { action in
+            Button(page[label(action)]) {
+                if action == .cancel { confirmCancel = true }
+                else { Task { await tools.select(action, for: game) } }
+            }
+        }
     }
 }
 

@@ -206,14 +206,14 @@ private struct GameExchange: View {
         return VStack(alignment: .leading, spacing: 7) {
             HStack {
                 if accepted { Image(systemName: "checkmark.circle.fill").accessibilityHidden(true) }
-                Text(accepted ? "Accepted game" : page[.pending]).font(.subheadline.bold())
+                Text(page[accepted ? .confirmed : .pending]).font(.subheadline.bold())
             }.foregroundStyle(accepted ? ScoutTheme.mint : ScoutTheme.cyan)
             if !mine, let peer { Text(verbatim: peer).font(.caption.bold()) }
             Text(game.start..<game.start.addingTimeInterval(Double(game.minutes * 60)),
                  format: .interval.day().month().hour().minute()).font(.headline)
             Text(verbatim: game.court).font(.subheadline).foregroundStyle(ScoutTheme.secondary)
             if accepted {
-                Text(page[.confirmed]).font(.caption).foregroundStyle(ScoutTheme.mint)
+                GameControls(game: game, page: page, tools: tools)
                 if let reminder = game.remindAt, reminder <= Date.now, game.start > Date.now {
                     Text(page[.reminder]).foregroundStyle(ScoutTheme.cyan)
                 }

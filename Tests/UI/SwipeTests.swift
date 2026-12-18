@@ -561,9 +561,23 @@ extension SwipeTests {
         XCTAssertTrue(app.buttons["Accept"].waitForExistence(timeout: 5))
         app.buttons["Accept"].tap()
         XCTAssertTrue(app.staticTexts["Game confirmed"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.staticTexts.matching(identifier: "Accepted game").count, 1)
+        XCTAssertEqual(app.staticTexts.matching(identifier: "Game confirmed").count, 1)
         XCTAssertTrue(app.otherElements["games.accepted.outgoing"].exists)
         XCTAssertTrue(app.otherElements["games.proposal.incoming"].exists)
+        app.buttons["Reschedule"].firstMatch.tap()
+        let replacement = app.textFields["games.court"]
+        XCTAssertTrue(replacement.waitForExistence(timeout: 5))
+        XCTAssertEqual(replacement.value as? String, "Riverside")
+        let change = app.buttons["games.submit"]
+        XCTAssertTrue(change.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        change.tap()
+        XCTAssertTrue(app.staticTexts["New time proposed"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Game confirmed"].exists)
+        app.buttons["Cancel game"].firstMatch.tap()
+        let confirm = app.buttons["games.confirmCancellation"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 4))
+        confirm.tap()
+        XCTAssertTrue(app.staticTexts["Cancelled"].firstMatch.waitForExistence(timeout: 5))
         app.buttons["chat.tools"].tap()
         app.buttons["games.propose"].tap()
         let field = app.textFields["games.court"]

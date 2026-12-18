@@ -295,24 +295,35 @@ extension SwipePreviewProvider: GameProviding {
             "busy":"Time unavailable", "tools":"Game tools", "date":"Date", "time":"Time", "duration":"Minutes",
             "court":"Court", "cancel":"Cancel", "retry":"Retry", "sheetTitle":"Propose a singles game",
             "closeLabel":"Close", "loadFailed":"Load failed", "saveFailed":"Save failed", "unavailable":"Unavailable",
-            "invalidInput":"Check your input", "closed":"Closed"]
+            "invalidInput":"Check your input", "closed":"Closed", "reschedule":"Reschedule",
+            "cancelGame":"Cancel game", "cancelled":"Cancelled", "rescheduled":"Rescheduled",
+            "replacementPending":"New time proposed"]
         let future = Date(timeIntervalSince1970: floor(Date.now.timeIntervalSince1970 / 60) * 60 + 86400)
         var games = schedules[matchID] ?? [["gameId": UUID().uuidString.lowercased(), "court":"Riverside",
             "startsAt":future.ISO8601Format(), "durationMinutes":60, "fromMe":false, "actions":["accept","decline"],
-            "status":"pending", "remindAt":NSNull()]]
+            "status":"pending", "remindAt":NSNull(), "replacesGameId":NSNull()]]
         var free: Any = NSNull()
         switch command {
         case .list: break
         case .check: free = true
-        case .propose(let id, let start, let minutes, let court):
+        case .propose(let id, let start, let minutes, let court, let original):
             if !games.contains(where: { $0["gameId"] as? String == id.uuidString.lowercased() }) {
                 games.insert(["gameId":id.uuidString.lowercased(), "court":court, "startsAt":start.ISO8601Format(),
-                    "durationMinutes":minutes, "fromMe":true, "actions":[], "status":"pending", "remindAt":NSNull()], at: 0)
+                    "durationMinutes":minutes, "fromMe":true, "actions":[], "status":"pending", "remindAt":NSNull(), "replacesGameId":NSNull()], at: 0)
+                if let original, let i = games.firstIndex(where: { $0["gameId"] as? String == original.uuidString.lowercased() }) {
+                    games[0]["replacesGameId"] = original.uuidString.lowercased()
+                    games[i]["actions"] = ["cancel"]
+                }
             }
         case .respond(let id, let action):
             guard let index = games.firstIndex(where: { $0["gameId"] as? String == id.uuidString.lowercased() }) else { throw GameFailure.closed }
-            games[index]["status"] = action == .accept ? "confirmed" : "declined"
-            games[index]["actions"] = []
+            games[index]["status"] = action == .accept ? "confirmed" : action == .cancel ? "cancelled" : "declined"
+            games[index]["actions"] = action == .accept ? ["reschedule", "cancel"] : []
+            if action == .cancel {
+                for i in games.indices where games[i]["replacesGameId"] as? String == id.uuidString.lowercased() {
+                    games[i]["status"] = "cancelled"
+                }
+            }
         }
         schedules[matchID] = games
         let result: [String: Any] = ["userId":userID.uuidString.lowercased(), "matchId":matchID.uuidString.lowercased(),
