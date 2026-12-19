@@ -5,6 +5,24 @@ import XCTest
 @MainActor
 final class ProfileModelTests: XCTestCase {
     let actor = UUID(uuidString: "10000000-0000-4000-8000-000000000001")!
+    func testLatePhotoCannotReplaceNewPrimaryOrClearItAfterSignOut() async throws {
+        let provider = try ProfileTestProvider(data: ContractTestSupport.fixture("profile-builder"))
+        let model = ProfileModel(provider: provider, store: ProfileMemoryStore())
+        await model.load(userID: actor)
+        let old = UUID(), new = UUID()
+        model.edit(.photosBio, deferSync: true) { $0.photoIds = [old, new] }
+        await provider.pausePhoto(old)
+        let first = Task { await model.refreshPrimaryPhoto() }
+        await provider.waitUntilPaused()
+        model.edit(.photosBio, deferSync: true) { $0.photoIds = [new, old] }
+        await model.refreshPrimaryPhoto()
+        await provider.resume()
+        await first.value
+        XCTAssertEqual(model.primaryPhoto, Data(new.uuidString.utf8))
+        model.clear()
+        XCTAssertNil(model.primaryPhoto)
+    }
+
     func testRadiusRetryKeepsPrivateEditsAndSurvivesRelaunch() async throws {
         let provider = try ProfileTestProvider(data: ContractTestSupport.fixture("profile-builder"), loseFirstResponse: true)
         let store = ProfileMemoryStore()
@@ -282,7 +300,16 @@ actor ProfileTestProvider: ProfileProviding {
         bytes = try JSONSerialization.data(withJSONObject: root)
         return try .decode(bytes, userID: userID)
     }
-    func photo(_ photoID: UUID, userID: UUID) async throws -> Data { throw ScreenFailure.unavailable }
+    private var pausedPhoto: UUID?
+    func pausePhoto(_ id: UUID) { pausedPhoto = id }
+    func photo(_ photoID: UUID, userID: UUID) async throws -> Data {
+        if pausedPhoto == photoID {
+            await withCheckedContinuation { continuation in
+                self.continuation = continuation; waiting?.resume(); waiting = nil
+            }
+        }
+        return Data(photoID.uuidString.utf8)
+    }
     func waitUntilPaused() async {
         if continuation != nil { return }
         await withCheckedContinuation { waiting = $0 }

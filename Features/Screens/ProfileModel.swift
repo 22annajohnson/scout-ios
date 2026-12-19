@@ -16,6 +16,15 @@ public final class ProfileModel {
     public var draft: ProfileDraft? { local?.draft }
     public var section: ProfileSection { local?.section ?? .overview }
     public var canSwipe: Bool { snapshot?.canSwipe == true }
+    private(set) var primaryPhoto: Data?
+    func refreshPrimaryPhoto() async {
+        primaryPhoto = nil
+        guard let id = draft?.photoIds.first else { return }
+        let data = try? await photo(id)
+        guard !Task.isCancelled, draft?.photoIds.first == id, let data else { return }
+        primaryPhoto = data
+    }
+
     private let provider: any ProfileProviding
     private let store: any ProfileDraftStoring
     private var userID: UUID?
@@ -33,7 +42,7 @@ public final class ProfileModel {
         radiusAttempt = nil
         syncPolicy = .automatic
         debounce?.cancel(); debounce = nil; drainTask?.cancel(); drainTask = nil; generation = UUID(); userID = nil
-        snapshot = nil; local = nil; phase = .idle; message = nil; fieldErrors = [:]
+        primaryPhoto = nil; snapshot = nil; local = nil; phase = .idle; message = nil; fieldErrors = [:]
     }
     public func load(userID: UUID) async {
         if self.userID != userID { clear(); self.userID = userID }
