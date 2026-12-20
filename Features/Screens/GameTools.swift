@@ -141,7 +141,7 @@ struct GameToolsSheet: View {
                 if tools.sheet == .proposal {
                     proposal.onAppear {
                         if let original = tools.replacement {
-                            start = original.start
+                            start = GameSlots.rescheduleStart(original.start)
                             minutes = original.minutes
                             court = original.court
                         }
@@ -285,6 +285,12 @@ struct GameControls: View {
 }
 
 enum GameSlots {
+    // The server steps by 15 minutes from the requested start. Older games
+    // can be off-grid, which would shift every returned conflict.
+    static func rescheduleStart(_ original: Date) -> Date {
+        roundUp(original)
+    }
+
     static func roundUp(_ date: Date) -> Date {
         Date(timeIntervalSince1970: ceil(date.timeIntervalSince1970 / 900) * 900)
     }

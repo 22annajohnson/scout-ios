@@ -437,6 +437,18 @@ private actor LostGameResponse: GameProviding {
 }
 
 extension MatchInboxTests {
+    func testOffGridRescheduleUsesVisibleQuarterHoursForBusyChecks() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let original = try XCTUnwrap(calendar.date(from: DateComponents(year: 2030, month: 5, day: 12, hour: 19, minute: 7)))
+        let start = GameSlots.rescheduleStart(original)
+        XCTAssertEqual(start, original.addingTimeInterval(8 * 60))
+        XCTAssertEqual(GameSlots.rescheduleStart(start), start)
+        let slots = GameSlots.day(containing: start, calendar: calendar)
+        XCTAssertTrue(slots.contains(start))
+        XCTAssertTrue(slots.contains(start.addingTimeInterval(-900)))
+    }
+
     func testQuarterHourStartsIncludeEveningsAndRespectClockChanges() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
