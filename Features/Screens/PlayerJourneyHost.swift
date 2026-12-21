@@ -11,7 +11,6 @@ struct PlayerJourneyHost: View {
     let currentPhoto: Data?
     let signOut: () async -> Void
     @State private var model: ProfileModel
-    @State private var profilePhoto: Data?
     @State private var publication = 0
     @State private var editing = false
     @State private var initialRouteChosen = false
@@ -28,7 +27,7 @@ struct PlayerJourneyHost: View {
     var body: some View {
         Group {
             if model.snapshot != nil {
-                ScoutMainTabs(userID: userID, provider: swipe, currentPhoto: profilePhoto ?? currentPhoto,
+                ScoutMainTabs(userID: userID, provider: swipe, currentPhoto: model.primaryPhoto ?? currentPhoto,
                     profileEntryLabel: model.snapshot?.messages[.entryLabel], profileReady: model.canSwipe, publication: publication,
                     saveRadius: radiusSaver, openProfile: {
                         editing = true
@@ -59,8 +58,7 @@ struct PlayerJourneyHost: View {
                 }.padding(24).background(ScoutAtmosphere())
             }
         }.task(id: model.draft?.photoIds.first) {
-            profilePhoto = nil
-            if let id = model.draft?.photoIds.first { profilePhoto = try? await model.photo(id) }
+            await model.refreshPrimaryPhoto()
         }.task(id: userID) { await model.load(userID: userID); route() }
             .onChange(of: model.phase == .unauthorized) { _, value in if value { Task { model.clear(); await signOut() } } }
             .onDisappear { model.clear() }
