@@ -33,6 +33,21 @@ final class MatchInboxTests: XCTestCase {
         XCTAssertThrowsError(try decode(replacement, "pending", ["reschedule"], reminder: false))
     }
 
+    func testTerminalGameUpdateFollowsInterveningText() throws {
+        for status in ["cancelled", "declined", "rescheduled"] {
+            let game = try SinglesGame(["gameId": UUID().uuidString.lowercased(), "replacesGameId": NSNull(),
+                "startsAt": "2030-01-01T19:00:00Z", "durationMinutes": 60, "court": "Park", "fromMe": false,
+                "actions": [], "status": status, "remindAt": NSNull(),
+                "createdAt": "2026-12-17T12:00:00Z", "respondedAt": "2026-12-17T12:02:00Z"] as [String: Any])
+            let text = ChatMessage(clientMessageID: UUID(), sequence: 1, fromMe: false, text: "Plans changed",
+                                   sentAt: try XCTUnwrap(game.createdAt).addingTimeInterval(60))
+            let entries = ChatEntry.ordered([text], [game])
+            XCTAssertEqual(entries.count, 2)
+            XCTAssertEqual(entries.first?.id, "text-1", status)
+            XCTAssertEqual(entries.last?.date, game.respondedAt, status)
+        }
+    }
+
     func testProposalAlertAndTimeline() async throws {
         let id = UUID(), match = InboxTestPayload.matchID
         let game = try SinglesGame(["gameId": id.uuidString.lowercased(), "startsAt": "2030-01-01T19:00:00Z",
