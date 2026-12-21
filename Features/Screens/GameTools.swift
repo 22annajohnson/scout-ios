@@ -309,6 +309,7 @@ private struct QuarterHourGrid: View {
 
     var body: some View {
         let slots = GameSlots.day(containing: start)
+        let offsets = GameSlots.repeatedOffsets(slots, calendar: .current)
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: size.isAccessibilitySize ? 2 : 4), spacing: 8) {
@@ -316,8 +317,14 @@ private struct QuarterHourGrid: View {
                         let blocked = busy.contains(time) || time <= Date.now || (loaded && start == time && selectedBusy)
                         let selected = start == time && !blocked
                         Button { start = time } label: {
-                            Text(time, style: .time).font(.caption.weight(.semibold))
-                                .lineLimit(1).minimumScaleFactor(0.7).strikethrough(blocked)
+                            VStack(spacing: 2) {
+                                Text(time, style: .time).font(.caption.weight(.semibold))
+                                    .lineLimit(1).minimumScaleFactor(0.7).strikethrough(blocked)
+                                if let offset = offsets[time] {
+                                    Text(verbatim: offset).font(.caption2).fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                                .accessibilityElement(children: .combine)
                                 .frame(maxWidth: .infinity, minHeight: 44)
                                 .foregroundStyle(selected ? ScoutTheme.canvas : ScoutTheme.primary)
                                 .background(selected ? ScoutTheme.mint : Color.white.opacity(0.07),
@@ -366,5 +373,23 @@ private struct GameWeek: View {
                 }
             }
         }
+    }
+}
+
+extension GameSlots {
+    /// Both occurrences of a repeated clock time must remain selectable by instant.
+    static func repeatedOffsets(_ slots: [Date], calendar: Calendar) -> [Date: String] {
+        guard let first = slots.first, let last = slots.last,
+              calendar.timeZone.secondsFromGMT(for: first) > calendar.timeZone.secondsFromGMT(for: last)
+        else { return [:] }
+        let groups = Dictionary(grouping: slots) { calendar.dateComponents([.hour, .minute], from: $0) }
+        let formatter = DateFormatter()
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "OOOO"
+        var offsets: [Date: String] = [:]
+        for repeated in groups.values where repeated.count > 1 {
+            for date in repeated { offsets[date] = formatter.string(from: date) }
+        }
+        return offsets
     }
 }
