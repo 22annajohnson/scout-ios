@@ -601,3 +601,22 @@ extension MatchInboxTests {
         XCTAssertEqual(calls, 3)
     }
 }
+
+extension MatchInboxTests {
+    func testRepeatedClockTimesHaveDistinctOffsetsOnlyWhenNeeded() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        for (month, day, count) in [(3, 8, 0), (11, 1, 8), (12, 17, 0)] {
+            let midnight = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: month, day: day)))
+            let slots = GameSlots.day(containing: midnight, calendar: calendar)
+            let offsets = GameSlots.repeatedOffsets(slots, calendar: calendar)
+            XCTAssertEqual(offsets.count, count)
+            guard count > 0 else { continue }
+            for index in 4...7 {
+                XCTAssertEqual(calendar.component(.hour, from: slots[index]), 1)
+                XCTAssertEqual(calendar.component(.hour, from: slots[index+4]), 1)
+                XCTAssertNotEqual(try XCTUnwrap(offsets[slots[index]]), try XCTUnwrap(offsets[slots[index+4]]))
+            }
+        }
+    }
+}
