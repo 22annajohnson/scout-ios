@@ -135,8 +135,7 @@ struct GameToolsSheet: View {
                 HStack {
                     Text(page[title]).font(ScoutTheme.font(.headline))
                     Spacer()
-                    Button { tools.sheet = nil } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
-                        .accessibilityLabel(page[.closeLabel])
+                    ScoutDismissButton(label: page[.closeLabel]) { tools.sheet = nil }
                 }
                 if tools.sheet == .proposal {
                     proposal.onAppear {

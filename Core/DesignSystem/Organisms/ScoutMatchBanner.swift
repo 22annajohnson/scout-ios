@@ -25,8 +25,9 @@ public struct ScoutMatchBanner: View {
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel("\(category). \(title). \(detail). \(openLabel)")
-            Button(action: dismiss) { Image(systemName: "xmark").font(.system(size: 16, weight: .medium)).frame(width: 44, height: 44) }
-                .buttonStyle(.plain).foregroundStyle(ScoutTheme.primary).accessibilityLabel(dismissLabel)
+            ScoutDismissButton(label: dismissLabel, action: dismiss)
+                .font(.system(size: 16, weight: .medium))
+                .buttonStyle(.plain).foregroundStyle(ScoutTheme.primary)
         }.padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 14)
             .background(ScoutTheme.panel, in: RoundedRectangle(cornerRadius: 24))
             .overlay(RoundedRectangle(cornerRadius: 24).stroke(ScoutTheme.mint, lineWidth: 1))

@@ -567,6 +567,14 @@ extension SwipeTests {
         app.buttons["Reschedule"].firstMatch.tap()
         let replacement = app.textFields["games.court"]
         XCTAssertTrue(replacement.waitForExistence(timeout: 5))
+        let close = app.buttons["Close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        XCTAssertGreaterThanOrEqual(close.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(close.frame.height, 44)
+        close.tap()
+        XCTAssertTrue(replacement.waitForNonExistence(timeout: 5))
+        app.buttons["Reschedule"].firstMatch.tap()
+        XCTAssertTrue(replacement.waitForExistence(timeout: 5))
         XCTAssertEqual(replacement.value as? String, "Riverside")
         let change = app.buttons["games.submit"]
         XCTAssertTrue(change.wait(for: \.isEnabled, toEqual: true, timeout: 5))

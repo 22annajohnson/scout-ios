@@ -21,7 +21,7 @@ struct InboxOverview: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack {
                         ForEach(model.proposals) { invite in
-                            ProposalNotice(invite: invite, open: { model.enter(invite.event) },
+                            ProposalNotice(invite: invite, dismissLabel: copy.dismissLabel ?? "Dismiss", open: { model.enter(invite.event) },
                                            dismiss: { model.dismissProposal(invite.id) })
                                 .containerRelativeFrame(.horizontal) { width, _ in model.proposals.count + model.updates.count == 1 ? width : width * 0.84 }
                         }
@@ -163,6 +163,7 @@ private struct InboxUpdateCard: View {
 
 struct ProposalNotice: View {
     let invite: MatchInboxModel.Proposal
+    let dismissLabel: String
     let open, dismiss: () -> Void
 
     var body: some View {
@@ -178,9 +179,7 @@ struct ProposalNotice: View {
                     Spacer(minLength: 0)
                 }.contentShape(Rectangle())
             }
-            Button(action: dismiss) {
-                Image(systemName: "xmark").frame(width: 44, height: 44)
-            }.accessibilityLabel("Dismiss")
+            ScoutDismissButton(label: dismissLabel, action: dismiss)
         }
         .buttonStyle(.plain).foregroundStyle(ScoutTheme.primary)
         .padding(12).background(ScoutTheme.panel, in: RoundedRectangle(cornerRadius: 22))
