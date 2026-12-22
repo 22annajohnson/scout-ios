@@ -247,7 +247,7 @@ public struct ScoutMainTabs: View {
             .overlay(alignment: .top) {
                 if scenePhase == .active, model.confirmedMatch == nil, let inbox,
                    let invite = inbox.proposals.first(where: { $0.id == inbox.proposalBanner }) {
-                    ProposalNotice(invite: invite, open: {
+                    ProposalNotice(invite: invite, dismissLabel: inbox.pages.first?.overview?.dismissLabel ?? "Dismiss", open: {
                         inbox.leaveThread()
                         selected = .messages
                         inbox.enter(invite.event)

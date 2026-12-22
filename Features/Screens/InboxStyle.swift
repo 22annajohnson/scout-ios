@@ -44,10 +44,8 @@ struct IncomingMessageBanner: View {
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            Button { inbox.dismissIncoming() } label: {
-                Image(systemName: "xmark").frame(width: 44, height: 44)
-                    .foregroundStyle(style.tokens.accent ?? ScoutTheme.primary)
-            }.accessibilityLabel(copy?.dismissLabel ?? "Dismiss")
+            ScoutDismissButton(label: copy?.dismissLabel ?? "Dismiss") { inbox.dismissIncoming() }
+                .foregroundStyle(style.tokens.accent ?? ScoutTheme.primary)
         }
         .buttonStyle(.plain)
         .padding(style.tokens.padding ?? EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
