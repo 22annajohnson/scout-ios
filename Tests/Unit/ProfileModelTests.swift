@@ -5,6 +5,23 @@ import XCTest
 @MainActor
 final class ProfileModelTests: XCTestCase {
     let actor = UUID(uuidString: "10000000-0000-4000-8000-000000000001")!
+    func testSignOutDuringPrimaryPhotoReadDropsLateResult() async throws {
+        let provider = try ProfileTestProvider(data: ContractTestSupport.fixture("profile-builder"))
+        let model = ProfileModel(provider: provider, store: ProfileMemoryStore())
+        await model.load(userID: actor)
+        let photo = UUID()
+        model.edit(.photosBio, deferSync: true) { $0.photoIds = [photo] }
+        try XCTUnwrap(model.draft?.photoIds.first)
+        await provider.pausePhoto(photo)
+        let read = Task { await model.refreshPrimaryPhoto() }
+        await provider.waitUntilPaused()
+        model.clear()
+        await provider.resume()
+        await read.value
+        XCTAssertNil(model.primaryPhoto)
+        XCTAssertNil(model.draft)
+    }
+
     func testLatePhotoCannotReplaceNewPrimaryOrClearItAfterSignOut() async throws {
         let provider = try ProfileTestProvider(data: ContractTestSupport.fixture("profile-builder"))
         let model = ProfileModel(provider: provider, store: ProfileMemoryStore())
