@@ -23,6 +23,24 @@ final class ProfileModelTests: XCTestCase {
         XCTAssertNil(model.primaryPhoto)
     }
 
+    func testUnsavedProfileKeepsServerEditingLabel() async throws {
+        let fixture = try ContractTestSupport.fixture("profile-builder")
+        var root = try XCTUnwrap(JSONSerialization.jsonObject(with: fixture) as? [String: Any])
+        var result = try XCTUnwrap(root["result"] as? [String: Any])
+        var messages = try XCTUnwrap(result["messages"] as? [String: String])
+        messages["keepEditing"] = "Continue editing"
+        result["messages"] = messages
+        root["result"] = result
+        let provider = try ProfileTestProvider(data: JSONSerialization.data(withJSONObject: root))
+        let model = ProfileModel(provider: provider, store: ProfileMemoryStore())
+        await model.load(userID: actor)
+        model.select(.photosBio)
+        model.edit(.photosBio, deferSync: true) { $0.bio = "Unsaved bio" }
+        XCTAssertTrue(model.hasUnsavedChanges)
+        XCTAssertEqual(model.text(.keepEditing), "Continue editing")
+        model.clear()
+    }
+
     func testRadiusRetryKeepsPrivateEditsAndSurvivesRelaunch() async throws {
         let provider = try ProfileTestProvider(data: ContractTestSupport.fixture("profile-builder"), loseFirstResponse: true)
         let store = ProfileMemoryStore()

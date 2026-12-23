@@ -80,13 +80,13 @@ struct ProfileHost: View {
                         }
                     }
                 }
-                Button("Keep editing", role: .cancel) {}
+                keepEditingButton
             } message: {
                 Text(day == nil ? "Save your changes to your private draft before leaving?" : "Save these times for the selected days before leaving?")
             }
             .confirmationDialog(model.text(.discardTitle), isPresented: $confirmDiscard, titleVisibility: .visible) {
                 Button(model.text(.discard), role: .destructive) { Task { await model.discardLocalChanges() } }
-                Button(model.text(.keepEditing), role: .cancel) { }
+                keepEditingButton
             } message: { Text(model.text(.discardDetail)) }
             .scoutPhotoPicker(presented: $picker, processing: $processing, receive: { raw in
                 defer { preview = nil }
@@ -136,6 +136,10 @@ struct ProfileHost: View {
             }
             .onDisappear { deviceTask?.cancel(); deviceTask = nil; photos = [:] }
     }
+    private var keepEditingButton: some View {
+        Button(model.text(.keepEditing), role: .cancel) { }
+    }
+
     private func leaveEditor() {
         if day != nil { day = nil; ranges = [] }
         else if model.section != .overview { model.select(.overview) }
