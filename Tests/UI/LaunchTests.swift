@@ -55,8 +55,14 @@ final class LaunchTests: XCTestCase {
         app.launchEnvironment["SCOUT_ONBOARDING_FIXTURE"] = "onboarding-v2-basics"
         app.launch()
         XCTAssertTrue(app.textFields["field.First name"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Back"].firstMatch.exists)
         XCTAssertTrue(app.images["brand.scout"].exists)
+        let back = app.buttons["Back"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        XCTAssertGreaterThanOrEqual(back.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(back.frame.height, 44)
+        back.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.1)).tap()
+        // The offline provider rejects submissions, including Back.
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 5))
     }
 
     @MainActor func testSlowOnboardingKeepsScreenVisibleAndUsesBrandedLoading() {
