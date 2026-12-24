@@ -20,8 +20,12 @@ public struct ScoutNavigationHeader: View {
             ScoutLogo(size: logoSize)
             Spacer()
             if let backLabel {
-                Button(action: action) { Text("←").font(ScoutTheme.font(.headline)) }
-                    .frame(width: 44, height: 44).accessibilityLabel(backLabel).disabled(!enabled)
+                Button(action: action) {
+                    Text("←").font(ScoutTheme.font(.headline))
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(backLabel).disabled(!enabled)
             } else {
                 Text(caption).font(ScoutTheme.font(.label))
                     .foregroundStyle(style.foreground ?? ScoutTheme.cyan)
