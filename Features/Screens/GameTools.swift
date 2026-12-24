@@ -234,9 +234,7 @@ struct GameCard: View {
             Text(verbatim: game.court).font(ScoutTheme.font(.body))
             Text(game.start..<game.start.addingTimeInterval(Double(game.minutes * 60)), format: .interval.day().month().hour().minute())
                 .font(ScoutTheme.font(.caption))
-            if let reminder = game.remindAt, reminder <= Date.now, game.start > Date.now {
-                Text(page[.reminder]).foregroundStyle(ScoutTheme.cyan)
-            }
+            GameReminder(game: game, label: page[.reminder])
             GameControls(game: game, page: page, tools: tools)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

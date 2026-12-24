@@ -214,9 +214,7 @@ private struct GameExchange: View {
             Text(verbatim: game.court).font(.subheadline).foregroundStyle(ScoutTheme.secondary)
             if accepted {
                 GameControls(game: game, page: page, tools: tools)
-                if let reminder = game.remindAt, reminder <= Date.now, game.start > Date.now {
-                    Text(page[.reminder]).foregroundStyle(ScoutTheme.cyan)
-                }
+                GameReminder(game: game, label: page[.reminder])
             }
         }
         .frame(maxWidth: 268, alignment: .leading)
