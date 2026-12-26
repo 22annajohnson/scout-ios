@@ -75,6 +75,31 @@ final class MatchInboxTests: XCTestCase {
         XCTAssertNil(inbox.proposalBanner)
     }
 
+    func testOtherProposalBannerDoesNotReplayAnActiveThreadInviteAfterLeaving() async throws {
+        let inbox = MatchInboxModel(provider: InboxTestProvider())
+        await inbox.refresh(userID: user)
+        let first = try XCTUnwrap(inbox.pages.first)
+        let active = try XCTUnwrap(first.events.first)
+        inbox.enter(active)
+        var notification = InboxTestPayload.event(peer: UUID())
+        notification["eventId"] = UUID().uuidString.lowercased()
+        notification["matchId"] = UUID().uuidString.lowercased()
+        let peer = try MatchEvent.decode(notification, userID: user)
+        let start = Date.now.addingTimeInterval(3600)
+        let other = MatchInboxPage.Invite(gameID: UUID(), matchID: peer.matchID, start: start)
+        let current = MatchInboxPage.Invite(gameID: UUID(), matchID: active.matchID, start: start)
+        let page = MatchInboxPage(invites: [other, current], overview: first.overview, userID: user,
+                                  events: [active], notifications: [peer], nextCursor: nil,
+                                  root: first.root, messages: first.messages)
+        inbox.updatePreviews(page, announce: true)
+        XCTAssertEqual(inbox.proposalBanner, other.id)
+
+        inbox.proposalBanner = nil
+        inbox.leaveThread()
+        inbox.updatePreviews(page, announce: true)
+        XCTAssertNil(inbox.proposalBanner)
+    }
+
     func testIncomingPreviewDoesNotReplayOrInterruptCurrentThread() async throws {
         let inbox = MatchInboxModel(provider: InboxTestProvider())
         await inbox.refresh(userID: user)

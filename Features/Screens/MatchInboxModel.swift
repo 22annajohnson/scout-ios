@@ -64,13 +64,15 @@ public final class MatchInboxModel {
     }
 
     func updatePreviews(_ page: MatchInboxPage, announce: Bool) {
+        // Only one banner per refresh, but process every invite in the visible thread.
+        var canAnnounce = announce
         for invite in page.invites {
             if thread?.event.matchID == invite.matchID {
                 opened.insert(invite.id)
                 announced.insert(invite.id)
-            } else if announce && !opened.contains(invite.id) && !dismissed.contains(invite.id) && announced.insert(invite.id).inserted {
+            } else if canAnnounce && !opened.contains(invite.id) && !dismissed.contains(invite.id) && announced.insert(invite.id).inserted {
                 proposalBanner = invite.id
-                break
+                canAnnounce = false
             }
         }
         var newest: Incoming?
