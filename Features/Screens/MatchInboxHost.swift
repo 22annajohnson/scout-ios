@@ -78,7 +78,7 @@ struct MatchInboxFactory: View {
                 let latest = model.latest(event)
                 Button { model.enter(event) } label: {
                     HStack(spacing: row.tokens.spacing ?? style.spacing ?? 12) {
-                        MatchAvatar(data: model.image(event), name: name).frame(width: 48, height: 48)
+                        InboxAvatar(model: model, event: event, name: name).frame(width: 48, height: 48)
                         VStack(alignment: style.alignment ?? .leading, spacing: 4) {
                             Text(name).font(row.title(ScoutTheme.swipeFont(size: 17, weight: .semibold))).foregroundStyle(row.tokens.foreground ?? style.foreground ?? ScoutTheme.primary)
                             Text(verbatim: latest?.text ?? preview).lineLimit(2).font(row.detail(ScoutTheme.swipeFont(size: 13, weight: .medium))).foregroundStyle(row.tokens.secondaryForeground ?? style.secondaryForeground ?? ScoutTheme.secondary)
@@ -93,7 +93,6 @@ struct MatchInboxFactory: View {
                     .accessibilityIdentifier("matches.row.\(id.uuidString.lowercased())")
                     .background(model.selectedEventID == id ? (row.tokens.accent ?? ScoutTheme.mint).opacity(0.08) : .clear, in: row.shape(16))
                     .background(row.tokens.background ?? .clear, in: row.shape(16))
-                    .task(id: event.photoID) { await model.photo(event) }
             }
         }
     }
