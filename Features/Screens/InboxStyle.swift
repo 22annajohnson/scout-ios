@@ -36,7 +36,7 @@ struct IncomingMessageBanner: View {
         HStack(spacing: style.tokens.spacing ?? 12) {
             Button(action: open) {
                 HStack {
-                    MatchAvatar(data: inbox.image(notice.event), name: notice.name).frame(width: 44, height: 44)
+                    InboxAvatar(model: inbox, event: notice.event, name: notice.name).frame(width: 44, height: 44)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(notice.name).font(style.title(.headline)).foregroundStyle(style.tokens.foreground ?? ScoutTheme.mint)
                         Text(verbatim: notice.message.text).lineLimit(2).font(style.detail(.body))

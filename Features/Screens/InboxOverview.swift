@@ -108,14 +108,14 @@ private struct ChatStarter: View {
         let style = InboxStyle(model.pages.first?.overview, .starter)
         Button { model.enter(event) } label: {
             VStack(alignment: .leading, spacing: style.tokens.spacing ?? 6) {
-                MatchAvatar(data: model.image(event), name: name).frame(width: 44, height: 44)
+                InboxAvatar(model: model, event: event, name: name).frame(width: 44, height: 44)
                 Text(name).font(style.title(ScoutTheme.font(.label))).foregroundStyle(style.tokens.foreground ?? ScoutTheme.primary).lineLimit(2)
                 Text(detail).font(style.detail(ScoutTheme.font(.caption))).foregroundStyle(style.tokens.secondaryForeground ?? ScoutTheme.secondary).lineLimit(2)
             }
             .frame(width: 126, alignment: .leading).padding(style.tokens.padding ?? EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
             .background(style.tokens.background ?? ScoutTheme.panel, in: style.shape(18))
         }
-        .buttonStyle(.plain).task(id: event.photoID) { await model.photo(event) }
+        .buttonStyle(.plain)
         .accessibilityIdentifier("matches.row.\(event.id.uuidString.lowercased())")
     }
 }

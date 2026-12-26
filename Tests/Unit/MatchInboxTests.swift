@@ -97,6 +97,25 @@ final class MatchInboxTests: XCTestCase {
         XCTAssertNil(inbox.incoming)
     }
 
+    func testBannerAvatarLoadsWithoutOpeningInboxAndReusesPhoto() async throws {
+        let provider = InboxTestProvider()
+        let photo = UUID()
+        await provider.setAvatar(photo)
+        await provider.seed(ChatMessage(clientMessageID: UUID(), sequence: 1, fromMe: false,
+                                        text: "Hello", sentAt: Date()), matchID: InboxTestPayload.matchID)
+        let inbox = MatchInboxModel(provider: provider)
+        await inbox.refresh(userID: user)
+        let notice = try XCTUnwrap(inbox.incoming)
+        let avatar = InboxAvatar(model: inbox, event: notice.event, name: notice.name)
+        await avatar.load()
+        XCTAssertEqual(inbox.image(notice.event), Data(photo.uuidString.utf8))
+        await avatar.load()
+        let requests = await provider.avatarRequests
+        XCTAssertEqual(requests, 1)
+        inbox.clear()
+        XCTAssertNil(inbox.image(notice.event))
+    }
+
     func testNewFilterWaitsForLastPageBeforeShowingEmptyState() throws {
         let page = try MatchInboxPage.decode(InboxTestPayload.page(user: user), userID: user)
         let event = try XCTUnwrap(page.events.first)
@@ -253,8 +272,9 @@ enum InboxTestPayload {
     static func detail(user: UUID, peer: UUID = peerID, celebration: Bool = true) throws -> MatchEvent {
         try MatchEvent.decodeDetail(JSONSerialization.data(withJSONObject: ["version": 1, "requestId": "test", "result": ["userId": user.uuidString.lowercased(), "event": event(peer: peer, celebration: celebration)]]), userID: user, matchID: matchID)
     }
-    static func page(user: UUID, messaging: Bool = false, latest: [String: Any]? = nil) throws -> Data {
+    static func page(user: UUID, messaging: Bool = false, latest: [String: Any]? = nil, photo: UUID? = nil) throws -> Data {
         var item = event()
+        if let photo { item["photoId"] = photo.uuidString.lowercased() }
         if messaging {
             item["latestMessage"] = (latest as Any?) ?? NSNull()
             item["unreadMessages"] = latest != nil
@@ -314,7 +334,7 @@ private actor InboxTestProvider: MatchInboxProviding, ConversationProviding {
             let latest: [String: Any] = ["sequence": item.sequence, "text": item.text,
                 "sentAt": item.sentAt.ISO8601Format(), "clientMessageId": item.clientMessageID.uuidString.lowercased(),
                 "fromMe": item.fromMe]
-            return try MatchInboxPage.decode(InboxTestPayload.page(user: userID, messaging: true, latest: latest),
+            return try MatchInboxPage.decode(InboxTestPayload.page(user: userID, messaging: true, latest: latest, photo: avatarID),
                                              userID: userID, messaging: true)
         }
         if paused { paused = false; await withCheckedContinuation { continuation = $0; waiting = true } }
@@ -344,7 +364,14 @@ private actor InboxTestProvider: MatchInboxProviding, ConversationProviding {
         acks.append(kind)
         if failAck { failAck = false; throw ScreenFailure.unavailable }
     }
-    func matchPhoto(_ photoID: UUID, matchID: UUID, userID: UUID) async throws -> Data { throw ScreenFailure.unavailable }
+    private var avatarID: UUID?
+    private(set) var avatarRequests = 0
+    func setAvatar(_ id: UUID) { avatarID = id }
+    func matchPhoto(_ photoID: UUID, matchID: UUID, userID: UUID) async throws -> Data {
+        guard photoID == avatarID else { throw ScreenFailure.unavailable }
+        avatarRequests += 1
+        return Data(photoID.uuidString.utf8)
+    }
     func resume() { continuation?.resume(); continuation = nil; waiting = false }
 }
 
