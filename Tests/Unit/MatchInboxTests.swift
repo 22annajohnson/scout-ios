@@ -274,12 +274,26 @@ private actor InboxTestProvider: MatchInboxProviding, ConversationProviding {
     var revoked = false
     func revoke() { revoked = true }
     func seed(_ message: ChatMessage, matchID: UUID) { saved[matchID] = message }
+    private var timeline: [ChatMessage] = []
+    func populateHistory(_ count: Int) {
+        timeline = (1...count).map {
+            ChatMessage(clientMessageID: UUID(), sequence: $0, fromMe: false, text: "Message", sentAt: Date())
+        }
+    }
     func history(userID: UUID, matchID: UUID, before: Int?) async throws -> ChatPage {
         if revoked { throw ChatFailure.inaccessible }
-        return try ChatPage(messages: saved[matchID].map { [$0] } ?? [], nextBefore: nil, readThrough: 0,
+        let items = timeline.isEmpty ? (saved[matchID].map { [$0] } ?? []) : timeline.filter { $0.sequence < (before ?? Int.max) }
+        let page = Array(items.suffix(30))
+        return try ChatPage(messages: page, nextBefore: items.count > 30 ? page.first?.sequence : nil, readThrough: 0,
             presentation: ConversationPresentation.decode(header: InboxTestPayload.header, emptyState: InboxTestPayload.emptyState, copy: InboxTestPayload.copy))
     }
     func sendMessage(userID: UUID, matchID: UUID, clientMessageID: UUID, text: String) async throws -> ChatMessage {
+        if !timeline.isEmpty {
+            let receipt = ChatMessage(clientMessageID: clientMessageID, sequence: timeline.count + 1,
+                                      fromMe: true, text: text, sentAt: Date())
+            timeline.append(receipt)
+            return receipt
+        }
         attempts.append(clientMessageID)
         if let receipt = saved[matchID] { return receipt }
         saved[matchID] = ChatMessage(clientMessageID: clientMessageID, sequence: 1, fromMe: true, text: text, sentAt: Date())
@@ -382,6 +396,40 @@ extension MatchInboxTests {
             missing[key] = nil
             XCTAssertThrowsError(try ConversationCopy.decode(missing))
         }
+    }
+
+    func testEmptyThreadCanPageAfterMissingMoreThanOnePage() async throws {
+        let provider = InboxTestProvider()
+        let thread = ConversationModel(userID: user, matchID: UUID(), provider: provider)
+        await thread.refresh()
+        XCTAssertTrue(thread.messages.isEmpty)
+        await provider.populateHistory(31)
+        await thread.refresh()
+        XCTAssertEqual(thread.before, 2)
+        await thread.refresh(older: true)
+        XCTAssertEqual(thread.messages.map(\.sequence), Array(1...31))
+        XCTAssertNil(thread.before)
+
+        // Refreshing the newest window must not reset completed pagination.
+        await thread.refresh()
+        XCTAssertNil(thread.before)
+        XCTAssertEqual(thread.messages.count, 31)
+    }
+
+    func testRecentReceiptDoesNotHideMissingHistory() async throws {
+        let provider = InboxTestProvider()
+        let thread = ConversationModel(userID: user, matchID: UUID(), provider: provider)
+        await provider.populateHistory(1)
+        await thread.refresh()
+        await provider.populateHistory(32)
+        thread.draft = "Still here"
+        await thread.send()
+        XCTAssertEqual(thread.messages.last?.sequence, 33)
+        await thread.refresh()
+        XCTAssertEqual(thread.before, 4)
+        await thread.refresh(older: true)
+        XCTAssertEqual(thread.messages.map(\.sequence), Array(1...33))
+        XCTAssertNil(thread.before)
     }
 
     func testThreadRetryUsesSameKeyAndHistoryRestoresOneCopy() async throws {

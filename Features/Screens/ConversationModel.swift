@@ -70,12 +70,16 @@ final class ConversationModel {
         do {
             let page = try await provider.history(userID: userID, matchID: matchID, before: older ? before : nil)
             guard access == .active, !Task.isCancelled else { return }
-            if older || presentation == nil { before = page.nextBefore }
-            // A long absence can leave a gap. Restart pagination from the newest contiguous page.
-            if presentation != nil, !older, let first = page.messages.first, let last = messages.last,
-               first.sequence - last.sequence > 1 {
-                messages = []
+            if older || messages.isEmpty {
                 before = page.nextBefore
+            } else if let cursor = page.nextBefore {
+                // A send receipt can be newer than a missing page. Check the
+                // entire loaded prefix before keeping its older cursor.
+                let firstLoaded = before ?? 1
+                if messages.prefix(while: { $0.sequence < cursor }).count < cursor - firstLoaded {
+                    messages.removeAll { $0.sequence < cursor }
+                    before = cursor
+                }
             }
             merge(page.messages)
             readThrough = max(readThrough, page.readThrough)
