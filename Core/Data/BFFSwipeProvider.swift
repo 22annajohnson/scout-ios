@@ -126,8 +126,7 @@ extension BFFSwipeProvider: ConversationProviding {
         return try MessageWire.page(data, userID: userID, matchID: matchID, before: before)
     }
     public func sendMessage(userID: UUID, matchID: UUID, clientMessageID: UUID, text: String) async throws -> ChatMessage {
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              text.unicodeScalars.count <= 2000 else { throw ScreenFailure.invalidResponse }
+        guard MessageWire.validText(text) else { throw ScreenFailure.invalidResponse }
         let body = try JSONEncoder().encode(["clientMessageId": clientMessageID.uuidString.lowercased(), "text": text])
         let data = try await request(messagesPath(matchID), userID: userID, body: body, capability: MessageWire.capability)
         return try MessageWire.receipt(data, userID: userID, matchID: matchID, key: clientMessageID, text: text)

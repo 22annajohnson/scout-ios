@@ -25,7 +25,7 @@ struct ConversationHost: View {
                 if let copy = model.presentation?.copy {
                     ScoutChatComposer(draft: $model.draft, canSend: model.canSend,
                         placeholder: copy[.placeholder], sendLabel: copy[.sendLabel],
-                        hint: model.draft.unicodeScalars.count > 2000 ? copy[.tooLong] : nil,
+                        hint: model.draftHint,
                         toolsLabel: model.games?.page?[.tools], openTools: { model.games?.sheet = .tools }) {
                         Task { await model.send() }
                     }

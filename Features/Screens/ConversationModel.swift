@@ -32,9 +32,12 @@ final class ConversationModel {
         }
     }
     var draft = ""
+    var draftHint: String? {
+        draft.unicodeScalars.count > MessageWire.textLimit ? copy?[.tooLong] : nil
+    }
     var canSend: Bool {
         guard access == .active, presentation != nil, case .idle = delivery else { return false }
-        return !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && draft.unicodeScalars.count <= 2000
+        return MessageWire.validText(draft)
     }
 
     init(userID: UUID, matchID: UUID, provider: any ConversationProviding) {

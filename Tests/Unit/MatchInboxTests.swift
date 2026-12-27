@@ -414,6 +414,22 @@ extension MatchInboxTests {
         XCTAssertTrue(other.messages.isEmpty)
     }
 
+    func testUnsupportedDraftStaysEditableAndUsesServerLengthHint() async throws {
+        let thread = ConversationModel(userID: user, matchID: UUID(), provider: InboxTestProvider())
+        await thread.refresh()
+        thread.draft = "hello\u{0}there"
+        XCTAssertFalse(thread.canSend)
+        await thread.send()
+        XCTAssertNil(thread.pending)
+        XCTAssertEqual(thread.draft, "hello\u{0}there")
+        thread.draft = String(repeating: "🎾", count: 2000)
+        XCTAssertTrue(thread.canSend)
+        XCTAssertNil(thread.draftHint)
+        thread.draft += "!"
+        XCTAssertFalse(thread.canSend)
+        XCTAssertEqual(thread.draftHint, "Custom tooLong")
+    }
+
     func testThreadClearsOnAccessLossAndAccountChange() async throws {
         let provider = InboxTestProvider()
         let inbox = MatchInboxModel(provider: provider)

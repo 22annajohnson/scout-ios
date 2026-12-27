@@ -4,6 +4,14 @@ import Foundation
 public enum MessageWire {
     public static let capability = "messages-v1"
     public static let sequenceLimit = 9_007_199_254_740_991
+    public static let textLimit = 2000
+
+    public static func validText(_ text: String) -> Bool {
+        text.unicodeScalars.count <= textLimit &&
+            !text.utf8.contains(0) &&
+            !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     static func result(_ data: Data, userID: UUID, matchID: UUID, fields: Set<String>) throws -> [String: Any] {
         let payload = try SwipeJSON.envelope(data, payload: "result")
         try SwipeJSON.keys(payload, required: fields.union(["userId", "matchId"]))
@@ -15,14 +23,14 @@ public enum MessageWire {
     static func message(_ value: Any?) throws -> ChatMessage {
         let body = try SwipeJSON.object(value)
         try SwipeJSON.keys(body, required: ["clientMessageId", "sequence", "fromMe", "text", "sentAt"])
-        let text = try SwipeJSON.string(body["text"], max: 2000)
+        let text = try SwipeJSON.string(body["text"], max: textLimit)
         let timestamp = try SwipeJSON.string(body["sentAt"], max: 40)
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let fractional = iso.date(from: timestamp)
         iso.formatOptions = [.withInternetDateTime]
         guard let date = fractional ?? iso.date(from: timestamp), timestamp.hasSuffix("Z"),
-              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ScreenFailure.invalidResponse }
+              validText(text) else { throw ScreenFailure.invalidResponse }
         return try ChatMessage(clientMessageID: SwipeJSON.uuid(body["clientMessageId"]),
             sequence: SwipeJSON.integer(body["sequence"], range: 1...sequenceLimit),
             fromMe: SwipeJSON.boolean(body["fromMe"]), text: text, sentAt: date)
