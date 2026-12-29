@@ -36,7 +36,13 @@ public final class ProfileModel {
     private var drainTask: Task<Void, Never>?
     public init(provider: any ProfileProviding, store: any ProfileDraftStoring) { self.provider = provider; self.store = store }
     public func text(_ key: ProfileMessage) -> String {
-        snapshot?.messages[key] ?? (key == .loading ? "Loading your profile…" : key == .retry ? "Retry" : "Your profile could not be saved. Try again.")
+        if let copy = snapshot?.messages[key] { return copy }
+        switch key {
+        case .loading: return "Loading your profile…"
+        case .loadFailed: return "Your profile could not be loaded. Try again."
+        case .retry: return "Retry"
+        default: return "Your profile could not be saved. Try again."
+        }
     }
     public func clear() {
         radiusAttempt = nil
@@ -49,6 +55,7 @@ public final class ProfileModel {
         guard !busy else { return }
         let epoch = generation; phase = .loading; message = nil
         defer { finish(epoch) }
+        var fallback = ProfileMessage.loadFailed
         do {
             let state = try await provider.load(userID: userID)
             guard generation == epoch else { return }
@@ -60,9 +67,10 @@ public final class ProfileModel {
             } else {
                 local = .init(userID: userID, revision: state.revision, draft: state.draft, section: state.nextSection)
             }
+            fallback = .saveFailed
             try persist()
             if local?.pending != nil || local?.dirty.isEmpty == false || local?.resumeDirty == true { scheduleSave() }
-        } catch { if generation == epoch { failure(error) } }
+        } catch { if generation == epoch { failure(error, fallback: fallback) } }
     }
     /// Persist before scheduling a request; edits made during a save remain dirty.
     public func edit(_ section: ProfileSection, deferSync: Bool = false, change: (inout ProfileDraft) -> Void) {
@@ -326,10 +334,10 @@ public final class ProfileModel {
         guard generation == epoch, userID == actor else { throw CancellationError() }
         return data
     }
-    private func failure(_ error: Error) {
+    private func failure(_ error: Error, fallback: ProfileMessage = .saveFailed) {
         if error is CancellationError { return }
         if error as? ScreenFailure == .unauthorized { phase = .unauthorized; message = nil; return }
         if let error = error as? ProfileServiceError { message = error.message; fieldErrors = error.fieldErrors }
-        else { message = text(error is AvailabilityValidation ? .invalidRange : .saveFailed) }
+        else { message = text(error is AvailabilityValidation ? .invalidRange : fallback) }
     }
 }

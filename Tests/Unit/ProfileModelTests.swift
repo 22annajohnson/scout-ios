@@ -100,6 +100,17 @@ final class ProfileModelTests: XCTestCase {
         model.clear()
     }
 
+    func testInitialProfileDecodeFailureShowsLoadErrorWithoutSaving() async throws {
+        let provider = try ProfileTestProvider(data: Data())
+        let model = ProfileModel(provider: provider, store: ProfileMemoryStore())
+        await model.load(userID: actor)
+        XCTAssertEqual(model.message, "Your profile could not be loaded. Try again.")
+        XCTAssertEqual(model.phase, .idle)
+        XCTAssertNil(model.snapshot)
+        let writes = await provider.bodies
+        XCTAssertTrue(writes.isEmpty)
+    }
+
     func testLostResponseRetriesIdenticalBodyBeforeSavingNewEditsAndSurvivesModelRestart() async throws {
         let provider = try ProfileTestProvider(data: ContractTestSupport.fixture("profile-builder"), loseFirstResponse: true)
         let store = ProfileMemoryStore()
@@ -107,6 +118,7 @@ final class ProfileModelTests: XCTestCase {
         await model.load(userID: actor)
         model.edit(.photosBio) { $0.bio = "First unpublished edit" }
         await model.save()
+        XCTAssertEqual(model.message, model.snapshot?.messages[.saveFailed])
         XCTAssertNotNil(model.local?.pending)
         model.edit(.photosBio) { $0.bio = "Newer unpublished edit" }
         model.clear()
