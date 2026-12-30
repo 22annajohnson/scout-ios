@@ -320,11 +320,21 @@ public final class ProfileModel {
         else { message = text(error is AvailabilityValidation ? .invalidRange : .saveFailed) }
     }
     public func photo(_ id: UUID) async throws -> Data {
-        guard let actor = userID, local?.draft.photoIds.contains(id) == true else { throw ScreenFailure.unauthorized }
+        guard let actor = userID, draft?.photoIds.contains(id) == true else { throw CancellationError() }
         let epoch = generation
-        let data = try await provider.photo(id, userID: actor)
-        guard generation == epoch, userID == actor else { throw CancellationError() }
-        return data
+        let result: Result<Data, Error>
+        do { result = .success(try await provider.photo(id, userID: actor)) }
+        catch { result = .failure(error) }
+        try Task.checkCancellation()
+        guard generation == epoch, userID == actor, draft?.photoIds.contains(id) == true else {
+            throw CancellationError()
+        }
+        if case .failure(let error) = result, error as? ScreenFailure == .unauthorized {
+            failure(error)
+            // Stop the thumbnail loop before it reports a device error.
+            throw CancellationError()
+        }
+        return try result.get()
     }
     private func failure(_ error: Error) {
         if error is CancellationError { return }

@@ -44,6 +44,36 @@ final class ProfileModelTests: XCTestCase {
         other.clear()
     }
 
+    func testPrimaryPhotoUnauthorizedEndsCurrentSessionWithoutSaveError() async throws {
+        let provider = try ProfileTestProvider(data: ContractTestSupport.fixture("profile-builder"))
+        let model = ProfileModel(provider: provider, store: ProfileMemoryStore())
+        await model.load(userID: actor)
+        let id = UUID()
+        model.edit(.photosBio, deferSync: true) { $0.photoIds = [id] }
+        await provider.rejectPhoto(id)
+        await model.refreshPrimaryPhoto()
+        XCTAssertEqual(model.phase, .unauthorized)
+        XCTAssertNil(model.message)
+        XCTAssertNil(model.primaryPhoto)
+    }
+
+    func testExpiredThumbnailResponseAfterSignOutIsCancelled() async throws {
+        let provider = try ProfileTestProvider(data: ContractTestSupport.fixture("profile-builder"))
+        let model = ProfileModel(provider: provider, store: ProfileMemoryStore())
+        await model.load(userID: actor)
+        let id = UUID()
+        model.edit(.photosBio, deferSync: true) { $0.photoIds = [id] }
+        await provider.pausePhoto(id)
+        await provider.rejectPhoto(id)
+        let request = Task { try await model.photo(id) }
+        await provider.waitUntilPaused()
+        model.clear()
+        await provider.resume()
+        do { _ = try await request.value; XCTFail("Expected cancellation") } catch is CancellationError {}
+        XCTAssertEqual(model.phase, .idle)
+        XCTAssertNil(model.message)
+    }
+
     func testCloseChecksActualEditsAndDiscardsOnlyCurrentSection() async throws {
         let provider = try ProfileTestProvider(data: ContractTestSupport.fixture("profile-builder"))
         let model = ProfileModel(provider: provider, store: ProfileMemoryStore())
@@ -300,6 +330,8 @@ actor ProfileTestProvider: ProfileProviding {
         bytes = try JSONSerialization.data(withJSONObject: root)
         return try .decode(bytes, userID: userID)
     }
+    private var rejectedPhoto: UUID?
+    func rejectPhoto(_ id: UUID) { rejectedPhoto = id }
     private var pausedPhoto: UUID?
     func pausePhoto(_ id: UUID) { pausedPhoto = id }
     func photo(_ photoID: UUID, userID: UUID) async throws -> Data {
@@ -308,6 +340,7 @@ actor ProfileTestProvider: ProfileProviding {
                 self.continuation = continuation; waiting?.resume(); waiting = nil
             }
         }
+        if rejectedPhoto == photoID { throw ScreenFailure.unauthorized }
         return Data(photoID.uuidString.utf8)
     }
     func waitUntilPaused() async {
