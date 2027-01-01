@@ -39,6 +39,7 @@ public final class ProfileModel {
         snapshot?.messages[key] ?? (key == .loading ? "Loading your profile…" : key == .retry ? "Retry" : "Your profile could not be saved. Try again.")
     }
     public func clear() {
+        cancelLocationRequest()
         radiusAttempt = nil
         syncPolicy = .automatic
         debounce?.cancel(); debounce = nil; drainTask?.cancel(); drainTask = nil; generation = UUID(); userID = nil
@@ -84,6 +85,7 @@ public final class ProfileModel {
     /// Never undo an upload or another section's draft when closing an editor.
     @discardableResult public func discardSection() -> Bool {
         guard var record = local, let snapshot, record.section != .overview, record.pending == nil else { return false }
+        if record.section == .location { cancelLocationRequest() }
         copy(record.section, from: snapshot.draft, to: &record.draft)
         record.dirty.remove(record.section)
         do {
@@ -95,7 +97,40 @@ public final class ProfileModel {
         } catch { failure(error); return false }
     }
 
+    @ObservationIgnored private var locationRequest: Task<Void, Never>?
+
+    func cancelLocationRequest() {
+        locationRequest?.cancel()
+        locationRequest = nil
+    }
+
+    @discardableResult
+    func requestLocation(using provider: any OnboardingLocationProviding) -> Task<Void, Never>? {
+        guard section == .location, locationRequest == nil else { return nil }
+        let request = Task { @MainActor [weak self] in
+            guard !Task.isCancelled else { return }
+            defer {
+                // A cancelled lookup may finish after a new editor opens.
+                if !Task.isCancelled { self?.locationRequest = nil }
+            }
+            do {
+                let area = try await provider.requestArea()
+                guard !Task.isCancelled, self?.section == .location else { return }
+                self?.edit(.location, deferSync: true) {
+                    $0.location = .init(latitude: area.latitude, longitude: area.longitude,
+                                        radiusMiles: $0.location?.radiusMiles ?? 16)
+                }
+            } catch {
+                guard !Task.isCancelled, self?.section == .location else { return }
+                self?.deviceFailure(error)
+            }
+        }
+        locationRequest = request
+        return request
+    }
+
     public func select(_ section: ProfileSection) {
+        if section != .location { cancelLocationRequest() }
         guard var next = local else { return }
         syncPolicy = .automatic
         next.section = section; next.resumeDirty = true
@@ -302,6 +337,7 @@ public final class ProfileModel {
     /// Explicit user discard reloads authoritative state before replacing private unsent edits.
     public func discardLocalChanges() async {
         guard !busy, let actor = userID else { return }
+        cancelLocationRequest()
         debounce?.cancel(); let epoch = generation; phase = .discarding
         defer { finish(epoch) }
         do {
