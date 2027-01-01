@@ -124,6 +124,34 @@ final class ProfileModelTests: XCTestCase {
         XCTAssertFalse(restored.canSwipe)
         restored.clear()
     }
+    func testLeavingLocationEditorIgnoresLateResultsAfterReopening() async throws {
+        let provider = try ProfileTestProvider(data: ContractTestSupport.fixture("profile-builder"))
+        let model = ProfileModel(provider: provider, store: ProfileMemoryStore())
+        await model.load(userID: actor)
+        let original = model.draft?.location
+        for fails in [false, true] {
+            model.select(.location)
+            let old = PausedLocation()
+            let lookup = try XCTUnwrap(model.requestLocation(using: old))
+            try await old.waitForRequest()
+            model.select(.overview)
+            model.select(.location)
+            let current = PausedLocation()
+            let next = try XCTUnwrap(model.requestLocation(using: current))
+            try await current.waitForRequest()
+            old.finish(fails: fails)
+            await lookup.value
+            XCTAssertEqual(model.draft?.location, original)
+            XCTAssertNil(model.message)
+            XCTAssertNil(model.requestLocation(using: current))
+            current.finish(fails: false)
+            await next.value
+            XCTAssertEqual(model.draft?.location?.latitude, 44)
+            XCTAssertTrue(model.discardSection())
+        }
+        model.clear()
+    }
+
     func testPublishShowsProgressUntilResponseAndIgnoresDoubleTap() async throws {
         let provider = try ProfileTestProvider(data: ContractTestSupport.fixture("profile-builder"), pause: true)
         let model = ProfileModel(provider: provider, store: ProfileMemoryStore())
@@ -315,4 +343,24 @@ actor ProfileTestProvider: ProfileProviding {
         await withCheckedContinuation { waiting = $0 }
     }
     func resume() { continuation?.resume(); continuation = nil }
+}
+
+@MainActor
+private final class PausedLocation: OnboardingLocationProviding {
+    private var pending: CheckedContinuation<OnboardingArea, Error>?
+    func requestArea() async throws -> OnboardingArea {
+        try await withCheckedThrowingContinuation { pending = $0 }
+    }
+    func waitForRequest() async throws {
+        let deadline = ContinuousClock.now + .seconds(3)
+        while pending == nil {
+            guard ContinuousClock.now < deadline else { throw OnboardingDeviceFailure.unavailable }
+            await Task.yield()
+        }
+    }
+    func finish(fails: Bool) {
+        if fails { pending?.resume(throwing: OnboardingDeviceFailure.denied) }
+        else { pending?.resume(returning: .init(latitude: 44, longitude: -70)) }
+        pending = nil
+    }
 }

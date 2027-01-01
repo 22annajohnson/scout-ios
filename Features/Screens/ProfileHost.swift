@@ -20,7 +20,6 @@ struct ProfileHost: View {
     @State private var replacing: UUID?
     @State private var processing = false
     @State private var preview: UIImage?
-    @State private var deviceTask: Task<Void, Never>?
     @State private var zoneLabels: ProfileTimeZoneLabels?
     @State private var zone = TimeZone.current.identifier
     @State private var zoneSearch = ""
@@ -134,7 +133,7 @@ struct ProfileHost: View {
                     }
                 }
             }
-            .onDisappear { deviceTask?.cancel(); deviceTask = nil; photos = [:] }
+            .onDisappear { model.cancelLocationRequest(); photos = [:] }
     }
     private func leaveEditor() {
         if day != nil { day = nil; ranges = [] }
@@ -163,14 +162,7 @@ struct ProfileHost: View {
                 if model.canSwipe && model.message == nil { published() }
             }
         case .useLocation:
-            guard deviceTask == nil, !processing else { return }
-            deviceTask = Task {
-                defer { deviceTask = nil }
-                do {
-                    let area = try await location.requestArea(); try Task.checkCancellation()
-                    model.edit(.location, deferSync: true) { $0.location = .init(latitude: area.latitude, longitude: area.longitude, radiusMiles: $0.location?.radiusMiles ?? 16) }
-                } catch { model.deviceFailure(error) }
-            }
+            if !processing { model.requestLocation(using: location) }
         case .choosePhoto, .replacePhoto:
             guard !model.busy, !processing else { return }
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
